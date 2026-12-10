@@ -1,127 +1,175 @@
 {% extends "base.html" %}
-{% block title %}{{ m.name }} · AI library{% endblock %}
+{% block title %}{{ m.name }}{% endblock %}
+{% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy>Copy</button></div>{% endmacro %}
 {% block body %}
-<h1>{{ m.name }} <span class="pill s-{{ m.status }}">{{ m.status }}</span> <span class="pill u-{{ m.upstream_state }}">upstream: {{ m.upstream_state }}</span></h1>
-<div class="fitbox fit-{{ fit.level }}"><span class="fit">{{ fit.mark }}</span> <span>{{ fit.tip.splitlines()[0] }}</span>
-  {% if fit.tip.splitlines()|length > 1 %}<ul>{% for line in fit.tip.splitlines()[1:] %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}</div>
-{% if m.notes %}<p class="lead">{{ m.notes }}</p>{% endif %}
-{% if bench.mode == 'off' %}<p class="muted small">Evals are off for this model{% if bench.inherited %} (library default){% endif %}.</p>
-{% elif bench.rows or bench.note %}<section class="bench-box"><h3>{{ 'Local evals' if bench.local else 'Published scores' }}
-  <span class="muted small">eval mode: {{ bench.mode }}{% if bench.inherited %} (library default){% endif %}</span></h3>
-{% if bench.note %}<p class="note">{{ bench.note|capitalize }}.</p>{% endif %}
-{% if bench.rows %}
-<table class="compact"><thead><tr><th>Benchmark</th><th>Score</th><th>Source</th><th>Applies to</th></tr></thead><tbody>
-{% for r in bench.rows %}<tr><td>{{ r.name }}</td><td><b>{{ r.value }}</b></td>
-<td>{% if r.url %}<a href="{{ r.url }}" target="_blank" rel="noreferrer noopener">{{ r.source or 'source' }} ↗</a>{% else %}{{ r.source }}{% endif %}{% if r.self_reported %} <span class="muted">(self-reported)</span>{% endif %}</td>
-<td>{{ r.basis or 'this model' }}</td></tr>{% endfor %}
-</tbody></table>
-<p class="muted small">Scores are for the upstream model at full precision, not the quantized file stored here.</p>{% endif %}</section>{% endif %}
-<p class="sub">
-  {% if m.source == 'hf' %}<a href="https://huggingface.co/{{ m.repo_id }}" rel="noreferrer noopener" target="_blank">huggingface.co/{{ m.repo_id }}</a>
-  {% else %}<a href="https://civitai.com/models/{{ m.repo_id }}" rel="noreferrer noopener" target="_blank">civitai.com/models/{{ m.repo_id }}</a>{% endif %}
-  · {{ m.category }}{% if m.license %} · license: {{ m.license }}{% endif %}
-  {% if m.last_checked %} · checked {{ m.last_checked[:10] }}{% endif %}
-</p>
-
-<form method="post" action="/model/{{ m.id }}/download" class="inline">
-  <input name="revision" placeholder="latest (or a commit / version id)">
-  <button>{% if revs %}Download newest revision{% else %}Download{% endif %}</button>
-</form>
-{% if m.status == 'discovered' %}
-<form method="post" action="/model/{{ m.id }}/dismiss" class="inline"><button class="ghost">Dismiss</button></form>
-{% endif %}
-
-<h2>Revisions</h2>
-{% if not revs %}<p class="empty">Not downloaded yet.</p>{% endif %}
-{% for r in revs %}
-<div class="card {% if r.status != 'present' %}dim{% endif %}">
-  <div class="card-head">
-    <code>{{ r.revision[:12] }}</code>
-    <span>{{ r.size|human }}</span>
-    <span>{{ r.downloaded_at[:10] }}</span>
-    <span class="pill r-{{ r.status }}">{{ r.status }}</span>
-    {% if r.quarantined %}<span class="pill warn">quarantined (pickle)</span>{% endif %}
-    {% if r.pinned %}<span class="pill">pinned</span>{% endif %}
-    {% if r.last_verified %}<span class="sub">verified {{ r.last_verified[:10] }}</span>{% endif %}
+{% set up = 'https://huggingface.co/' ~ m.repo_id if m.source == 'hf' else 'https://civitai.com/models/' ~ m.repo_id %}
+<div class="mhead">
+  <div>
+    <div class="crumbs"><a href="/">Library</a> / <a href="/?category={{ m.category.split('/')[0] }}">{{ m.category.split('/')[0] }}</a>{% if '/' in m.category %} / <a href="/?category={{ m.category }}">{{ m.category.split('/', 1)[1] }}</a>{% endif %}</div>
+    <h1>{{ m.name }}</h1>
+    <div class="src"><a href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ m.repo_id if m.source == 'hf' else 'civitai.com/models/' ~ m.repo_id }} ↗</a>
+      {% if m.license %} · {{ m.license }}{% endif %}</div>
+    <div class="tags">
+      <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with offload', 'no': 'Too big to run', 'unknown': 'Size unknown'}[fit.level] }}</span>
+      <span class="pill s-{{ m.status }}">{{ m.status }}</span>
+      <span class="pill u-{{ m.upstream_state }}">upstream: {{ (m.upstream_state or 'unchecked').replace('-', ' ') }}</span>
+      {% for a in aliases %}<span class="tag alias">{{ a.name }}{% if a.profile != 'default' %}@{{ a.profile }}{% endif %}</span>{% endfor %}
+    </div>
   </div>
-  {% if r.status != 'deleted' %}
-  <div class="sub">Path on the share: <code>{{ r.path }}</code></div>
-  <table class="files">
-    {% for f in files[r.id] %}
-    <tr>
-      <td><a href="/files/{{ r.id }}/{{ f.relpath }}">{{ f.relpath }}</a>
-        {% if f.relpath.lower().endswith('.md') or f.relpath.lower().startswith('license') or f.relpath.endswith('.json') %}
-          · <a href="/card/{{ r.id }}?file={{ f.relpath|urlencode }}">view</a>{% endif %}</td>
-      <td class="num">{{ f.size|human }}</td>
-      <td class="sub" title="{{ f.sha256 }}">{{ f.upstream_check }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% set n = nets.get(r.id) %}
-  {% if n and n.main %}
-  <details class="netbox"><summary>Use over the network</summary>
-    <p class="sub">Main file: <code>{{ n.main }}</code>{% if n.projector %} · vision projector: <code>{{ n.projector }}</code>{% endif %}</p>
-    <p class="sub">URL (supports resume): <code class="sel">{{ n.url }}</code></p>
-    {% if n.gguf %}<p class="sub">llama.cpp: <code class="sel">llama-server -mu {{ n.url }}{% if n.projector %} --mmproj-url {{ n.projector_url }}{% endif %}</code></p>{% endif %}
-    {% if n.ollama_ok and ollama_targets %}
-    <form method="post" action="/revision/{{ r.id }}/ollama" class="inline">
-      Send to Ollama
-      <select name="target">{% for t in ollama_targets %}<option>{{ t }}</option>{% endfor %}</select>
-      as <input name="name" value="{{ suggested }}" size="22" pattern="[a-zA-Z0-9][a-zA-Z0-9._\-/:]*">
-      {% if n.projector %}<label class="check"><input type="checkbox" name="projector" value="1" checked> with vision</label>{% endif %}
-      <button class="ghost">Push</button>
-    </form>
-    <p class="muted small">Uploads only what that Ollama doesn't already have (matched by SHA-256).</p>
-    {% elif n.gguf and n.sharded %}<p class="muted small">Ollama can't load split GGUFs; use llama.cpp with the URL above.</p>
-    {% elif n.gguf %}<p class="muted small">Set <code>AI_LIBRARY_OLLAMA</code> to push this to an Ollama server.</p>{% endif %}
-  </details>
-  {% endif %}
   <div class="actions">
-    <form method="post" action="/revision/{{ r.id }}/verify" class="inline"><button class="ghost">Re-verify checksums</button></form>
-    <form method="post" action="/revision/{{ r.id }}/pin" class="inline"><button class="ghost">{{ 'Unpin' if r.pinned else 'Pin (never prune)' }}</button></form>
-    {% if r.status == 'present' %}
-    <form method="post" action="/alias" class="inline">
-      <input type="hidden" name="revision_id" value="{{ r.id }}">
-      <input name="name" placeholder="alias, e.g. best-coding" size="16">
-      <input name="profile" placeholder="profile (default)" size="12">
-      <button class="ghost">Set alias</button>
+    <form method="post" action="/model/{{ m.id }}/download" class="inline">
+      <button>{{ 'Get newest revision' if revs else 'Download' }}</button>
     </form>
+    {% if m.status == 'discovered' %}<form method="post" action="/model/{{ m.id }}/dismiss" class="inline"><button class="ghost">Dismiss</button></form>{% endif %}
+  </div>
+</div>
+
+<div class="mgrid">
+<div>
+  {% if m.notes %}<p class="lead">{{ m.notes }}</p>{% endif %}
+
+  {% if use %}
+  <section class="panel" data-tabs="use">
+    <h3>Use it <span class="sub">every command pulls from this archive, never the internet</span></h3>
+    {% set order = ['ollama', 'llama.cpp', 'huggingface_hub', 'vllm', 'transformers', 'lm-studio', 'curl'] %}
+    {% set names = {'ollama': 'Ollama', 'llama.cpp': 'llama.cpp', 'huggingface_hub': 'Hugging Face tools', 'vllm': 'vLLM',
+                    'transformers': 'Transformers', 'lm-studio': 'LM Studio', 'curl': 'Download'} %}
+    <div class="tabs">
+      {% for k in order if k in use.use %}<button type="button" data-tab="{{ k }}" class="{{ 'on' if loop.first }}">{{ names[k] }}</button>{% endfor %}
+      <button type="button" data-tab="agents">Agents</button>
+      <button type="button" data-tab="share">Share</button>
+    </div>
+    {% for k in order if k in use.use %}{% set u = use.use[k] %}
+    <div class="tabpane {{ 'on' if loop.first }}" data-pane="{{ k }}">
+      {% if u.command %}{{ cmd(u.command) }}{% endif %}
+      {% if u.alt %}<p class="sub">Or by URL:</p>{{ cmd(u.alt) }}{% endif %}
+      {% if u.notes %}<p class="sub">{{ u.notes }}</p>{% endif %}
+      {% if k == 'ollama' and u.push_targets and latest %}
+        {% set n = nets.get(latest.id) %}
+        {% if n and n.ollama_ok %}
+        <form method="post" action="/revision/{{ latest.id }}/ollama" class="inline">
+          <span class="sub">Send to Ollama:</span>
+          <select name="target" aria-label="Ollama server">{% for t in u.push_targets %}<option>{{ t }}</option>{% endfor %}</select>
+          <input name="name" value="{{ suggested }}" size="22" pattern="[a-zA-Z0-9][a-zA-Z0-9._\-/:]*" aria-label="Name in Ollama">
+          {% if n.projector %}<label class="check small"><input type="checkbox" name="projector" value="1" checked> vision</label>{% endif %}
+          <button class="ghost small">Push</button>
+        </form>{% endif %}
+      {% endif %}
+    </div>{% endfor %}
+    <div class="tabpane" data-pane="agents">
+      <p class="sub">Agents connected to <a href="/connect">this archive's MCP server</a> get the same commands with:</p>
+      {{ cmd('how_to_use {"model": "' ~ use.repo ~ '"}') }}
+    </div>
+    <div class="tabpane" data-pane="share">
+      <p class="sub">Read-only folder on the share (NFS/SMB), usable without this app:</p>
+      {% if latest %}{{ cmd(latest.path ~ '/' ~ (use.main_file or '')) }}{% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  <h2>Revisions</h2>
+  {% if not revs %}<p class="empty">Not downloaded yet.</p>{% endif %}
+  {% for r in revs %}
+  <div class="card {% if r.status != 'present' %}dim{% endif %}">
+    <div class="card-head">
+      <code>{{ r.revision[:12] }}</code>
+      <span class="pill r-{{ r.status }}">{{ r.status }}</span>
+      {% if r.pinned %}<span class="pill">pinned</span>{% endif %}
+      {% if r.quarantined %}<span class="pill warn">quarantined (pickle)</span>{% endif %}
+      <span class="sub">{{ r.size|human }} · downloaded {{ r.downloaded_at[:10] }}{% if r.last_verified %} · verified {{ r.last_verified[:10] }}{% endif %}</span>
+    </div>
+    {% if r.status != 'deleted' %}
+    <details class="more"><summary>{{ files[r.id]|length }} files</summary>
+    <table class="files">
+      {% for f in files[r.id] %}
+      <tr>
+        <td><a href="/files/{{ r.id }}/{{ f.relpath }}">{{ f.relpath }}</a>
+          {% if f.relpath.lower().endswith('.md') or f.relpath.lower().startswith('license') or f.relpath.endswith('.json') %}
+            · <a href="/card/{{ r.id }}?file={{ f.relpath|urlencode }}">view</a>{% endif %}</td>
+        <td class="num">{{ f.size|human }}</td>
+        <td class="hash" title="{{ f.sha256 }} ({{ f.upstream_check }})">{{ f.sha256[:10] }}</td>
+      </tr>
+      {% endfor %}
+    </table></details>
+    <div class="actions" style="margin-top:.5rem">
+      <form method="post" action="/revision/{{ r.id }}/verify" class="inline"><button class="ghost small">Re-verify</button></form>
+      <form method="post" action="/revision/{{ r.id }}/pin" class="inline"><button class="ghost small">{{ 'Unpin' if r.pinned else 'Pin' }}</button></form>
+      {% if r.status == 'present' %}
+      <form method="post" action="/alias" class="inline">
+        <input type="hidden" name="revision_id" value="{{ r.id }}">
+        <input name="name" placeholder="alias, e.g. best-coding" size="18" aria-label="Alias">
+        <input name="profile" placeholder="profile" size="9" aria-label="Profile">
+        <button class="ghost small">Set alias</button>
+      </form>{% endif %}
+    </div>
     {% endif %}
   </div>
-  {% endif %}
-</div>
-{% endfor %}
-
-{% if aliases %}
-<h2>Aliases</h2>
-<ul>{% for a in aliases %}<li><b>{{ a.name }}</b> [{{ a.profile }}] → <code>{{ a.revision[:12] }}</code></li>{% endfor %}</ul>
-{% endif %}
-
-<h2>Details</h2>
-<form method="post" action="/model/{{ m.id }}/edit" class="grid">
-  {% for field, label in [("name","Name"),("publisher","Publisher"),("base_model","Upstream base model"),("modality","Modality"),
-     ("license","License"),("params","Parameters"),("active_params","Active parameters"),("context_len","Context length"),
-     ("quant","Quantization"),("est_memory","Expected RAM / VRAM"),("engines","Tested engines"),
-     ("retention_reason","Reason for keeping"),("include_patterns","File patterns")] %}
-    <label>{{ label }}<input name="{{ field }}" value="{{ m[field] or '' }}"></label>
   {% endfor %}
-  <label>Category <select name="category">{% for c in CATEGORIES %}<option {% if c == m.category %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
-  <label>Variant <select name="variant">{% for v in VARIANTS %}<option {% if v == m.variant %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
-  <label>Status <select name="status">{% for s in STATUSES %}<option {% if s == m.status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
-  <label>Evals <select name="eval_mode"><option value="" {% if not m.eval_mode %}selected{% endif %}>library default ({{ EVAL_DEFAULT }})</option>{% for e in EVAL_MODES %}<option {% if e == m.eval_mode %}selected{% endif %}>{{ e }}</option>{% endfor %}</select></label>
-  <label>Priority <select name="priority">{% for p in ["low","normal","high","critical"] %}<option {% if p == m.priority %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
-  <label class="wide">Known limitations<textarea name="limitations" rows="2">{{ m.limitations or '' }}</textarea></label>
-  <label class="wide">Notes<textarea name="notes" rows="3">{{ m.notes or '' }}</textarea></label>
-  <label class="check"><input type="checkbox" name="track" value="1" {% if m.track %}checked{% endif %}> Check upstream weekly</label>
-  <button>Save details</button>
-</form>
 
-{% if jobs %}
-<h2>Recent jobs</h2>
-<ul>{% for j in jobs %}<li>#{{ j.id }} {{ j.kind }} <span class="pill j-{{ j.status }}">{{ j.status }}</span> {{ j.message }}</li>{% endfor %}</ul>
-{% endif %}
-{% if events %}
-<h2>History</h2>
-<ul class="events">{% for e in events %}<li><span class="sub">{{ e.at[:16] }}</span> <b>{{ e.kind }}</b> {{ e.detail }}</li>{% endfor %}</ul>
-{% endif %}
+  {% if events %}
+  <h2>History</h2>
+  <ul class="events">{% for e in events[:25] %}<li><span class="when">{{ e.at[:16].replace('T', ' ') }}</span><b>{{ e.kind }}</b> {{ e.detail }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  <h2>Details</h2>
+  <details class="more"><summary>Edit details</summary>
+  <form method="post" action="/model/{{ m.id }}/edit" class="grid panel" style="margin-top:.6rem">
+    {% for field, label in [("name","Name"),("publisher","Publisher"),("base_model","Upstream base model"),("modality","Modality"),
+       ("license","License"),("params","Parameters"),("active_params","Active parameters"),("context_len","Context length"),
+       ("quant","Quantization"),("est_memory","Expected RAM / VRAM"),("engines","Tested engines"),
+       ("retention_reason","Reason for keeping"),("include_patterns","File patterns")] %}
+      <label>{{ label }}<input name="{{ field }}" value="{{ m[field] or '' }}"></label>
+    {% endfor %}
+    <label>Category <select name="category">{% for c in CATEGORIES %}<option {% if c == m.category %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+    <label>Variant <select name="variant">{% for v in VARIANTS %}<option {% if v == m.variant %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Status <select name="status">{% for s in STATUSES %}<option {% if s == m.status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    <label>Evals <select name="eval_mode"><option value="" {% if not m.eval_mode %}selected{% endif %}>library default ({{ EVAL_DEFAULT }})</option>{% for e in EVAL_MODES %}<option {% if e == m.eval_mode %}selected{% endif %}>{{ e }}</option>{% endfor %}</select></label>
+    <label>Priority <select name="priority">{% for p in ["low","normal","high","critical"] %}<option {% if p == m.priority %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+    <label class="wide">Known limitations<textarea name="limitations" rows="2">{{ m.limitations or '' }}</textarea></label>
+    <label class="wide">Description<textarea name="notes" rows="3">{{ m.notes or '' }}</textarea></label>
+    <label class="check"><input type="checkbox" name="track" value="1" {% if m.track %}checked{% endif %}> Check upstream weekly</label>
+    <div><button>Save details</button></div>
+  </form></details>
+</div>
+
+<aside>
+  <section class="panel">
+    <h3>Runs on {{ RUNNER }}</h3>
+    <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with offload', 'no': 'Too big', 'unknown': 'Size unknown'}[fit.level] }}</span>
+    {% if fit.tip.splitlines()|length > 1 %}<ul class="fitlist">{% for line in fit.tip.splitlines()[1:] %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+  </section>
+
+  <section class="panel">
+    <h3>{{ 'Local evals' if bench.local else 'Scores' }} <span class="sub">{{ bench.mode }}{% if bench.inherited %} · default{% endif %}</span></h3>
+    {% if bench.mode == 'off' %}<p class="sub">Evals are off for this model.</p>
+    {% else %}
+      {% if bench.note %}<p class="sub">{{ bench.note|capitalize }}.</p>{% endif %}
+      {% for r in bench.rows %}<div class="bench-row"><span>{% if r.url %}<a href="{{ r.url }}" target="_blank" rel="noreferrer noopener" title="{{ r.source }}{{ ' (self-reported)' if r.self_reported }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}{% if r.basis %} <span class="sub">({{ r.basis }})</span>{% endif %}</span><b>{{ r.value }}</b></div>{% endfor %}
+      {% if bench.rows %}<p class="sub small" style="margin:.5rem 0 0">For the upstream model at full precision, not this quantized file.</p>
+      {% elif not bench.note %}<p class="sub">No published scores yet.</p>{% endif %}
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h3>Facts</h3>
+    <dl class="facts">
+      <dt>On disk</dt><dd class="mono">{{ size|human }}</dd>
+      <dt>Revisions</dt><dd class="mono">{{ revs|selectattr('status', 'equalto', 'present')|list|length }}</dd>
+      {% if latest %}<dt>Current</dt><dd class="mono">{{ latest.revision[:12] }}</dd>{% endif %}
+      {% for field, label in [("params","Parameters"),("active_params","Active"),("context_len","Context"),("quant","Quant"),("variant","Variant"),("publisher","Publisher"),("base_model","Base model")] if m[field] %}
+      <dt>{{ label }}</dt><dd>{{ m[field] }}</dd>{% endfor %}
+      <dt>Priority</dt><dd>{{ m.priority }}</dd>
+      {% if m.last_checked %}<dt>Checked</dt><dd class="mono">{{ m.last_checked[:10] }}</dd>{% endif %}
+    </dl>
+    {% if m.limitations %}<p class="sub small" style="margin:.6rem 0 0">{{ m.limitations }}</p>{% endif %}
+  </section>
+
+  {% if jobs %}
+  <section class="panel">
+    <h3>Recent jobs <a class="small" href="/jobs">all</a></h3>
+    <ul class="events">{% for j in jobs[:5] %}<li><span class="pill j-{{ j.status }}">{{ j.status }}</span> {{ j.kind }} <span class="sub">#{{ j.id }}</span>{% if j.message %}<div class="sub small msg">{{ j.message[:160] }}</div>{% endif %}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+</aside>
+</div>
 {% endblock %}

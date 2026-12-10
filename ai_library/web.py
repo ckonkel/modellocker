@@ -8,7 +8,7 @@ from pathlib import PurePosixPath
 from pathlib import Path
 from typing import Any, Callable
 import threading
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlencode, urlparse
 
 import httpx
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -80,7 +80,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["human"] = human
     templates.env.globals.update(CATEGORIES=CATEGORIES, STATUSES=STATUSES, VARIANTS=VARIANTS, EVAL_MODES=EVAL_MODES,
-                                 EVAL_DEFAULT=settings.evals, RUNNER=settings.runner_name)
+                                 EVAL_DEFAULT=settings.evals, RUNNER=settings.runner_name,
+                                 RUNNER_SPEC=f"{settings.runner_vram_gb:g} GB VRAM · {settings.runner_ram_gb:g} GB RAM")
     runner = fitmod.Runner(settings.runner_name, settings.runner_vram_gb, settings.runner_ram_gb)
 
     if api_factory is None:
@@ -114,7 +115,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     def render(request: Request, name: str, **ctx: Any) -> HTMLResponse:
         unseen = conn.execute("SELECT COUNT(*) FROM events WHERE seen=0").fetchone()[0]
         running = conn.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]
-        return templates.TemplateResponse(request, name, {"unseen": unseen, "running_jobs": running, **ctx})
+        found = conn.execute("SELECT COUNT(*) FROM models WHERE status='discovered'").fetchone()[0]
+        return templates.TemplateResponse(request, name, {"unseen": unseen, "running_jobs": running, "discovered_count": found,
+                                                          "side_usage": prune.usage(conn, settings), **ctx})
 
     def model_or_404(model_id: int):
         m = conn.execute("SELECT * FROM models WHERE id=?", (model_id,)).fetchone()
@@ -174,29 +177,57 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                 "pusher": pusher.is_alive() if start_worker else None}
 
     @app.get("/", response_class=HTMLResponse)
-    def index(request: Request, q: str = "", category: str = "", status: str = ""):
+    def index(request: Request, q: str = "", category: str = "", status: str = "", fit: str = "", view: str = "",
+              sort: str = "name"):
+        view = view if view in ("cards", "rows") else request.cookies.get("ail_view", "cards")
         sql = ("SELECT m.*, (SELECT COALESCE(SUM(size),0) FROM revisions r WHERE r.model_id=m.id AND r.status!='deleted') AS size, "
                "(SELECT COUNT(*) FROM revisions r WHERE r.model_id=m.id AND r.status!='deleted') AS nrev, "
-               "(SELECT group_concat(a.name, ', ') FROM aliases a JOIN revisions r ON r.id=a.revision_id WHERE r.model_id=m.id) AS aliases "
+               "(SELECT MAX(r.downloaded_at) FROM revisions r WHERE r.model_id=m.id) AS newest, "
+               "(SELECT group_concat(a.name || CASE WHEN a.profile='default' THEN '' ELSE '@' || a.profile END, ', ') "
+               "FROM aliases a JOIN revisions r ON r.id=a.revision_id WHERE r.model_id=m.id) AS aliases "
                "FROM models m WHERE m.status!='discovered'")
-        args: list[Any] = []
-        if q:
-            sql += " AND (m.name LIKE ? OR m.repo_id LIKE ? OR m.notes LIKE ? OR m.base_model LIKE ? OR m.publisher LIKE ?)"
-            args += [f"%{q}%"] * 5
-        if category:
-            sql += " AND (m.category=? OR m.category LIKE ?)"
-            args += [category, category + "/%"]
-        if status:
-            sql += " AND m.status=?"
-            args.append(status)
-        sql += " ORDER BY m.category, m.name"
-        models = conn.execute(sql, args).fetchall()
+        everything = conn.execute(sql + " ORDER BY m.name").fetchall()
+        fits = {m["id"]: model_fit(m) for m in everything}
+        fitcount = {"gpu": 0, "offload": 0}
+        tops: dict[str, int] = {}
+        for m in everything:
+            tops[m["category"].split("/")[0]] = tops.get(m["category"].split("/")[0], 0) + 1
+            if fits[m["id"]]["level"] in fitcount:
+                fitcount[fits[m["id"]]["level"]] += 1
+        ql = q.lower()
+        top = category.split("/")[0]
+        models = [m for m in everything
+                  if (not q or any(ql in (m[k] or "").lower() for k in ("name", "repo_id", "notes", "base_model", "publisher")))
+                  and (not category or m["category"] == category or m["category"].startswith(category + "/"))
+                  and (not status or m["status"] == status)
+                  and (fit != "gpu" or fits[m["id"]]["level"] == "gpu")
+                  and (fit != "any" or fits[m["id"]]["level"] in ("gpu", "offload"))]
+        subcats: dict[str, int] = {}
+        if top:
+            for m in everything:
+                if m["category"].startswith(top + "/"):
+                    subcats[m["category"]] = subcats.get(m["category"], 0) + 1
+        if sort == "size":
+            models.sort(key=lambda m: -(m["size"] or 0))
+        elif sort == "recent":
+            models.sort(key=lambda m: m["newest"] or m["created_at"] or "", reverse=True)
+        else:
+            sort = "name"
         discovered = conn.execute("SELECT COUNT(*) FROM models WHERE status='discovered'").fetchone()[0]
-        fits = {m["id"]: model_fit(m) for m in models}
+        updates = conn.execute("SELECT COUNT(*) FROM models WHERE upstream_state='update-available'").fetchone()[0]
         scores = benchmod.by_key(conn)
         benches = {m["id"]: model_bench(m, fits[m["id"]], scores.get(m["key"])) for m in models}
-        return render(request, "index.html", models=models, fits=fits, benches=benches, q=q, category=category, status=status,
-                      discovered=discovered, usage=prune.usage(conn, settings))
+        params = {"q": q, "category": category, "status": status, "fit": fit, "view": view, "sort": sort}
+
+        def qs(**changes: str) -> str:
+            merged = {**params, **changes}
+            return urlencode({k: v for k, v in merged.items() if v and not (k == "sort" and v == "name")})
+        resp = render(request, "index.html", models=models, fits=fits, benches=benches, q=q, category=category,
+                      status=status, fit=fit, view=view, sort=sort, params=params, qs=qs, total=len(everything),
+                      tops=sorted(tops.items(), key=lambda kv: -kv[1]), subcats=sorted(subcats.items()),
+                      fitcount=fitcount, updates=updates, discovered=discovered, usage=prune.usage(conn, settings))
+        resp.set_cookie("ail_view", view, max_age=365 * 86400, samesite="lax")
+        return resp
 
     @app.get("/add", response_class=HTMLResponse)
     def add_form(request: Request, error: str = ""):
@@ -245,7 +276,16 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         bench = model_bench(m, fit, benchmod.by_key(conn).get(m["key"]))
         nets = {r["id"]: network_info(request, r, m["category"]) for r in revs if r["status"] == "present"}
         suggested = m["name"].lower().removesuffix("-gguf").replace(" ", "-")[:60]
-        return render(request, "model.html", fit=fit, bench=bench, nets=nets, suggested=suggested,
+        latest = next((r for r in revs if r["status"] == "present"), None)
+        use = None
+        if latest is not None and m["source"] == "hf":
+            try:
+                use = use_info(base_url(request), m["repo_id"])
+            except LookupError:
+                use = None
+        size = sum(r["size"] or 0 for r in revs if r["status"] == "present")
+        return render(request, "model.html", fit=fit, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
+                      size=size,
                       ollama_targets=settings.ollama_targets, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs)
 
     @app.post("/model/{model_id}/edit")
@@ -412,6 +452,38 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                               f"AutoModelForCausalLM.from_pretrained('{repo}')\"", "notes": ""}
         return {"model": m["name"], "repo": repo, "revision": rev["revision"], "category": category, "main_file": main,
                 "projector": proj, "url": url, "hf_endpoint": hf, "use": use}
+
+    @app.get("/connect", response_class=HTMLResponse)
+    def connect_page(request: Request, new_key: str = "", new_key_name: str = ""):
+        base = base_url(request)
+        keys = conn.execute("SELECT * FROM api_keys ORDER BY revoked_at IS NOT NULL, id DESC").fetchall()
+        log = conn.execute("SELECT l.*, k.name AS key FROM api_log l LEFT JOIN api_keys k ON k.id=l.key_id "
+                           "ORDER BY l.id DESC LIMIT 25").fetchall()
+        learned = {r["architecture"]: dict(r) for r in conn.execute("SELECT * FROM ollama_recipes")}
+        for arch, rec in registrymod.BUILTIN.items():
+            learned.setdefault(arch, {"architecture": arch, "renderer": rec["renderer"], "parser": rec["parser"],
+                                      "template": rec["template"], "params": json.dumps(rec["params"]), "source": "built in"})
+        return render(request, "connect.html", base=base, host=urlparse(base).netloc,
+                      insecure=" --insecure" if base.startswith("http://") else "", keys=keys, log=log,
+                      recipes=sorted(learned.values(), key=lambda r: r["architecture"]), anon=settings.anon_scopes,
+                      ollama_targets=list(settings.ollama_targets), new_key=new_key, new_key_name=new_key_name)
+
+    @app.post("/connect/keys", response_class=HTMLResponse)
+    async def connect_create_key(request: Request):
+        form = await request.form()
+        name = str(form.get("name") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", name):
+            raise HTTPException(400, "key name: letters, digits, . _ - (max 40)")
+        try:
+            key = agentmod.create_key(conn, name, [str(s) for s in form.getlist("scopes")])
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return connect_page(request, new_key=key, new_key_name=name)   # shown once, never in a URL
+
+    @app.post("/connect/keys/{key_id}/revoke")
+    def connect_revoke_key(key_id: int):
+        conn.execute("UPDATE api_keys SET revoked_at=? WHERE id=? AND revoked_at IS NULL", (db.now(), key_id))
+        return back("/connect")
 
     @app.get("/api/use")
     def api_use(request: Request, model: str):

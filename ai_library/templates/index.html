@@ -1,49 +1,90 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block body %}
-<section class="bar">
-  <form method="get" class="filters">
-    <input name="q" value="{{ q }}" placeholder="Search name, repo, notes" autofocus>
-    <select name="category">
-      <option value="">All categories</option>
-      {% for top in ["llm","image","video","audio","3d","embeddings","rerankers","translation","computer-vision","other"] %}
-        <option value="{{ top }}" {% if category == top %}selected{% endif %}>{{ top }} (all)</option>
-      {% endfor %}
-      {% for c in CATEGORIES %}<option value="{{ c }}" {% if category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
-    </select>
-    <select name="status">
-      <option value="">Any status</option>
-      {% for s in STATUSES %}<option {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
-    </select>
-    <button>Filter</button>
-  </form>
-  <div class="usage">
-    {{ usage.used|human }} of {{ usage.cap|human }}
-    <div class="meter"><div style="width: {{ [100, (usage.used / usage.cap * 100) if usage.cap else 0]|min }}%"></div></div>
+<div class="page-head">
+  <div>
+    <h1>Library</h1>
+    <p class="lede">{{ total }} models, every file pinned to a commit and checked against the publisher's SHA-256.</p>
   </div>
-</section>
-{% if discovered %}<p class="note"><a href="/discovered">{{ discovered }} newly discovered model{{ 's' if discovered != 1 }}</a> waiting for review.</p>{% endif %}
+  <a class="btn ghost" href="/connect">{{ icon('connect') }} Load models elsewhere</a>
+</div>
+
+<div class="statusbar">
+  <div><div class="k">Storage</div><div class="v">{{ usage.used|human }} <small>of {{ usage.cap|human }} cap</small></div>
+    <div class="meter"><div style="width: {{ [100, (usage.used / usage.cap * 100) if usage.cap else 0]|min }}%"></div></div></div>
+  <div><div class="k">Run on {{ RUNNER }}'s GPU</div><div class="v">{{ fitcount.gpu }} <small>+ {{ fitcount.offload }} with offload</small></div></div>
+  <div><div class="k">Updates waiting</div><div class="v">{{ updates }}{% if discovered %} <small>+ {{ discovered }} new</small>{% endif %}</div></div>
+  <div><div class="k">Activity</div><div class="v">{{ running_jobs }} <small>job{{ 's' if running_jobs != 1 }} queued or running</small></div></div>
+</div>
+
+<div class="toolbar">
+  <form method="get" class="search">
+    {{ icon('search') }}
+    <input name="q" value="{{ q }}" placeholder="Search models, publishers, notes" aria-label="Search">
+    {% for k, v in params.items() if k not in ('q',) and v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  </form>
+  <div class="seg" aria-label="Sort">
+    {% for key, label in [('name','Name'),('size','Size'),('recent','Recent')] %}
+    <a href="?{{ qs(sort=key) }}" class="{{ 'on' if sort == key }}">{{ label }}</a>{% endfor %}
+  </div>
+  <div class="seg" aria-label="View">
+    <a href="?{{ qs(view='cards') }}" class="{{ 'on' if view == 'cards' }}">Cards</a>
+    <a href="?{{ qs(view='rows') }}" class="{{ 'on' if view == 'rows' }}">Rows</a>
+  </div>
+</div>
+
+<div class="chips">
+  <a class="chip {{ 'on' if not category }}" href="?{{ qs(category='') }}">All <span class="n">{{ total }}</span></a>
+  {% for top, n in tops %}<a class="chip {{ 'on' if category == top or category.startswith(top ~ '/') }}" href="?{{ qs(category=top) }}">{{ top }} <span class="n">{{ n }}</span></a>{% endfor %}
+  <span class="sep"></span>
+  <a class="chip {{ 'on' if fit == 'gpu' }}" href="?{{ qs(fit='' if fit == 'gpu' else 'gpu') }}">Runs on GPU <span class="n">{{ fitcount.gpu }}</span></a>
+  <a class="chip {{ 'on' if fit == 'any' }}" href="?{{ qs(fit='' if fit == 'any' else 'any') }}">Runs at all <span class="n">{{ fitcount.gpu + fitcount.offload }}</span></a>
+  {% if subcats %}<span class="sep"></span>{% for c, n in subcats %}<a class="chip {{ 'on' if category == c }}" href="?{{ qs(category=c) }}">{{ c.split('/', 1)[1] }} <span class="n">{{ n }}</span></a>{% endfor %}{% endif %}
+</div>
+
+{% if discovered %}<p class="note"><a href="/discovered">{{ discovered }} new model{{ 's' if discovered != 1 }} from authors you follow</a> waiting for review.</p>{% endif %}
+
+{% macro fitbadge(f) -%}
+<span class="pill fit-badge fit-{{ f.level }}" title="{{ f.tip }}">{{ {'gpu': 'GPU', 'offload': 'Offload', 'no': 'Too big', 'unknown': 'Size unknown'}[f.level] }}</span>
+{%- endmacro %}
+
 {% if not models %}
-  <p class="empty">Nothing here yet. <a href="/add">Add a model</a>.</p>
+  <p class="empty">{% if q or category or fit %}No models match. <a href="/">Clear filters</a>{% else %}Nothing here yet. <a href="/add">Add your first model</a>.{% endif %}</p>
+{% elif view == 'cards' %}
+<div class="cards">
+  {% for m in models %}{% set f = fits[m.id] %}{% set b = benches[m.id] %}
+  <a class="mcard" href="/model/{{ m.id }}">
+    <div class="org">{{ m.repo_id.split('/')[0] if m.source == 'hf' else 'civitai' }} · {{ m.category }}</div>
+    <div class="name">{{ m.name }}</div>
+    {% if m.notes %}<div class="desc">{{ m.notes }}</div>{% endif %}
+    {% if b.mode == 'local' %}<div class="score"><span class="pill ev-local">{{ 'local evals' if b.local else 'local · pending' }}</span> {{ b.summary }}</div>
+    {% elif b.mode != 'off' and b.summary %}<div class="score"><span>Scores</span> {{ b.summary }}</div>{% endif %}
+    <div class="meta">
+      {{ fitbadge(f) }}
+      {% if m.upstream_state not in ('ok', '', None) %}<span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
+      {% if m.status not in ('active',) %}<span class="pill s-{{ m.status }}">{{ m.status }}</span>{% endif %}
+      {% for a in (m.aliases or '').split(', ') if a %}<span class="tag alias">{{ a }}</span>{% endfor %}
+      <span class="size" style="margin-left:auto">{{ m.size|human }}</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
 {% else %}
 <table>
-  <thead><tr><th>Model</th><th>Category</th><th>Variant</th><th title="Runs on {{ RUNNER }}. Hover a mark for details.">Runs here</th><th title="Scores per the model's eval mode (default: {{ EVAL_DEFAULT }}). Hover for sources.">Scores</th><th>Status</th><th>Upstream</th><th>Revisions</th><th class="num">Size</th><th>Aliases</th></tr></thead>
+  <thead><tr><th>Model</th><th>Category</th><th title="Runs on {{ RUNNER }}. Hover for details.">Runs here</th><th title="Per the model's eval mode (default: {{ EVAL_DEFAULT }}).">Scores</th><th>Upstream</th><th>Aliases</th><th class="num">Size</th></tr></thead>
   <tbody>
-  {% for m in models %}
+  {% for m in models %}{% set f = fits[m.id] %}{% set b = benches[m.id] %}
     <tr>
-      {% set up = 'https://huggingface.co/' ~ m.repo_id if m.source == 'hf' else 'https://civitai.com/models/' ~ m.repo_id %}
-      <td class="model"><a href="/model/{{ m.id }}">{{ m.name }}</a>
-        <a class="ext" href="{{ up }}" target="_blank" rel="noreferrer noopener" title="Open on {{ 'Hugging Face' if m.source == 'hf' else 'Civitai' }}">{{ m.repo_id if m.source == 'hf' else 'civitai ' ~ m.repo_id }} ↗</a>
+      <td class="model"><a href="/model/{{ m.id }}"><div class="nm">{{ m.name }}</div></a>
+        {% set up = 'https://huggingface.co/' ~ m.repo_id if m.source == 'hf' else 'https://civitai.com/models/' ~ m.repo_id %}
+        <div class="org"><a class="muted" href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ m.repo_id if m.source == 'hf' else 'civitai ' ~ m.repo_id }} ↗</a></div>
         {% if m.notes %}<div class="desc" title="{{ m.notes }}">{{ m.notes }}</div>{% endif %}</td>
-      <td>{{ m.category }}</td>
-      <td>{{ m.variant }}</td>
-      {% set f = fits[m.id] %}<td class="fit fit-{{ f.level }}" title="{{ f.tip }}">{{ f.mark }}</td>
-      {% set b = benches[m.id] %}<td class="bench">{% if b.mode == 'off' %}<span class="muted" title="{{ b.tip }}">off</span>
-        {%- else %}{% if b.mode == 'local' %}<span class="pill ev-local" title="{{ b.tip }}">{{ 'local' if b.local else 'local · pending' }}</span> {% endif %}{% if b.summary %}<span title="{{ b.tip }}">{{ b.summary }}</span>{% if b.url %} <a class="ext" href="{{ b.url }}" target="_blank" rel="noreferrer noopener" title="Open the source">↗</a>{% endif %}{% endif %}{% endif %}</td>
-      <td><span class="pill s-{{ m.status }}">{{ m.status }}</span></td>
-      <td><span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state }}</span></td>
-      <td class="num">{{ m.nrev }}</td>
+      <td class="sub">{{ m.category }}</td>
+      <td>{{ fitbadge(f) }}</td>
+      <td class="small">{% if b.mode == 'off' %}<span class="muted">off</span>{% else %}{% if b.mode == 'local' %}<span class="pill ev-local" title="{{ b.tip }}">{{ 'local' if b.local else 'local · pending' }}</span> {% endif %}<span title="{{ b.tip }}">{{ b.summary }}</span>{% if b.url %} <a href="{{ b.url }}" target="_blank" rel="noreferrer noopener" title="Open the source">↗</a>{% endif %}{% endif %}</td>
+      <td><span class="pill u-{{ m.upstream_state }}">{{ (m.upstream_state or 'unchecked').replace('-', ' ') }}</span></td>
+      <td>{% for a in (m.aliases or '').split(', ') if a %}<span class="tag alias">{{ a }}</span> {% endfor %}</td>
       <td class="num">{{ m.size|human }}</td>
-      <td>{{ m.aliases or '' }}</td>
     </tr>
   {% endfor %}
   </tbody>

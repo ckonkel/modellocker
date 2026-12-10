@@ -6,9 +6,9 @@ from ai_library import benchmarks, db, seed_import
 from ai_library.config import Settings
 
 ENTRIES = [
-    {"source": "ornith-ai/Ornith-1.5-9B-GGUF", "tier": "llm-gpu", "category": "llm/coding", "revision": "c" * 40,
+    {"source": "ornith-ai/Ornith-1.5-9B-GGUF", "tier": "llm-5070", "category": "llm/coding", "revision": "c" * 40,
      "patterns": ["*Q5_K_M*"], "size": 7e9, "gated": False},
-    {"source": "org/small", "tier": "llm-gpu", "category": "llm/general", "revision": "d" * 40,
+    {"source": "org/small", "tier": "llm-5070", "category": "llm/general", "revision": "d" * 40,
      "patterns": [], "size": 5e9, "gated": False},
 ]
 
@@ -60,11 +60,12 @@ def test_scores_render_in_table_and_model_page(tmp_path):
     benchmarks.apply(conn, s.root, DATA)
     c = TestClient(create_app(s, start_worker=False, api_factory=lambda: None, download=None,
                               http_factory=lambda: None), base_url="http://lib.test")
-    page = c.get("/").text
+    assert "SWE-bench Verified 62% · Arena 1320" in c.get("/").text          # cards
+    page = c.get("/?view=rows").text
     assert ">Scores<" in page and "SWE-bench Verified 62% · Arena 1320" in page
     assert 'href="https://artificialanalysis.ai/x"' in page
     mid = conn.execute("SELECT id FROM models WHERE key='hf:ornith-ai/Ornith-1.5-9B-GGUF'").fetchone()["id"]
     detail = c.get(f"/model/{mid}").text
     assert "MMLU-Pro" in detail and "(self-reported)" in detail and "base: Ornith-1.5-9B" in detail
     small = conn.execute("SELECT id FROM models WHERE key='hf:org/small'").fetchone()["id"]
-    assert "Published scores" not in c.get(f"/model/{small}").text
+    assert "No published scores yet" in c.get(f"/model/{small}").text

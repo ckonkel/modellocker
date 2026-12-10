@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Connect{% endblock %}
+{% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy>Copy</button></div>{% endmacro %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <h1>Connect</h1>
+    <p class="lede">Point tools and agents at this archive. They download from your verified copies over the
+      network and never reach the internet for models. Each model page has the exact command for that model.</p>
+  </div>
+</div>
+
+{% if new_key %}
+<div class="panel" style="border-color: var(--warn)">
+  <h3>New key for {{ new_key_name }}</h3>
+  <p class="sub">Copy it now: it is stored hashed and won't be shown again.</p>
+  <div class="secret">{{ new_key }}</div>
+</div>
+{% endif %}
+
+<div class="cols2">
+  <section class="panel" data-tabs="tools">
+    <h3>Tools</h3>
+    <div class="tabs">
+      <button type="button" data-tab="ollama" class="on">Ollama</button>
+      <button type="button" data-tab="hf">Hugging Face tools</button>
+      <button type="button" data-tab="llamacpp">llama.cpp</button>
+      <button type="button" data-tab="urls">URLs</button>
+    </div>
+    <div class="tabpane on" data-pane="ollama">
+      <p class="sub">The archive is an Ollama registry. Pull an alias, or any archived GGUF repo with the quant as tag:</p>
+      {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/library/<alias>') }}
+      {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/<org>/<repo>:<quant>') }}
+      <p class="sub">Chat setup comes from a recipe per architecture ({{ recipes|length }} known below). The archive learns one
+        each time it pushes a model to an Ollama{% if ollama_targets %} ({{ ollama_targets|join(', ') }}){% endif %}.</p>
+    </div>
+    <div class="tabpane" data-pane="hf">
+      <p class="sub">huggingface_hub, transformers, vLLM, SGLang and the <code>hf</code> CLI read <code>HF_ENDPOINT</code>:</p>
+      {{ cmd('export HF_ENDPOINT=' ~ base ~ '/hf') }}
+      {{ cmd('hf download library/<alias>          # or any archived org/repo') }}
+      <p class="sub">Aliases are repos named <code>library/&lt;alias&gt;</code>; <code>--revision &lt;profile&gt;</code> picks a hardware profile.</p>
+    </div>
+    <div class="tabpane" data-pane="llamacpp">
+      {{ cmd('MODEL_ENDPOINT=' ~ base ~ '/hf/ llama-server -hf <org>/<repo>:<quant>') }}
+      <p class="sub">Fetches the vision projector too. Or by stable URL:</p>
+      {{ cmd('llama-server -mu ' ~ base ~ '/dl/<alias>') }}
+    </div>
+    <div class="tabpane" data-pane="urls">
+      {{ cmd(base ~ '/dl/<alias>') }}
+      {{ cmd('curl ' ~ base ~ '/api/aliases') }}
+      {{ cmd('curl "' ~ base ~ '/api/use?model=<alias>"') }}
+      <p class="sub">Downloads resume (HTTP ranges). The share itself is plain read-only folders under <code>models/</code>.</p>
+    </div>
+  </section>
+
+  <section class="panel" data-tabs="agents">
+    <h3>Agents (MCP)</h3>
+    <div class="tabs">
+      <button type="button" data-tab="claude" class="on">Claude Code</button>
+      <button type="button" data-tab="codex">Codex</button>
+      <button type="button" data-tab="json">Other clients</button>
+    </div>
+    <div class="tabpane on" data-pane="claude">
+      {{ cmd('claude mcp add --transport http ai-library ' ~ base ~ '/mcp') }}
+      <p class="sub">With a key: add <code>--header "Authorization: Bearer &lt;key&gt;"</code>.</p>
+    </div>
+    <div class="tabpane" data-pane="codex">
+      {{ cmd('[mcp_servers.ai-library]\nurl = "' ~ base ~ '/mcp"\n# bearer_token_env_var = "AI_LIBRARY_KEY"') }}
+      <p class="sub">In <code>~/.codex/config.toml</code>.</p>
+    </div>
+    <div class="tabpane" data-pane="json">
+      {{ cmd('{"mcpServers": {"ai-library": {"type": "http", "url": "' ~ base ~ '/mcp",\n  "headers": {"Authorization": "Bearer <key>"}}}}') }}
+    </div>
+    <p class="sub">Without a key agents can: <b>{{ anon|join(', ') or 'nothing (keys required)' }}</b>.
+      <b>read</b> searches and gets load commands, <b>queue</b> starts downloads and pushes, <b>mutate</b> moves aliases and deletes revisions.</p>
+  </section>
+</div>
+
+<h2>API keys</h2>
+<div class="cols2">
+  <div>
+  {% if keys %}
+  <table>
+    <thead><tr><th>Name</th><th>Key</th><th>Scopes</th><th>Last used</th><th></th></tr></thead>
+    {% for k in keys %}
+    <tr class="{{ 'muted' if k.revoked_at }}">
+      <td><b>{{ k.name }}</b></td><td><code>{{ k.prefix }}…</code></td><td>{{ k.scopes.replace(',', ', ') }}</td>
+      <td class="sub">{{ k.last_used[:16].replace('T', ' ') if k.last_used else 'never' }}</td>
+      <td>{% if k.revoked_at %}<span class="pill">revoked</span>{% else %}
+        <form method="post" action="/connect/keys/{{ k.id }}/revoke"><button class="ghost small">Revoke</button></form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="empty">No keys yet.</p>{% endif %}
+  </div>
+  <form method="post" action="/connect/keys" class="panel stackform">
+    <h3>Create a key</h3>
+    <input name="name" required placeholder="who uses it, e.g. claude-code" aria-label="Key name" pattern="[A-Za-z0-9._-]{1,40}">
+    <div class="actions">
+      {% for s in ['read', 'queue', 'mutate'] %}<label class="check"><input type="checkbox" name="scopes" value="{{ s }}" {{ 'checked' if s != 'mutate' }}> {{ s }}</label>{% endfor %}
+    </div>
+    <div><button>Create key</button></div>
+  </form>
+</div>
+
+<h2>Agent activity</h2>
+{% if log %}
+<table>
+  <thead><tr><th>When</th><th>Key</th><th>Tool</th><th>Arguments</th><th>Result</th></tr></thead>
+  {% for r in log %}
+  <tr><td class="sub mono">{{ r.at[5:16].replace('T', ' ') }}</td><td>{{ r.key or 'anonymous' }}</td><td><code>{{ r.tool }}</code></td>
+    <td class="msg mono small">{{ r.args }}</td>
+    <td>{% if r.ok %}<span class="pill j-done">ok</span>{% else %}<span class="pill j-failed" title="{{ r.detail }}">{{ 'no scope' if r.detail == 'scope' else 'error' }}</span>{% endif %}</td></tr>
+  {% endfor %}
+</table>
+{% else %}<p class="empty">No agent calls yet.</p>{% endif %}
+
+<h2>Ollama recipes</h2>
+<p class="hint">What Ollama's <code>create</code> picks per architecture, served with every <code>ollama pull</code> from this archive.</p>
+<table>
+  <thead><tr><th>Architecture</th><th>Renderer / parser</th><th>Template</th><th>Parameters</th><th>Source</th></tr></thead>
+  {% for r in recipes %}
+  <tr><td><code>{{ r.architecture }}</code></td><td>{{ r.renderer or '–' }} / {{ r.parser or '–' }}</td>
+    <td class="sub">{{ 'custom' if r.template else 'from renderer' if r.renderer else 'Ollama default' }}</td>
+    <td class="mono small">{{ r.params }}</td><td class="sub">{{ r.source }}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

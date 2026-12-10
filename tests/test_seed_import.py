@@ -66,11 +66,11 @@ def test_descriptions_links_and_fit_render(tmp_path):
     assert n == 1
     c = TestClient(create_app(s, start_worker=False, api_factory=lambda: None, download=None,
                               http_factory=lambda: None), base_url="http://lib.test")
-    page = c.get("/").text
+    page = c.get("/?view=rows").text
     assert "Coding model &amp; fast." in page and "my own note" in page
     assert 'href="https://huggingface.co/ornith-ai/Ornith-1.5-9B-GGUF"' in page
     assert 'href="https://civitai.com/models/123456"' in page
-    assert 'class="fit fit-gpu"' in page and 'class="fit fit-no"' in page   # 7 GB est vs 80 GB archive
+    assert 'fit-badge fit-gpu' in page and 'fit-badge fit-no' in page   # 7 GB est vs 80 GB archive
     mid = conn.execute("SELECT id FROM models WHERE key='hf:ornith-ai/Ornith-1.5-9B-GGUF'").fetchone()["id"]
     detail = c.get(f"/model/{mid}").text
     assert '<p class="lead">Coding model &amp; fast.</p>' in detail and "fits in the GPU" in detail

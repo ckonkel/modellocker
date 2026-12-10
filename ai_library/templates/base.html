@@ -1,27 +1,39 @@
+{% from "_icons.html" import icon %}
+{%- set path = request.url.path -%}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}AI library{% endblock %}</title>
+<title>{% block title %}Library{% endblock %} · AI library</title>
 <link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
 {% block head %}{% endblock %}
 </head>
 <body>
-<header>
-  <a class="brand" href="/">AI library</a>
+<div class="shell">
+<aside class="side">
+  <a class="brand" href="/"><span class="logo">ai</span> AI library</a>
+  <a class="btn" href="/add">{{ icon('add') }} Add model</a>
   <nav>
-    <a href="/">Library</a>
-    <a href="/add">Add</a>
-    <a href="/discovered">Discovered</a>
-    <a href="/aliases">Aliases</a>
-    <a href="/jobs">Downloads{% if running_jobs %} <span class="badge">{{ running_jobs }}</span>{% endif %}</a>
-    <a href="/updates">Updates{% if unseen %} <span class="badge">{{ unseen }}</span>{% endif %}</a>
-    <a href="/storage">Storage</a>
+    <a href="/" class="{{ 'on' if path == '/' or path.startswith('/model') }}">{{ icon('library') }} Library</a>
+    <a href="/connect" class="{{ 'on' if path.startswith('/connect') }}">{{ icon('connect') }} Connect</a>
+    <a href="/aliases" class="{{ 'on' if path.startswith('/aliases') }}">{{ icon('alias') }} Aliases</a>
+    <div class="sect">Keep current</div>
+    <a href="/updates" class="{{ 'on' if path.startswith('/updates') }}">{{ icon('updates') }} Updates{% if unseen %}<span class="count">{{ unseen }}</span>{% endif %}</a>
+    <a href="/discovered" class="{{ 'on' if path.startswith('/discovered') }}">{{ icon('discover') }} Discovered{% if discovered_count %}<span class="count">{{ discovered_count }}</span>{% endif %}</a>
+    <a href="/jobs" class="{{ 'on' if path.startswith('/jobs') }}">{{ icon('activity') }} Activity{% if running_jobs %}<span class="count">{{ running_jobs }}</span>{% endif %}</a>
+    <a href="/storage" class="{{ 'on' if path.startswith('/storage') }}">{{ icon('storage') }} Storage</a>
   </nav>
-</header>
+  <div class="foot">
+    <div><b>{{ side_usage.used|human }}</b> of {{ side_usage.cap|human }}
+      <div class="meter"><div style="width: {{ [100, (side_usage.used / side_usage.cap * 100) if side_usage.cap else 0]|min }}%"></div></div></div>
+    <div>Runs on <b>{{ RUNNER }}</b><br>{{ RUNNER_SPEC }}</div>
+  </div>
+</aside>
 <main>
 {% block body %}{% endblock %}
 </main>
+</div>
 </body>
 </html>

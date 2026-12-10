@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Downloads · AI library{% endblock %}
+{% block title %}Activity{% endblock %}
 {% block head %}{% if active %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block body %}
-<h1>Downloads and checks</h1>
+<h1>Activity</h1>
+<p class="hint">Downloads, checksum checks and pushes. Two lanes: pushes never wait behind a long download.</p>
 {% if not rows %}<p class="empty">No jobs yet.</p>{% else %}
 <table>
   <thead><tr><th>#</th><th>Model</th><th>Kind</th><th>Status</th><th>Progress</th><th>Message</th><th>Updated</th><th></th></tr></thead>
