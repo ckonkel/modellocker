@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db, fetch, prune, sources
+from . import db, fetch, prune, recovery, sources
 from . import __version__
 from .config import CATEGORIES, EVAL_MODES, STATUSES, VARIANTS, Settings
 from .worker import Worker
@@ -81,7 +81,9 @@ def default_notify(settings: Settings) -> Callable[[str], None] | None:
 def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Callable | None = None,
                download: Callable | None = None, http_factory: Callable | None = None) -> FastAPI:
     settings.ensure_dirs()
+    recovery.before_upgrade(settings)          # a copy of the registry before this version migrates it
     conn = ThreadConn(settings.db_path)
+    db.kv_set(conn, "app_version", __version__)
     app = FastAPI(title="AI library", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
@@ -107,6 +109,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     worker = workers[0]
     pusher = Worker(settings, api_factory, download, http_factory, push_lane=True)
     app.state.worker = worker
+    app.state.workers = workers
     app.state.pusher = pusher
     app.state.conn = conn
     if start_worker:
@@ -193,8 +196,12 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     @app.get("/healthz")
     def healthz():
         conn.execute("SELECT 1").fetchone()
-        return {"ok": True, "version": __version__, "worker": worker.is_alive() if start_worker else None,
+        dead = [w.name for w in [*workers, pusher] if start_worker and not w.is_alive()]
+        body = {"ok": not dead, "version": __version__, "worker": worker.is_alive() if start_worker else None,
                 "pusher": pusher.is_alive() if start_worker else None}
+        if dead:   # Docker marks the container unhealthy; a restart brings the threads back
+            return JSONResponse({**body, "dead_threads": dead}, status_code=503)
+        return body
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, q: str = "", category: str = "", status: str = "", fit: str = "", view: str = "",

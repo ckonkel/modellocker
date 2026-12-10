@@ -4,6 +4,15 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 `ghcr.io/OWNER/ai-library:<version>`, `:<major>.<minor>` and `:latest`. Upgrade notes are in
 [docs/upgrading.md](docs/upgrading.md).
 
+## 0.2.1
+
+- **The registry can be recovered.** Daily snapshots of the registry go next to the models (and to S3 when it is
+  set up), a copy is kept before an upgrade migrates it, and `python -m ai_library rebuild` re-registers every
+  revision folder from its manifest, in place, with aliases, collections and policies from `library.json`
+  ([storage](docs/storage.md#if-the-registry-is-lost)).
+- **`/healthz` fails (503) when a download or push thread has died**, so Docker marks the container unhealthy.
+- **Pinned dependencies:** the image is built from `requirements.lock`, and `pyproject.toml` caps major versions.
+
 ## 0.2.0
 
 ### Find and add models

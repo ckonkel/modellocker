@@ -22,6 +22,9 @@ if len(sys.argv) > 1 and sys.argv[1] == "hash-password":
 if len(sys.argv) > 1 and sys.argv[1] == "demo":
     from . import demo
     sys.exit(demo.main(sys.argv[2:]))
+if len(sys.argv) > 1 and sys.argv[1] in ("rebuild", "snapshot"):
+    from . import recovery
+    sys.exit(recovery.main(sys.argv[1:]))
 if len(sys.argv) > 1 and sys.argv[1] == "keys":
     from . import agent, db
     ap = argparse.ArgumentParser(prog="python -m ai_library keys", description="API keys for agents (MCP, /api)")

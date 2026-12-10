@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from . import db, fetch, ollama, policies, providers, watch
+from . import db, fetch, ollama, policies, providers, recovery, watch
 from .config import Settings
 
 log = logging.getLogger("ai_library.worker")
@@ -213,6 +213,13 @@ class Worker(threading.Thread):
                     text = watch.notify_text(report["summary"])
                     if text and self.notify:
                         self.notify(text)
+                elif recovery.snapshot_due(conn, self.settings):
+                    db.kv_set(conn, "last_registry_snapshot", db.now())   # once a day even if it fails
+                    try:
+                        recovery.snapshot(self.settings, conn)
+                    except Exception as exc:  # noqa: BLE001 - shown on Activity, tried again tomorrow
+                        log.exception("registry snapshot failed")
+                        db.event(conn, "snapshot-failed", f"registry snapshot failed: {exc}")
                 elif policies.prune_due(conn, self.settings):
                     policies.prune_plan(conn, self.settings)
             except Exception:

@@ -44,7 +44,12 @@ which does the same and keeps your settings on upgrade. Templates for **Unraid, 
 - **Safe by default**: optional sign-in, a read-only container with no capabilities, and nothing downloaded is
   ever run ([security](docs/security.md)).
 
-## What's new in 0.2.0
+## What's new in 0.2.1
+
+The registry can now be recovered: daily snapshots next to the models and on S3, a copy before every upgrade,
+and `rebuild` to re-make it from the models themselves. Also a stricter health check and pinned dependencies.
+
+### 0.2.0
 
 Explore Hugging Face with a quant picker and GGUF peek, folder import, update review with file reuse, pause and
 cancel downloads, optional sign-in, multiple storage locations with S3 backups, plain-language errors, saved views

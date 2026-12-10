@@ -7,7 +7,8 @@ docker compose pull && docker compose up -d
 ```
 
 (or re-run `install.sh`). The database migrates itself on start: new tables and columns are added, nothing is
-dropped. To go back, restore `data.bak-*` and pin the previous image: `AI_LIBRARY_IMAGE=ghcr.io/OWNER/ai-library:0.1`.
+dropped. The first start of a new version also keeps the old registry as
+`library/registry-backups/before-<version>-*.sqlite3`. To go back, restore `data.bak-*` and pin the previous image: `AI_LIBRARY_IMAGE=ghcr.io/OWNER/ai-library:0.1`.
 
 Images: `:latest`, `:<major>.<minor>` (patch updates only) and `:<version>`.
 

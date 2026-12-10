@@ -32,6 +32,7 @@ services:
       AI_LIBRARY_S3_AUTO: ${AI_LIBRARY_S3_AUTO:-0}
       AI_LIBRARY_PRUNE: ${AI_LIBRARY_PRUNE:-off}          # off | report | auto
       AI_LIBRARY_PRUNE_GRACE_DAYS: ${AI_LIBRARY_PRUNE_GRACE_DAYS:-7}
+      AI_LIBRARY_REGISTRY_SNAPSHOTS: ${AI_LIBRARY_REGISTRY_SNAPSHOTS:-14}   # daily registry copies next to the models
       # hf-xet sizes its download buffers from the host's RAM, not this container's limit, and got the
       # container OOM-killed mid-download (each restart left a new partial file). Cap it explicitly.
       HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"

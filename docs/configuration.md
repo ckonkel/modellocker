@@ -19,6 +19,7 @@
 | `AI_LIBRARY_CAP_GB` | 1000 | archive size cap |
 | `AI_LIBRARY_KEEP_REVISIONS` | 2 | revisions kept per model before pruning is suggested |
 | `AI_LIBRARY_PRUNE`, `_GRACE_DAYS` | off, 7 | scheduled pruning ([keeping current](keeping-current.md)) |
+| `AI_LIBRARY_REGISTRY_SNAPSHOTS` | 14 | daily registry copies kept ([storage](storage.md#if-the-registry-is-lost)) |
 | `AI_LIBRARY_LOCATIONS`, `AI_LIBRARY_DEFAULT_LOCATION` | | extra storage ([storage](storage.md)) |
 | `AI_LIBRARY_S3_URL`, `_ENDPOINT`, `_REGION`, `_AUTO` | | off-site copies |
 | `AI_LIBRARY_WATCH_HOURS` | 168 | upstream check interval |

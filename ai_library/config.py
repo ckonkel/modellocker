@@ -95,6 +95,7 @@ class Settings:
     keep_revisions: int = 2
     prune_mode: str = "off"              # off | report | auto (AI_LIBRARY_PRUNE)
     prune_grace_days: int = 7
+    registry_snapshots: int = 14         # daily registry copies kept in <library>/registry-backups (0 = off)
     hf_token: str | None = None
     civitai_token: str | None = None
     notify_url: str | None = None
@@ -141,6 +142,7 @@ class Settings:
             keep_revisions=_int("AI_LIBRARY_KEEP_REVISIONS", 2),
             prune_mode=(os.environ.get("AI_LIBRARY_PRUNE", "off").strip().lower() or "off"),
             prune_grace_days=_int("AI_LIBRARY_PRUNE_GRACE_DAYS", 7),
+            registry_snapshots=_int("AI_LIBRARY_REGISTRY_SNAPSHOTS", 14),
             hf_token=os.environ.get("HF_TOKEN") or None,
             civitai_token=os.environ.get("CIVITAI_TOKEN") or None,
             notify_url=os.environ.get("AI_LIBRARY_NOTIFY_URL") or None,
