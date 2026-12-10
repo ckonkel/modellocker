@@ -89,3 +89,5 @@ td.bench a.ext { color: var(--muted); text-decoration: none; }
 .small { font-size: .8rem; }
 
 .pill.ev-local { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+.netbox { margin: .5rem 0; } .netbox summary { cursor: pointer; color: var(--accent); }
+code.sel { user-select: all; word-break: break-all; }

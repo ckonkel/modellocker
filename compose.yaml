@@ -19,6 +19,12 @@ services:
       AI_LIBRARY_RUNNER_VRAM_GB: ${AI_LIBRARY_RUNNER_VRAM_GB:-12}
       AI_LIBRARY_RUNNER_RAM_GB: ${AI_LIBRARY_RUNNER_RAM_GB:-64}
       AI_LIBRARY_EVALS: ${AI_LIBRARY_EVALS:-published}
+      AI_LIBRARY_OLLAMA: ${AI_LIBRARY_OLLAMA:-}           # Ollama servers you can push models to
+      AI_LIBRARY_PUBLIC_URL: ${AI_LIBRARY_PUBLIC_URL:-}   # how other machines reach this app (for copyable URLs)
+      # hf-xet sizes its download buffers from the host's RAM, not this container's limit, and got the
+      # container OOM-killed mid-download (each restart left a new partial file). Cap it explicitly.
+      HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"
+      HF_XET_CLIENT_AC_MAX_DOWNLOAD_CONCURRENCY: "8"
     ports:
       - "${AI_LIBRARY_BIND:-127.0.0.1}:${AI_LIBRARY_PORT:-8770}:8080"   # localhost only by default: the app has no login
     volumes:
@@ -31,8 +37,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 768m
-    memswap_limit: 1g
+    mem_limit: ${AI_LIBRARY_MEM_LIMIT:-3g}            # downloads need ~1.5-2 GB with the caps above
+    memswap_limit: ${AI_LIBRARY_MEM_LIMIT:-3g}
     pids_limit: 128
     labels:
       com.centurylinklabs.watchtower.enable: "false"   # local image; rebuild from source

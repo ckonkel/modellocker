@@ -57,6 +57,25 @@
     </tr>
     {% endfor %}
   </table>
+  {% set n = nets.get(r.id) %}
+  {% if n and n.main %}
+  <details class="netbox"><summary>Use over the network</summary>
+    <p class="sub">Main file: <code>{{ n.main }}</code>{% if n.projector %} · vision projector: <code>{{ n.projector }}</code>{% endif %}</p>
+    <p class="sub">URL (supports resume): <code class="sel">{{ n.url }}</code></p>
+    {% if n.gguf %}<p class="sub">llama.cpp: <code class="sel">llama-server -mu {{ n.url }}{% if n.projector %} --mmproj-url {{ n.projector_url }}{% endif %}</code></p>{% endif %}
+    {% if n.ollama_ok and ollama_targets %}
+    <form method="post" action="/revision/{{ r.id }}/ollama" class="inline">
+      Send to Ollama
+      <select name="target">{% for t in ollama_targets %}<option>{{ t }}</option>{% endfor %}</select>
+      as <input name="name" value="{{ suggested }}" size="22" pattern="[a-zA-Z0-9][a-zA-Z0-9._\-/:]*">
+      {% if n.projector %}<label class="check"><input type="checkbox" name="projector" value="1" checked> with vision</label>{% endif %}
+      <button class="ghost">Push</button>
+    </form>
+    <p class="muted small">Uploads only what that Ollama doesn't already have (matched by SHA-256).</p>
+    {% elif n.gguf and n.sharded %}<p class="muted small">Ollama can't load split GGUFs; use llama.cpp with the URL above.</p>
+    {% elif n.gguf %}<p class="muted small">Set <code>AI_LIBRARY_OLLAMA</code> to push this to an Ollama server.</p>{% endif %}
+  </details>
+  {% endif %}
   <div class="actions">
     <form method="post" action="/revision/{{ r.id }}/verify" class="inline"><button class="ghost">Re-verify checksums</button></form>
     <form method="post" action="/revision/{{ r.id }}/pin" class="inline"><button class="ghost">{{ 'Unpin' if r.pinned else 'Pin (never prune)' }}</button></form>

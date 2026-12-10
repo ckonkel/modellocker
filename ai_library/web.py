@@ -19,6 +19,8 @@ from .config import CATEGORIES, EVAL_MODES, STATUSES, VARIANTS, Settings
 from .worker import Worker
 from . import benchmarks as benchmod
 from . import evals as evalmod
+from . import ollama as ollamamod
+from . import serve
 from . import fit as fitmod
 
 HERE = Path(__file__).parent
@@ -84,10 +86,13 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         http_factory = lambda: httpx.Client(headers={"User-Agent": "ai-library/1.0"})  # noqa: E731
 
     worker = Worker(settings, api_factory, download, http_factory, default_notify(settings))
+    pusher = Worker(settings, api_factory, download, http_factory, push_lane=True)
     app.state.worker = worker
+    app.state.pusher = pusher
     app.state.conn = conn
     if start_worker:
         worker.start()
+        pusher.start()
 
     @app.middleware("http")
     async def same_origin_posts(request: Request, call_next):
@@ -110,9 +115,28 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             raise HTTPException(404)
         return m
 
-    def queue(kind: str, model_id: int | None, revision: str = "", revision_id: int | None = None) -> None:
-        conn.execute("INSERT INTO jobs(kind, model_id, revision_id, requested_revision, created_at, updated_at) "
-                     "VALUES (?,?,?,?,?,?)", (kind, model_id, revision_id, revision, db.now(), db.now()))
+    def queue(kind: str, model_id: int | None, revision: str = "", revision_id: int | None = None,
+              params: dict | None = None) -> None:
+        conn.execute("INSERT INTO jobs(kind, model_id, revision_id, requested_revision, params, created_at, updated_at) "
+                     "VALUES (?,?,?,?,?,?,?)", (kind, model_id, revision_id, revision, json.dumps(params) if params else "",
+                                               db.now(), db.now()))
+
+    def base_url(request: Request) -> str:
+        return settings.public_url or str(request.base_url).rstrip("/")
+
+    def file_url(request: Request, rev_id: int, relpath: str) -> str:
+        return f"{base_url(request)}/files/{rev_id}/{quote(relpath)}"
+
+    def network_info(request: Request, rev, category: str) -> dict:
+        """What another machine needs to load this revision: main file, projector, URLs."""
+        files = serve.revision_files(conn, rev["id"])
+        main = serve.primary_file(category, files)
+        proj = serve.projector_file(files) if category.startswith("llm") else None
+        info = {"main": main, "projector": proj, "url": file_url(request, rev["id"], main) if main else "",
+                "projector_url": file_url(request, rev["id"], proj) if proj else "",
+                "gguf": bool(main and main.lower().endswith(".gguf")), "sharded": bool(main and serve.is_sharded(main))}
+        info["ollama_ok"] = info["gguf"] and not info["sharded"]
+        return info
 
     def model_fit(m) -> dict:
         rev = conn.execute("SELECT id FROM revisions WHERE model_id=? AND status!='deleted' ORDER BY id DESC LIMIT 1",
@@ -139,7 +163,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     @app.get("/healthz")
     def healthz():
         conn.execute("SELECT 1").fetchone()
-        return {"ok": True, "worker": worker.is_alive() if start_worker else None}
+        return {"ok": True, "worker": worker.is_alive() if start_worker else None,
+                "pusher": pusher.is_alive() if start_worker else None}
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, q: str = "", category: str = "", status: str = ""):
@@ -211,7 +236,10 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         jobs = conn.execute("SELECT * FROM jobs WHERE model_id=? ORDER BY id DESC LIMIT 10", (model_id,)).fetchall()
         fit = model_fit(m)
         bench = model_bench(m, fit, benchmod.by_key(conn).get(m["key"]))
-        return render(request, "model.html", fit=fit, bench=bench, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs)
+        nets = {r["id"]: network_info(request, r, m["category"]) for r in revs if r["status"] == "present"}
+        suggested = m["name"].lower().removesuffix("-gguf").replace(" ", "-")[:60]
+        return render(request, "model.html", fit=fit, bench=bench, nets=nets, suggested=suggested,
+                      ollama_targets=settings.ollama_targets, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs)
 
     @app.post("/model/{model_id}/edit")
     async def edit(request: Request, model_id: int):
@@ -277,6 +305,61 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         db.write_manifest(conn, settings.root)
         return back(f"/model/{rev['model_id']}")
 
+    @app.post("/revision/{rev_id}/ollama")
+    def push_to_ollama(request: Request, rev_id: int, target: str = Form(...), name: str = Form(...),
+                       projector: str = Form("")):
+        rev = conn.execute("SELECT r.*, m.category FROM revisions r JOIN models m ON m.id=r.model_id "
+                           "WHERE r.id=? AND r.status='present'", (rev_id,)).fetchone()
+        if rev is None:
+            raise HTTPException(404)
+        if target not in settings.ollama_targets:      # only configured servers: the form can't point us anywhere else
+            raise HTTPException(400, "unknown Ollama target")
+        name = name.strip().lower()
+        if not ollamamod.valid_name(name):
+            raise HTTPException(400, "not a valid Ollama model name")
+        info = network_info(request, rev, rev["category"])
+        if not info["ollama_ok"]:
+            raise HTTPException(400, "Ollama needs a single-file GGUF (this revision has none, or it is split into shards)")
+        files = [info["main"]] + ([info["projector"]] if projector and info["projector"] else [])
+        queue("ollama-push", rev["model_id"], revision_id=rev_id,
+              params={"target": target, "name": name, "files": files})
+        return back("/jobs")
+
+    @app.get("/dl/{alias}")
+    def dl_alias(alias: str, profile: str = "default"):
+        """Stable URL for an alias' main file: point llama.cpp, scripts or other tools here; retarget the alias to upgrade them."""
+        rev = serve.resolve_alias(conn, alias, profile)
+        if rev is None:
+            raise HTTPException(404, "no such alias")
+        main = serve.primary_file(rev["category"], serve.revision_files(conn, rev["id"]))
+        if main is None:
+            raise HTTPException(404, "alias revision has no weight file")
+        return RedirectResponse(f"/files/{rev['id']}/{quote(main)}", status_code=307)
+
+    @app.get("/dl/{alias}/{relpath:path}")
+    def dl_alias_file(alias: str, relpath: str, profile: str = "default"):
+        rev = serve.resolve_alias(conn, alias, profile)
+        if rev is None:
+            raise HTTPException(404, "no such alias")
+        return RedirectResponse(f"/files/{rev['id']}/{quote(relpath)}", status_code=307)
+
+    @app.get("/api/aliases")
+    def api_aliases(request: Request):
+        out = []
+        for a in conn.execute("SELECT a.name, a.profile, a.updated_at, r.id AS rev_id, r.revision, r.path, m.key, m.name AS model, "
+                              "m.category FROM aliases a JOIN revisions r ON r.id=a.revision_id JOIN models m ON m.id=r.model_id "
+                              "WHERE r.status='present' ORDER BY a.name, a.profile"):
+            info = network_info(request, {"id": a["rev_id"]}, a["category"])
+            q = "" if a["profile"] == "default" else f"?profile={quote(a['profile'])}"
+            sha = conn.execute("SELECT sha256, size FROM files WHERE revision_id=? AND relpath=?",
+                               (a["rev_id"], info["main"])).fetchone() if info["main"] else None
+            out.append({"alias": a["name"], "profile": a["profile"], "model": a["model"], "key": a["key"],
+                        "revision": a["revision"], "path": a["path"], "file": info["main"],
+                        "sha256": sha["sha256"] if sha else None, "size": sha["size"] if sha else None,
+                        "url": f"{base_url(request)}/dl/{quote(a['name'])}{q}", "file_url": info["url"],
+                        "projector_url": info["projector_url"] or None, "updated_at": a["updated_at"]})
+        return JSONResponse(out)
+
     @app.post("/alias/delete")
     def delete_alias(name: str = Form(...), profile: str = Form(...)):
         conn.execute("DELETE FROM aliases WHERE name=? AND profile=?", (name, profile))
@@ -285,10 +368,11 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
 
     @app.get("/aliases", response_class=HTMLResponse)
     def aliases_page(request: Request):
+        base = base_url(request)
         rows = conn.execute("SELECT a.*, r.path, r.revision, m.id AS model_id, m.name AS model_name FROM aliases a "
                             "JOIN revisions r ON r.id=a.revision_id JOIN models m ON m.id=r.model_id "
                             "ORDER BY a.name, a.profile").fetchall()
-        return render(request, "aliases.html", rows=rows)
+        return render(request, "aliases.html", rows=rows, base=base)
 
     @app.get("/discovered", response_class=HTMLResponse)
     def discovered_page(request: Request):

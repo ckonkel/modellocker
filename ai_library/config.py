@@ -36,6 +36,11 @@ def _float(name: str, default: float) -> float:
     return float(raw) if raw else default
 
 
+def _ollama(raw: str) -> dict[str, str]:
+    from .ollama import parse_targets
+    return parse_targets(raw)
+
+
 def _choice(name: str, allowed: list[str], default: str) -> str:
     raw = os.environ.get(name, "").strip().lower() or default
     if raw not in allowed:
@@ -59,6 +64,8 @@ class Settings:
     runner_name: str = "your PC"          # the machine models are meant to run on
     runner_vram_gb: float = 12.8
     runner_ram_gb: float = 64.0
+    ollama_targets: dict[str, str] = field(default_factory=dict)   # name -> Ollama base URL
+    public_url: str | None = None          # base URL other machines use to reach this app
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -78,6 +85,8 @@ class Settings:
             runner_name=os.environ.get("AI_LIBRARY_RUNNER_NAME", "").strip() or "your PC",
             runner_vram_gb=_float("AI_LIBRARY_RUNNER_VRAM_GB", 12.8),
             runner_ram_gb=_float("AI_LIBRARY_RUNNER_RAM_GB", 64.0),
+            ollama_targets=_ollama(os.environ.get("AI_LIBRARY_OLLAMA", "")),
+            public_url=(os.environ.get("AI_LIBRARY_PUBLIC_URL") or "").rstrip("/") or None,
         )
 
     def ensure_dirs(self) -> None:

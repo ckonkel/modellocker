@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -123,7 +125,8 @@ def connect(path: Path | str) -> sqlite3.Connection:
 
 
 # Columns added after the first release: (table, column, definition). CREATE TABLE IF NOT EXISTS won't add them.
-ADDED_COLUMNS = [("models", "eval_mode", "TEXT DEFAULT ''")]
+ADDED_COLUMNS = [("models", "eval_mode", "TEXT DEFAULT ''"),
+                 ("jobs", "params", "TEXT DEFAULT ''")]          # JSON for jobs that need more than a revision
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -171,7 +174,7 @@ def write_manifest(conn: sqlite3.Connection, root: Path) -> Path:
     """Write the JSON manifest to the share, atomically, so the library is readable without the app."""
     dest = root / "manifests" / "library.json"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(".json.tmp")
+    tmp = dest.with_name(f".library.{os.getpid()}.{threading.get_ident()}.tmp")   # two workers may write at once
     tmp.write_text(json.dumps(export(conn), indent=2), encoding="utf-8")
     tmp.replace(dest)
     return dest

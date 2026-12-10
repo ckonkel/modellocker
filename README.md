@@ -16,6 +16,9 @@ NAS.
   with offload* or *too big*, based on the actual files.
 - **Scores next to every model.** Published benchmark results with source links (leaderboards and
   model cards, self-reported ones marked), or switch a model to local evals or none.
+- **Load models over the network.** Every alias gets a stable URL (`/dl/best-coding`) that
+  llama.cpp and scripts can download from, with resume. One click pushes a GGUF into any Ollama
+  server, uploading only what it doesn't already have.
 - **Plain files on disk.** `models/<category>/<org>__<name>/<commit>/` plus a JSON manifest, so
   llama.cpp, Ollama, LM Studio or ComfyUI can read the share directly and the library stays usable
   without the app.
@@ -53,6 +56,30 @@ on TrueNAS / Unraid / Synology with Docker). Keep `AI_LIBRARY_DATA_DIR` on local
 network share corrupts. Set `PUID`/`PGID` to the user that owns the share. Then mount the same
 share read-only on the machines that run models and point your tools at `models/`.
 
+## Loading models on other machines
+
+**Mount the share.** Every revision is a plain read-only folder. Point llama.cpp, LM Studio,
+ComfyUI (`extra_model_paths.yaml`) or anything else at `models/` over NFS/SMB.
+
+**Stable URLs.** Give a revision an alias on its page (say `best-coding`), then:
+
+```sh
+llama-server -mu http://nas:8770/dl/best-coding           # main GGUF (shard 1 if split)
+curl -LO http://nas:8770/dl/best-coding/README.md         # any other file of that revision
+curl http://nas:8770/api/aliases                          # every alias: file, size, sha256, URLs
+```
+
+Downloads support HTTP ranges, so interrupted transfers resume. Move the alias to a newer
+revision and every machine that uses the URL gets the upgrade. Aliases are per profile
+(`?profile=laptop`), so a small and a large machine can follow different picks.
+
+**Push to Ollama.** List your Ollama servers in `AI_LIBRARY_OLLAMA` (`desktop=http://192.168.1.20:11434`;
+Ollama must listen on the network, `OLLAMA_HOST=0.0.0.0`). A model's page then offers
+*Send to Ollama*: the library asks Ollama which blobs it already has (by SHA-256, which the
+archive already knows), uploads the rest, and creates the model, with its vision projector if it
+has one. No re-download from the internet, no conversion. Split GGUFs aren't supported by Ollama;
+use llama.cpp with the URL instead.
+
 ## Settings
 
 | Where | Setting | Meaning |
@@ -61,6 +88,8 @@ share read-only on the machines that run models and point your tools at `models/
 | `.env` | `AI_LIBRARY_BIND`, `AI_LIBRARY_PORT` | listen address (default `127.0.0.1:8770`) |
 | `.env` | `AI_LIBRARY_RUNNER_NAME`, `_VRAM_GB`, `_RAM_GB` | the machine models run on, for "Runs here" |
 | `.env` | `AI_LIBRARY_EVALS` | `published`, `local` or `off` (per-model override in the UI) |
+| `.env` | `AI_LIBRARY_OLLAMA` | Ollama servers you can push to, `name=url,...` |
+| `.env` | `AI_LIBRARY_PUBLIC_URL` | base URL other machines use, for copyable links |
 | `ai-library.env` | `AI_LIBRARY_CAP_GB`, `AI_LIBRARY_KEEP_REVISIONS` | disk cap, revisions kept before pruning is suggested |
 | `ai-library.env` | `AI_LIBRARY_WATCH_AUTHORS`, `AI_LIBRARY_WATCH_HOURS` | authors to follow, check interval |
 | `ai-library.env` | `HF_TOKEN`, `CIVITAI_TOKEN` | for gated repos / some Civitai files |
