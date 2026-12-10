@@ -77,7 +77,9 @@ revision and every machine that uses the URL gets the upgrade. Aliases are per p
 Ollama must listen on the network, `OLLAMA_HOST=0.0.0.0`). A model's page then offers
 *Send to Ollama*: the library asks Ollama which blobs it already has (by SHA-256, which the
 archive already knows), uploads the rest, and creates the model, with its vision projector if it
-has one. No re-download from the internet, no conversion. Split GGUFs aren't supported by Ollama;
+has one. No re-download from the internet, no conversion. Ollama that only listens on localhost but is reached through
+a port forward (Tailscale `serve`, SSH, a WSL relay) works too: it rejects unknown Host headers, so
+the library retries as `localhost`. Split GGUFs aren't supported by Ollama;
 use llama.cpp with the URL instead.
 
 ## Settings

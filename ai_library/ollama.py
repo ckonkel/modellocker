@@ -3,6 +3,10 @@
 Ollama stores blobs by SHA-256. The archive already knows every file's SHA-256, so we ask Ollama
 whether it has the blob (HEAD) and only upload what is missing, then create the model from the blobs.
 Nothing is converted: Ollama reads the chat template from the GGUF itself.
+
+Ollama bound to localhost but reached through a port forward (Tailscale serve, SSH, WSL relay)
+answers 403 with an empty body to any Host header it doesn't consider local (its DNS-rebinding
+guard). This server is not a browser, so in that case it retries once as Host: localhost.
 """
 from __future__ import annotations
 
@@ -45,18 +49,44 @@ def _chunks(path: Path, progress: Callable[[int], None] | None) -> Iterator[byte
             yield block
 
 
+class _Client:
+    def __init__(self, http: Any):
+        self.http = http
+        self.headers: dict[str, str] = {}
+
+    def request(self, method: str, url: str, **kw) -> Any:
+        extra = kw.pop("headers", {})
+        r = self.http.request(method, url, headers={**self.headers, **extra}, **kw)
+        if r.status_code == 403 and not r.content and not self.headers and "content" not in kw:
+            self.headers = {"Host": "localhost"}   # a body stream can't be replayed, so only retry bodiless calls
+            r = self.http.request(method, url, headers={**self.headers, **extra}, **kw)
+        return r
+
+
+def check(http: Any, base_url: str) -> str:
+    """Ollama version, or raise FetchError."""
+    try:
+        r = _Client(http).request("GET", f"{base_url}/api/version", timeout=10)
+    except Exception as exc:
+        raise FetchError(f"Ollama unreachable: {exc}") from exc
+    if r.status_code != 200:
+        raise FetchError(f"Ollama answered HTTP {r.status_code}")
+    return (r.json() or {}).get("version", "?")
+
+
 def push(http: Any, base_url: str, model_name: str, files: list[tuple[str, Path, str]],
          progress: Callable[[str], None] | None = None) -> str:
     """files: [(name inside the model, path on disk, sha256 hex)], main GGUF first, projector after.
     Returns a short summary. Raises FetchError on any Ollama error."""
     if not valid_name(model_name):
         raise FetchError(f"not a valid Ollama model name: {model_name!r}")
+    client = _Client(http)
     uploaded, reused = 0, 0
     digests: dict[str, str] = {}
     for name, path, sha in files:
         digest = f"sha256:{sha}"
         digests[name] = digest
-        r = http.head(f"{base_url}/api/blobs/{digest}", timeout=30)
+        r = client.request("HEAD", f"{base_url}/api/blobs/{digest}", timeout=30)
         if r.status_code == 200:
             reused += 1
             continue
@@ -64,14 +94,14 @@ def push(http: Any, base_url: str, model_name: str, files: list[tuple[str, Path,
             raise FetchError(f"Ollama blob check failed: HTTP {r.status_code}")
         size = path.stat().st_size
         report = (lambda n, nm=name, total=size: progress(f"uploading {nm}: {n * 100 // max(total, 1)}%")) if progress else None
-        r = http.post(f"{base_url}/api/blobs/{digest}", content=_chunks(path, report),
+        r = client.request("POST", f"{base_url}/api/blobs/{digest}", content=_chunks(path, report),
                       headers={"Content-Length": str(size)}, timeout=None)
         if r.status_code not in (200, 201):
             raise FetchError(f"Ollama blob upload failed: HTTP {r.status_code} {r.text[:200]}")
         uploaded += 1
     if progress:
         progress("creating model")
-    r = http.post(f"{base_url}/api/create", json={"model": model_name, "files": digests, "stream": False}, timeout=None)
+    r = client.request("POST", f"{base_url}/api/create", json={"model": model_name, "files": digests, "stream": False}, timeout=None)
     if r.status_code != 200:
         raise FetchError(f"Ollama create failed: HTTP {r.status_code} {r.text[:300]}")
     status = (r.json() or {}).get("status", "")

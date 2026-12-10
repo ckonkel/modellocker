@@ -163,3 +163,25 @@ def test_ollama_error_fails_job(lib):
     worker.run_job(lib["s"], conn, job, None, None, broken)
     job = conn.execute("SELECT * FROM jobs WHERE id=?", (job["id"],)).fetchone()
     assert job["status"] == "failed" and "HTTP 500" in job["message"]
+
+
+def test_push_through_port_forward_retries_as_localhost(lib):
+    """Ollama bound to localhost behind Tailscale serve / SSH: 403 with empty body unless Host is local."""
+    fake = lib["fake"]
+
+    def guarded(request):
+        if request.headers.get("host", "").split(":")[0] not in ("localhost", "127.0.0.1"):
+            return httpx.Response(403)
+        return fake(request)
+    http = httpx.Client(transport=httpx.MockTransport(guarded))
+    assert ollama.check(httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, json={"version": "0.40"}) if r.headers["host"] == "localhost" else httpx.Response(403))),
+        "http://100.64.0.1:11434") == "0.40"
+    lib["c"].post(f"/revision/{lib['rid']}/ollama", data={"target": "pc", "name": "chat"},
+                  headers={"origin": "http://lib.test"})
+    conn = lib["conn"]
+    job = worker.claim_next(conn)
+    worker.run_job(lib["s"], conn, job, None, None, http)
+    job = conn.execute("SELECT * FROM jobs WHERE id=?", (job["id"],)).fetchone()
+    assert job["status"] == "done", job["message"]
+    assert fake.created[0]["model"] == "chat"
