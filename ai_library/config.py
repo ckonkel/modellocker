@@ -41,6 +41,14 @@ def _ollama(raw: str) -> dict[str, str]:
     return parse_targets(raw)
 
 
+def _scopes(raw: str) -> list[str]:
+    out = [s.strip().lower() for s in raw.split(",") if s.strip()]
+    bad = [s for s in out if s not in ("read", "queue", "mutate")]
+    if bad:
+        raise ValueError(f"AI_LIBRARY_ANON_SCOPES: unknown scope(s) {bad}; use read, queue, mutate")
+    return out
+
+
 def _choice(name: str, allowed: list[str], default: str) -> str:
     raw = os.environ.get(name, "").strip().lower() or default
     if raw not in allowed:
@@ -66,6 +74,7 @@ class Settings:
     runner_ram_gb: float = 64.0
     ollama_targets: dict[str, str] = field(default_factory=dict)   # name -> Ollama base URL
     public_url: str | None = None          # base URL other machines use to reach this app
+    anon_scopes: list[str] = field(default_factory=lambda: ["read"])   # agent scopes without an API key
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -87,6 +96,7 @@ class Settings:
             runner_ram_gb=_float("AI_LIBRARY_RUNNER_RAM_GB", 64.0),
             ollama_targets=_ollama(os.environ.get("AI_LIBRARY_OLLAMA", "")),
             public_url=(os.environ.get("AI_LIBRARY_PUBLIC_URL") or "").rstrip("/") or None,
+            anon_scopes=_scopes(os.environ.get("AI_LIBRARY_ANON_SCOPES", "read")),
         )
 
     def ensure_dirs(self) -> None:

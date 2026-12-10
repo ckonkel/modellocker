@@ -17,9 +17,12 @@ NAS.
 - **Scores next to every model.** Published benchmark results with source links (leaderboards and
   model cards, self-reported ones marked), or switch a model to local evals or none.
 - **Any harness pulls from it.** A Hugging Face-compatible endpoint means `HF_ENDPOINT=http://nas:8770/hf`
-  makes huggingface_hub, transformers, vLLM and llama.cpp (`-hf`) download from your archive. Aliases are
-  virtual repos (`library/best-coding`), stable URLs work for everything else, and one click pushes a
-  GGUF into any Ollama server.
+  makes huggingface_hub, transformers, vLLM and llama.cpp (`-hf`) download from your archive, and an
+  Ollama-compatible registry means `ollama pull nas:8770/library/best-coding` works, chat template
+  included. Aliases are stable names that every machine follows when you upgrade them.
+- **Built for agents.** An MCP server lets Claude Code, Codex, OpenCode or any MCP client search the
+  archive, check what fits, get the exact load command, and queue downloads, with scoped API keys and
+  a log of every call.
 - **Plain files on disk.** `models/<category>/<org>__<name>/<commit>/` plus a JSON manifest, so
   llama.cpp, Ollama, LM Studio or ComfyUI can read the share directly and the library stays usable
   without the app.
@@ -76,6 +79,20 @@ hf download library/best-coding                         # aliases are virtual re
 Only archived models are served; anything else is a clean "not found". Agents can ask
 `GET /api/use?model=best-coding` and get the exact command for each harness.
 
+**Ollama pulls from it.** The archive is also an Ollama registry:
+
+```sh
+ollama pull --insecure nas:8770/library/best-coding                # an alias (:laptop for another profile)
+ollama pull --insecure nas:8770/unsloth/gemma-4-E4B-it-GGUF:Q5_K_M  # any archived GGUF repo, tag = quant
+```
+
+(`--insecure` because it's plain HTTP on your LAN.) Ollama stores only what the manifest lists, so
+the archive includes what `ollama create` would have chosen: chat renderer or template, parser and
+stop tokens. These come from a recipe per model architecture. A few are built in, and the archive
+learns new ones every time it pushes a model to an Ollama (below), so the next pull of that
+architecture matches exactly. Without a recipe a model still pulls and runs with Ollama's default
+template, and `/api/use` tells you so.
+
 **Stable URLs.** Give a revision an alias on its page (say `best-coding`), then:
 
 ```sh
@@ -97,6 +114,32 @@ a port forward (Tailscale `serve`, SSH, a WSL relay) works too: it rejects unkno
 the library retries as `localhost`. Split GGUFs aren't supported by Ollama;
 use llama.cpp with the URL instead.
 
+## Agents (MCP)
+
+`http://nas:8770/mcp` is an MCP server (Streamable HTTP). Add it to your agent:
+
+```sh
+claude mcp add --transport http ai-library http://nas:8770/mcp
+```
+
+| Scope | Tools |
+|---|---|
+| `read` | `search_library` (text, category, "fits my GPU"), `model_details` (files with SHA-256, fit, scores), `how_to_use` (exact command per harness), `list_aliases`, `job_status`, `check_updates` |
+| `queue` | `download_model`, `verify_model`, `push_to_ollama` |
+| `mutate` | `set_alias`, `delete_revision` (needs the revision's commit id as confirmation; pinned and aliased revisions are refused) |
+
+Without a key, agents get `AI_LIBRARY_ANON_SCOPES` (default `read`). For more, create a key and send
+it as `Authorization: Bearer <key>`:
+
+```sh
+docker exec ai-library python -m ai_library keys create claude-code --scopes read,queue
+docker exec ai-library python -m ai_library keys list
+docker exec ai-library python -m ai_library keys revoke claude-code
+```
+
+Keys are shown once and stored hashed. Every tool call, allowed or refused, is logged
+(`GET /api/agent/log`). Browsers can't call `/mcp` from other sites: cross-origin requests are refused.
+
 ## Settings
 
 | Where | Setting | Meaning |
@@ -107,6 +150,7 @@ use llama.cpp with the URL instead.
 | `.env` | `AI_LIBRARY_EVALS` | `published`, `local` or `off` (per-model override in the UI) |
 | `.env` | `AI_LIBRARY_OLLAMA` | Ollama servers you can push to, `name=url,...` |
 | `.env` | `AI_LIBRARY_PUBLIC_URL` | base URL other machines use, for copyable links |
+| `.env` | `AI_LIBRARY_ANON_SCOPES` | what agents may do without an API key (default `read`; empty = keys required) |
 | `ai-library.env` | `AI_LIBRARY_CAP_GB`, `AI_LIBRARY_KEEP_REVISIONS` | disk cap, revisions kept before pruning is suggested |
 | `ai-library.env` | `AI_LIBRARY_WATCH_AUTHORS`, `AI_LIBRARY_WATCH_HOURS` | authors to follow, check interval |
 | `ai-library.env` | `HF_TOKEN`, `CIVITAI_TOKEN` | for gated repos / some Civitai files |

@@ -85,6 +85,16 @@ def run_ollama_push(settings: Settings, conn, job, http: Any) -> str:
             last[0] = pct
             conn.execute("UPDATE jobs SET message=?, updated_at=? WHERE id=?", (text, db.now(), job["id"]))
     msg = ollama.push(http, url, p["name"], files, progress)
+    try:   # remember what this Ollama chose (renderer, parser, stop tokens) so registry pulls can match it
+        from . import registry
+        client = ollama._Client(http)
+        client.request("GET", f"{url}/api/version", timeout=10)
+        main = files[0]
+        arch = registry.learn(conn, client, url, p["name"], main[1], main[2])
+        if arch:
+            msg += f"; learned the {arch} recipe"
+    except Exception:
+        log.exception("could not learn the Ollama recipe")
     db.event(conn, "ollama", f"{p['name']} -> {p['target']}", rev["model_id"])
     return msg
 

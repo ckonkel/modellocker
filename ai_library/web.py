@@ -24,6 +24,8 @@ from . import evals as evalmod
 from . import ollama as ollamamod
 from . import serve
 from . import hfapi
+from . import agent as agentmod
+from . import registry as registrymod
 from . import fit as fitmod
 
 HERE = Path(__file__).parent
@@ -100,10 +102,12 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     @app.middleware("http")
     async def same_origin_posts(request: Request, call_next):
         # Basic auth is sent by the browser on cross-site requests too; refuse POSTs from other origins.
+        # Agents and scripts (no Origin/Referer) may POST to the machine endpoints; browsers always send Origin.
         if request.method == "POST":
             origin = request.headers.get("origin") or request.headers.get("referer") or ""
             host = request.headers.get("host", "")
-            if not origin or urlparse(origin).netloc != host:
+            machine = request.url.path == "/mcp" or request.url.path.startswith("/api/")
+            if (origin or not machine) and urlparse(origin).netloc != host:
                 return PlainTextResponse("cross-origin request refused", status_code=403)
         return await call_next(request)
 
@@ -119,10 +123,10 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return m
 
     def queue(kind: str, model_id: int | None, revision: str = "", revision_id: int | None = None,
-              params: dict | None = None) -> None:
-        conn.execute("INSERT INTO jobs(kind, model_id, revision_id, requested_revision, params, created_at, updated_at) "
+              params: dict | None = None) -> int:
+        return conn.execute("INSERT INTO jobs(kind, model_id, revision_id, requested_revision, params, created_at, updated_at) "
                      "VALUES (?,?,?,?,?,?,?)", (kind, model_id, revision_id, revision, json.dumps(params) if params else "",
-                                               db.now(), db.now()))
+                                               db.now(), db.now())).lastrowid
 
     def base_url(request: Request) -> str:
         return settings.public_url or str(request.base_url).rstrip("/")
@@ -347,26 +351,27 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return RedirectResponse(f"/files/{rev['id']}/{quote(relpath)}", status_code=307)
 
     app.include_router(hfapi.router(conn, settings))
+    app.include_router(registrymod.router(conn, settings))
 
-    @app.get("/api/use")
-    def api_use(request: Request, model: str):
+    def use_info(base: str, model: str) -> dict:
         """How to load a model in each harness. `model` is an alias (best-coding, best-coding@laptop) or a repo id.
-        Agent-facing: returns exact commands; every one pulls from this archive, never from the internet."""
-        base = base_url(request)
+        Every command pulls from this archive, never from the internet. Raises LookupError."""
+        profile = ""
         if "/" in model:
             repo, revision = model, "main"
-            m = conn.execute("SELECT * FROM models WHERE repo_id=?", (repo,)).fetchone()
+            m = conn.execute("SELECT * FROM models WHERE lower(repo_id)=lower(?)", (repo,)).fetchone()
             rev = conn.execute("SELECT * FROM revisions WHERE model_id=? AND status='present' ORDER BY downloaded_at DESC, id DESC "
                                "LIMIT 1", (m["id"],)).fetchone() if m else None
             category = m["category"] if m else ""
+            repo = m["repo_id"] if m else repo
         else:
             alias, _, profile = model.partition("@")
             rev = serve.resolve_alias(conn, alias, profile or "default")
-            repo, revision = f"{hfapi.ALIAS_ORG}/{alias}", (profile or "main")
+            repo, revision = f"{hfapi.ALIAS_ORG}/{alias.lower()}", (profile or "main")
             m = conn.execute("SELECT * FROM models WHERE id=?", (rev["model_id"],)).fetchone() if rev else None
             category = rev["category"] if rev else ""
         if rev is None or m is None:
-            raise HTTPException(404, "no such model or alias in the archive")
+            raise LookupError(f"no model or alias {model!r} in the archive")
         files = serve.revision_files(conn, rev["id"])
         main = serve.primary_file(category, files)
         proj = serve.projector_file(files) if category.startswith("llm") else None
@@ -377,7 +382,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         if gguf:
             q = re.search(r"(?i)(UD-)?(I?Q\d[\w]*?|BF16|F16|F32|MXFP4)(?=[-.])", PurePosixPath(main).name)
             quant = q.group(0) if q else ""
-        url = file_url(request, rev["id"], main) if main else ""
+        furl = lambda rel: f"{base}/files/{rev['id']}/{quote(rel)}"  # noqa: E731
+        url = furl(main) if main else ""
         use: dict[str, dict] = {
             "huggingface_hub": {"command": f"HF_ENDPOINT={hf} hf download {repo}{rev_flag}",
                                 "notes": "Any tool built on huggingface_hub honours HF_ENDPOINT."},
@@ -385,19 +391,43 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         }
         if gguf:
             use["llama.cpp"] = {"command": f"MODEL_ENDPOINT={hf}/ llama-server -hf {repo}{':' + quant if quant else ''}",
-                                "alt": f"llama-server -mu {url}" + (f" --mmproj-url {file_url(request, rev['id'], proj)}" if proj else ""),
+                                "alt": f"llama-server -mu {url}" + (f" --mmproj-url {furl(proj)}" if proj else ""),
                                 "notes": "-hf also fetches the vision projector. Split GGUFs: use -hf."}
             use["lm-studio"] = {"command": f"curl -L --create-dirs -o ~/.lmstudio/models/{repo}/{PurePosixPath(main).name} {url}",
                                 "notes": "LM Studio picks up GGUFs under ~/.lmstudio/models/<publisher>/<repo>/."}
-            if settings.ollama_targets and not serve.is_sharded(main):
-                use["ollama"] = {"command": "", "targets": list(settings.ollama_targets),
-                                 "notes": "Push from the model page (POST /revision/<id>/ollama). Registry pull: planned."}
+            if not serve.is_sharded(main):
+                host = urlparse(base).netloc
+                insecure = " --insecure" if base.startswith("http://") else ""
+                ref = (f"{host}/library/{repo.split('/', 1)[1]}" + (f":{profile.lower()}" if profile else "")) \
+                    if repo.startswith(hfapi.ALIAS_ORG + "/") else f"{host}/{repo}" + (f":{quant}" if quant else "")
+                manifest, notes = registrymod.manifest_for(conn, settings.root, rev, main, proj)
+                chat = (f"chat setup: {notes['recipe']} recipe for {notes['architecture']}" if notes["recipe"] else
+                        f"no Ollama recipe for {notes['architecture'] or 'this architecture'} yet: it runs with Ollama's "
+                        "default template. Push it to an Ollama once (push_to_ollama) and the archive learns one.")
+                use["ollama"] = {"command": f"ollama pull{insecure} {ref}", "notes": chat,
+                                 "push_targets": list(settings.ollama_targets)}
         elif main and main.endswith(".safetensors") and category.startswith("llm"):
             use["vllm"] = {"command": f"HF_ENDPOINT={hf} vllm serve {repo}{rev_flag}", "notes": ""}
             use["transformers"] = {"command": f"HF_ENDPOINT={hf} python -c \"from transformers import AutoModelForCausalLM; "
                                               f"AutoModelForCausalLM.from_pretrained('{repo}')\"", "notes": ""}
         return {"model": m["name"], "repo": repo, "revision": rev["revision"], "category": category, "main_file": main,
                 "projector": proj, "url": url, "hf_endpoint": hf, "use": use}
+
+    @app.get("/api/use")
+    def api_use(request: Request, model: str):
+        try:
+            return use_info(base_url(request), model)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    def agent_delete(rev_id: int, confirm: str) -> None:
+        prune.delete_revision(settings, conn, rev_id, confirm.strip())
+        db.write_manifest(conn, settings.root)
+
+    app.include_router(agentmod.router(agentmod.Ctx(
+        conn=conn, settings=settings, queue=queue, use_info=use_info, fit=model_fit,
+        scores=lambda m, fit: model_bench(m, fit, benchmod.by_key(conn).get(m["key"])),
+        delete_revision=agent_delete), base_url))
 
     @app.get("/api/aliases")
     def api_aliases(request: Request):

@@ -21,6 +21,7 @@ services:
       AI_LIBRARY_EVALS: ${AI_LIBRARY_EVALS:-published}
       AI_LIBRARY_OLLAMA: ${AI_LIBRARY_OLLAMA:-}           # Ollama servers you can push models to
       AI_LIBRARY_PUBLIC_URL: ${AI_LIBRARY_PUBLIC_URL:-}   # how other machines reach this app (for copyable URLs)
+      AI_LIBRARY_ANON_SCOPES: ${AI_LIBRARY_ANON_SCOPES:-read}   # agent (MCP) scopes without an API key
       # hf-xet sizes its download buffers from the host's RAM, not this container's limit, and got the
       # container OOM-killed mid-download (each restart left a new partial file). Cap it explicitly.
       HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"

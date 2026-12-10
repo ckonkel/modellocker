@@ -106,6 +106,35 @@ CREATE TABLE IF NOT EXISTS benchmarks (   -- published scores, keyed by model ke
   imported_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS benchmarks_key ON benchmarks(model_key);
+CREATE TABLE IF NOT EXISTS ollama_recipes (  -- what Ollama's create decides per GGUF architecture (registry pulls)
+  architecture TEXT PRIMARY KEY,
+  renderer TEXT DEFAULT '',
+  parser TEXT DEFAULT '',
+  template TEXT DEFAULT '',
+  params TEXT DEFAULT '{}',
+  source TEXT DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS registry_blobs (digest TEXT PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS api_keys (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  prefix TEXT NOT NULL,
+  hash TEXT NOT NULL UNIQUE,           -- sha256 of the key; the key itself is shown once
+  scopes TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_used TEXT,
+  revoked_at TEXT
+);
+CREATE TABLE IF NOT EXISTS api_log (
+  id INTEGER PRIMARY KEY,
+  at TEXT NOT NULL,
+  key_id INTEGER,
+  tool TEXT NOT NULL,
+  args TEXT DEFAULT '',
+  ok INTEGER,
+  detail TEXT DEFAULT ''
+);
 """
 
 

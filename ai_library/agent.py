@@ -1,0 +1,385 @@
+"""Agent access: scoped API keys, a request log, and an MCP server (Streamable HTTP, JSON responses) at /mcp.
+
+Scopes:  read   - search, details, how to load, aliases, jobs, updates
+         queue  - start downloads, verifications, pushes to Ollama
+         mutate - move aliases, delete revisions (deletes need confirm = the revision's commit id)
+Requests without a key get AI_LIBRARY_ANON_SCOPES (default "read"; set it empty to require keys).
+
+    docker exec ai-library python -m ai_library keys create claude-code --scopes read,queue
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import secrets
+from dataclasses import dataclass
+from typing import Any, Callable
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse, Response
+
+from . import db
+
+SCOPES = ("read", "queue", "mutate")
+PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+INSTRUCTIONS = (
+    "AI library: a self-hosted archive of open-weight models. Every model here is verified (SHA-256) and served "
+    "on the local network. Typical flow: search_library (optionally fits_only) -> model_details -> how_to_use, "
+    "then run the returned command in the harness. Aliases such as best-coding are stable names that always "
+    "point at the current pick; prefer them. Downloads and pushes are queued jobs: poll job_status.")
+
+
+# --- keys --------------------------------------------------------------------------------------------------------
+
+def _hash(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def create_key(conn, name: str, scopes: list[str]) -> str:
+    bad = [s for s in scopes if s not in SCOPES]
+    if bad or not scopes:
+        raise ValueError(f"scopes must be from {', '.join(SCOPES)}")
+    key = "ak_" + secrets.token_urlsafe(32)
+    conn.execute("INSERT INTO api_keys(name, prefix, hash, scopes, created_at) VALUES (?,?,?,?,?)",
+                 (name, key[:10], _hash(key), ",".join(scopes), db.now()))
+    return key
+
+
+def revoke_key(conn, ident: str) -> int:
+    return conn.execute("UPDATE api_keys SET revoked_at=? WHERE revoked_at IS NULL AND (name=? OR prefix=?)",
+                        (db.now(), ident, ident)).rowcount
+
+
+def authenticate(conn, header: str | None, anon: list[str]) -> tuple[int | None, set[str]] | None:
+    """-> (key id or None, scopes); None = a key was given but is not valid."""
+    if not header:
+        return None, set(anon)
+    scheme, _, key = header.partition(" ")
+    if scheme.lower() != "bearer" or not key.strip():
+        return None
+    row = conn.execute("SELECT * FROM api_keys WHERE hash=? AND revoked_at IS NULL", (_hash(key.strip()),)).fetchone()
+    if row is None:
+        return None
+    conn.execute("UPDATE api_keys SET last_used=? WHERE id=?", (db.now(), row["id"]))
+    return row["id"], set(row["scopes"].split(","))
+
+
+def log_call(conn, key_id: int | None, tool: str, args: dict, ok: bool, detail: str = "") -> None:
+    conn.execute("INSERT INTO api_log(at, key_id, tool, args, ok, detail) VALUES (?,?,?,?,?,?)",
+                 (db.now(), key_id, tool, json.dumps(args)[:2000], int(ok), detail[:500]))
+
+
+# --- tools -------------------------------------------------------------------------------------------------------
+
+@dataclass
+class Ctx:
+    conn: Any
+    settings: Any
+    queue: Callable[..., int]
+    use_info: Callable[[str, str], dict]          # (base_url, model) -> dict, raises LookupError
+    fit: Callable[[Any], dict]
+    scores: Callable[[Any, dict], dict]
+    delete_revision: Callable[[int, str], None]
+
+
+class ToolError(Exception):
+    pass
+
+
+def _s(t: str, d: str, **kw) -> dict:
+    return {"type": t, "description": d, **kw}
+
+
+TOOLS: list[dict] = [
+    {"name": "search_library", "scope": "read", "readOnly": True,
+     "description": "List archived models. Filter by text, category prefix (llm, llm/coding, image, audio...) and "
+                    "whether they fit the configured GPU machine. Returns id, repo, category, size, fit, scores, aliases.",
+     "inputSchema": {"type": "object", "properties": {
+         "query": _s("string", "Text to match in name, repo, publisher, base model or notes"),
+         "category": _s("string", "Category or prefix, e.g. llm/coding"),
+         "fits_only": _s("boolean", "Only models that run on the configured GPU machine (fully or with offload)"),
+         "limit": _s("integer", "Max results (default 50)")}}},
+    {"name": "model_details", "scope": "read", "readOnly": True,
+     "description": "Everything about one model: description, license, revisions and files with SHA-256, fit, "
+                    "scores, aliases. `model` is an id, repo id or alias.",
+     "inputSchema": {"type": "object", "required": ["model"], "properties": {"model": _s("string", "id, repo id or alias")}}},
+    {"name": "how_to_use", "scope": "read", "readOnly": True,
+     "description": "Exact commands to load a model from this archive in each harness (Ollama pull, llama.cpp, "
+                    "vLLM, transformers, huggingface_hub, LM Studio, curl). Nothing comes from the internet.",
+     "inputSchema": {"type": "object", "required": ["model"], "properties": {
+         "model": _s("string", "alias (best-coding, best-coding@laptop) or repo id"),
+         "harness": _s("string", "Only this harness, e.g. ollama or llama.cpp")}}},
+    {"name": "list_aliases", "scope": "read", "readOnly": True,
+     "description": "Stable names (best-coding, best-chat...) and the model each points at, per hardware profile.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "job_status", "scope": "read", "readOnly": True,
+     "description": "One job by id, or the most recent jobs (downloads, verifications, pushes).",
+     "inputSchema": {"type": "object", "properties": {"job_id": _s("integer", "Job id; omit for recent jobs")}}},
+    {"name": "check_updates", "scope": "read", "readOnly": True,
+     "description": "Models whose upstream changed (new revision, removed, gated) since the last watch run.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "download_model", "scope": "queue",
+     "description": "Download a new revision of an archived model (or its pinned revision). Queues a job.",
+     "inputSchema": {"type": "object", "required": ["model"], "properties": {
+         "model": _s("string", "id, repo id or alias"), "revision": _s("string", "Commit or branch (default latest)")}}},
+    {"name": "verify_model", "scope": "queue",
+     "description": "Re-hash every file of the model's newest revision against the stored SHA-256. Queues a job.",
+     "inputSchema": {"type": "object", "required": ["model"], "properties": {"model": _s("string", "id, repo id or alias")}}},
+    {"name": "push_to_ollama", "scope": "queue",
+     "description": "Copy a model's GGUF into a configured Ollama server (only missing blobs are sent). Queues a job.",
+     "inputSchema": {"type": "object", "required": ["model", "target", "name"], "properties": {
+         "model": _s("string", "id, repo id or alias"), "target": _s("string", "Configured Ollama target name"),
+         "name": _s("string", "Model name inside Ollama, e.g. gemma4-e4b")}}},
+    {"name": "set_alias", "scope": "mutate",
+     "description": "Point an alias (and profile) at a model's newest present revision.",
+     "inputSchema": {"type": "object", "required": ["alias", "model"], "properties": {
+         "alias": _s("string", "e.g. best-coding"), "model": _s("string", "id or repo id"),
+         "profile": _s("string", "Hardware profile (default: default)")}}},
+    {"name": "delete_revision", "scope": "mutate", "destructive": True,
+     "description": "Delete one revision's files from disk. Refused for pinned or aliased revisions. "
+                    "`confirm` must equal that revision's commit id (from model_details).",
+     "inputSchema": {"type": "object", "required": ["revision_id", "confirm"], "properties": {
+         "revision_id": _s("integer", "Revision id from model_details"), "confirm": _s("string", "The revision's commit id")}}},
+]
+BY_NAME = {t["name"]: t for t in TOOLS}
+
+
+def _model(ctx: Ctx, ref: Any):
+    conn = ctx.conn
+    ref = str(ref or "").strip()
+    if not ref:
+        raise ToolError("model is required")
+    if ref.isdigit():
+        m = conn.execute("SELECT * FROM models WHERE id=?", (int(ref),)).fetchone()
+    else:
+        m = conn.execute("SELECT * FROM models WHERE lower(repo_id)=lower(?) OR key=?", (ref, ref)).fetchone()
+        if m is None:
+            alias, _, profile = ref.partition("@")
+            m = conn.execute("SELECT m.* FROM aliases a JOIN revisions r ON r.id=a.revision_id JOIN models m "
+                             "ON m.id=r.model_id WHERE a.name=? AND a.profile=?",
+                             (alias.lower(), (profile or "default").lower())).fetchone()
+    if m is None:
+        raise ToolError(f"no model {ref!r} in the archive (try search_library)")
+    return m
+
+
+def _latest_rev(ctx: Ctx, m):
+    rev = ctx.conn.execute("SELECT * FROM revisions WHERE model_id=? AND status='present' "
+                           "ORDER BY downloaded_at DESC, id DESC LIMIT 1", (m["id"],)).fetchone()
+    if rev is None:
+        raise ToolError(f"{m['repo_id']} has no downloaded revision yet")
+    return rev
+
+
+def _summary(ctx: Ctx, m) -> dict:
+    conn = ctx.conn
+    size = conn.execute("SELECT COALESCE(SUM(size),0) FROM revisions WHERE model_id=? AND status='present'",
+                        (m["id"],)).fetchone()[0]
+    aliases = [f"{a['name']}" + ("" if a["profile"] == "default" else f"@{a['profile']}") for a in conn.execute(
+        "SELECT a.name, a.profile FROM aliases a JOIN revisions r ON r.id=a.revision_id WHERE r.model_id=?", (m["id"],))]
+    fit = ctx.fit(m)
+    sc = ctx.scores(m, fit)
+    return {"id": m["id"], "repo": m["repo_id"], "name": m["name"], "category": m["category"], "status": m["status"],
+            "size_gb": round(size / 1e9, 1), "fit": {"level": fit.get("level"), "note": (fit.get("tip") or "").splitlines()[0] if fit.get("tip") else ""},
+            "scores": sc.get("summary") or None, "aliases": aliases,
+            "upstream": m["upstream_state"] or None}
+
+
+def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
+    conn = ctx.conn
+    if name == "search_library":
+        sql, qa = "SELECT * FROM models WHERE status NOT IN ('discovered')", []
+        if args.get("query"):
+            sql += " AND (name LIKE ? OR repo_id LIKE ? OR notes LIKE ? OR base_model LIKE ? OR publisher LIKE ?)"
+            qa += [f"%{args['query']}%"] * 5
+        if args.get("category"):
+            sql += " AND (category=? OR category LIKE ?)"
+            qa += [args["category"], args["category"].rstrip("/") + "/%"]
+        rows = [_summary(ctx, m) for m in conn.execute(sql + " ORDER BY category, name", qa)]
+        if args.get("fits_only"):
+            rows = [r for r in rows if r["fit"]["level"] in ("gpu", "offload")]
+        return {"runner": ctx.settings.runner_name, "models": rows[: int(args.get("limit") or 50)]}
+    if name == "model_details":
+        m = _model(ctx, args.get("model"))
+        out = _summary(ctx, m)
+        out.update({k: m[k] for k in ("notes", "license", "publisher", "base_model", "params", "context_len",
+                                       "limitations", "engines") if m[k]})
+        out["revisions"] = []
+        for r in conn.execute("SELECT * FROM revisions WHERE model_id=? AND status!='deleted' ORDER BY downloaded_at DESC",
+                              (m["id"],)):
+            files = [{"path": f["relpath"], "size": f["size"], "sha256": f["sha256"]} for f in
+                     conn.execute("SELECT * FROM files WHERE revision_id=? ORDER BY relpath", (r["id"],))]
+            out["revisions"].append({"id": r["id"], "revision": r["revision"], "status": r["status"],
+                                     "pinned": bool(r["pinned"]), "downloaded_at": r["downloaded_at"], "files": files})
+        return out
+    if name == "how_to_use":
+        ref = str(args.get("model") or "")
+        if ref.isdigit():
+            ref = _model(ctx, ref)["repo_id"]
+        try:
+            info = ctx.use_info(base, ref)
+        except LookupError as exc:
+            raise ToolError(str(exc)) from exc
+        h = (args.get("harness") or "").lower()
+        if h:
+            info["use"] = {k: v for k, v in info["use"].items() if k.lower().startswith(h)}
+            if not info["use"]:
+                raise ToolError(f"no {h} route for this model")
+        return info
+    if name == "list_aliases":
+        return [{"alias": a["name"], "profile": a["profile"], "model": a["repo_id"], "revision": a["revision"]}
+                for a in conn.execute("SELECT a.*, r.revision, m.repo_id FROM aliases a JOIN revisions r ON "
+                                      "r.id=a.revision_id JOIN models m ON m.id=r.model_id ORDER BY a.name, a.profile")]
+    if name == "job_status":
+        cols = "j.id, j.kind, j.status, j.message, j.created_at, j.updated_at, m.repo_id AS model"
+        if args.get("job_id") is not None:
+            j = conn.execute(f"SELECT {cols} FROM jobs j LEFT JOIN models m ON m.id=j.model_id WHERE j.id=?",
+                             (int(args["job_id"]),)).fetchone()
+            if j is None:
+                raise ToolError("no such job")
+            return dict(j)
+        return [dict(j) for j in conn.execute(f"SELECT {cols} FROM jobs j LEFT JOIN models m ON m.id=j.model_id "
+                                               "ORDER BY j.id DESC LIMIT 20")]
+    if name == "check_updates":
+        return {"last_check": db.kv_get(conn, "last_watch"),
+                "models": [{"id": m["id"], "repo": m["repo_id"], "state": m["upstream_state"]} for m in conn.execute(
+                    "SELECT * FROM models WHERE upstream_state IN ('update-available','removed','gated','disabled',"
+                    "'check-failed') ORDER BY name")]}
+    if name == "download_model":
+        m = _model(ctx, args.get("model"))
+        return {"job_id": ctx.queue("download", m["id"], str(args.get("revision") or "").strip()), "model": m["repo_id"]}
+    if name == "verify_model":
+        m = _model(ctx, args.get("model"))
+        rev = _latest_rev(ctx, m)
+        return {"job_id": ctx.queue("verify", m["id"], revision_id=rev["id"]), "revision": rev["revision"]}
+    if name == "push_to_ollama":
+        from . import ollama, registry
+        m = _model(ctx, args.get("model"))
+        target, oname = str(args.get("target") or ""), str(args.get("name") or "").strip().lower()
+        if target not in ctx.settings.ollama_targets:
+            raise ToolError(f"unknown target; configured: {', '.join(ctx.settings.ollama_targets) or 'none'}")
+        if not ollama.valid_name(oname):
+            raise ToolError("not a valid Ollama model name")
+        rev = _latest_rev(ctx, m)
+        got = registry.pick(conn, *m["repo_id"].split("/", 1), "latest")
+        if isinstance(got, str):
+            raise ToolError(got)
+        _, main, proj = got
+        files = [main] + ([proj] if proj else [])
+        return {"job_id": ctx.queue("ollama-push", m["id"], revision_id=rev["id"],
+                                    params={"target": target, "name": oname, "files": files})}
+    if name == "set_alias":
+        m = _model(ctx, args.get("model"))
+        rev = _latest_rev(ctx, m)
+        alias = str(args.get("alias") or "").strip().lower()
+        profile = str(args.get("profile") or "default").strip().lower()
+        if not alias:
+            raise ToolError("alias is required")
+        conn.execute("INSERT INTO aliases(name, profile, revision_id, updated_at) VALUES (?,?,?,?) ON CONFLICT(name, "
+                     "profile) DO UPDATE SET revision_id=excluded.revision_id, updated_at=excluded.updated_at",
+                     (alias, profile, rev["id"], db.now()))
+        db.event(conn, "alias", f"{alias} [{profile}] -> {rev['path']} (agent)", m["id"])
+        db.write_manifest(conn, ctx.settings.root)
+        return {"alias": alias, "profile": profile, "model": m["repo_id"], "revision": rev["revision"]}
+    if name == "delete_revision":
+        try:
+            ctx.delete_revision(int(args["revision_id"]), str(args.get("confirm") or ""))
+        except Exception as exc:
+            raise ToolError(str(exc)) from exc
+        return {"deleted": int(args["revision_id"])}
+    raise ToolError(f"unknown tool {name}")
+
+
+# --- MCP over HTTP -----------------------------------------------------------------------------------------------
+
+def _tool_listing(scopes: set[str]) -> list[dict]:
+    out = []
+    for t in TOOLS:
+        ann = {"readOnlyHint": bool(t.get("readOnly")), "destructiveHint": bool(t.get("destructive")),
+               "openWorldHint": False}
+        out.append({"name": t["name"], "description": t["description"] + ("" if t["scope"] in scopes else
+                    f" (needs an API key with the {t['scope']} scope)"), "inputSchema": t["inputSchema"],
+                    "annotations": ann})
+    return out
+
+
+def router(ctx: Ctx, base_url: Callable[[Request], str], version: str = "1") -> APIRouter:
+    r = APIRouter()
+
+    def handle(msg: dict, key_id: int | None, scopes: set[str], base: str) -> dict | None:
+        mid, method, params = msg.get("id"), msg.get("method", ""), msg.get("params") or {}
+        if mid is None:                        # a notification: nothing to answer
+            return None
+
+        def ok(result: Any) -> dict:
+            return {"jsonrpc": "2.0", "id": mid, "result": result}
+
+        def err(code: int, text: str) -> dict:
+            return {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": text}}
+        if method == "initialize":
+            want = params.get("protocolVersion")
+            return ok({"protocolVersion": want if want in PROTOCOLS else PROTOCOLS[0],
+                       "capabilities": {"tools": {"listChanged": False}},
+                       "serverInfo": {"name": "ai-library", "version": version}, "instructions": INSTRUCTIONS})
+        if method == "ping":
+            return ok({})
+        if method == "tools/list":
+            return ok({"tools": _tool_listing(scopes)})
+        if method == "tools/call":
+            name, args = params.get("name", ""), params.get("arguments") or {}
+            tool = BY_NAME.get(name)
+            if tool is None:
+                return err(-32602, f"unknown tool {name}")
+            if tool["scope"] not in scopes:
+                log_call(ctx.conn, key_id, name, args, False, "scope")
+                return ok({"isError": True, "content": [{"type": "text", "text":
+                           f"Refused: {name} needs an API key with the '{tool['scope']}' scope."}]})
+            try:
+                result = call(ctx, name, args, base)
+            except ToolError as exc:
+                log_call(ctx.conn, key_id, name, args, False, str(exc))
+                return ok({"isError": True, "content": [{"type": "text", "text": str(exc)}]})
+            log_call(ctx.conn, key_id, name, args, True)
+            text = json.dumps(result, indent=1, default=str)
+            res: dict = {"content": [{"type": "text", "text": text}]}
+            if isinstance(result, dict):
+                res["structuredContent"] = result
+            return ok(res)
+        return err(-32601, f"method not found: {method}")
+
+    @r.post("/mcp")
+    async def mcp(request: Request):
+        auth = authenticate(ctx.conn, request.headers.get("authorization"), ctx.settings.anon_scopes)
+        if auth is None:
+            return JSONResponse({"error": "invalid API key"}, status_code=401,
+                                headers={"WWW-Authenticate": 'Bearer realm="ai-library"'})
+        key_id, scopes = auth
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}},
+                                status_code=400)
+        base = base_url(request)
+        if isinstance(body, list):
+            out = [x for x in (handle(m, key_id, scopes, base) for m in body if isinstance(m, dict)) if x]
+            return JSONResponse(out) if out else Response(status_code=202)
+        if not isinstance(body, dict):
+            return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}},
+                                status_code=400)
+        out = handle(body, key_id, scopes, base)
+        return JSONResponse(out) if out else Response(status_code=202)
+
+    @r.api_route("/mcp", methods=["GET", "DELETE"])
+    def mcp_no_stream():
+        return Response(status_code=405, headers={"Allow": "POST"})
+
+    @r.get("/api/agent/log")
+    def agent_log(request: Request, limit: int = 100):
+        auth = authenticate(ctx.conn, request.headers.get("authorization"), ctx.settings.anon_scopes)
+        if auth is None or "read" not in auth[1]:
+            return JSONResponse({"error": "needs the read scope"}, status_code=401)
+        rows = ctx.conn.execute("SELECT l.at, k.name AS key, l.tool, l.args, l.ok, l.detail FROM api_log l LEFT JOIN "
+                                "api_keys k ON k.id=l.key_id ORDER BY l.id DESC LIMIT ?", (min(limit, 1000),))
+        return [dict(x) for x in rows]
+
+    return r

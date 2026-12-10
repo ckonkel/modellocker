@@ -1,5 +1,7 @@
+import argparse
 import logging
 import os
+import sys
 
 import uvicorn
 
@@ -8,6 +10,30 @@ from .web import create_app
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+if len(sys.argv) > 1 and sys.argv[1] == "keys":
+    from . import agent, db
+    ap = argparse.ArgumentParser(prog="python -m ai_library keys", description="API keys for agents (MCP, /api)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("create")
+    c.add_argument("name")
+    c.add_argument("--scopes", default="read", help="comma list of read, queue, mutate")
+    sub.add_parser("list")
+    rv = sub.add_parser("revoke")
+    rv.add_argument("name_or_prefix")
+    a = ap.parse_args(sys.argv[2:])
+    conn = db.connect(Settings.from_env().db_path)
+    if a.cmd == "create":
+        key = agent.create_key(conn, a.name, [s.strip() for s in a.scopes.split(",") if s.strip()])
+        print(key)
+        print("Shown once. Use it as: Authorization: Bearer <key>", file=sys.stderr)
+    elif a.cmd == "list":
+        for r in conn.execute("SELECT * FROM api_keys ORDER BY id"):
+            print(f"{r['prefix']}...  {r['name']:<20} {r['scopes']:<20} created {r['created_at']}  "
+                  f"last used {r['last_used'] or 'never'}{'  REVOKED' if r['revoked_at'] else ''}")
+    else:
+        print(f"revoked {agent.revoke_key(conn, a.name_or_prefix)} key(s)")
+    sys.exit(0)
+
 app = create_app(Settings.from_env())
 uvicorn.run(app, host=os.environ.get("AI_LIBRARY_HOST", "0.0.0.0"), port=int(os.environ.get("AI_LIBRARY_PORT", "8080")),
             proxy_headers=True, forwarded_allow_ips="*")
