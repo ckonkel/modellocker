@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
+from pathlib import Path
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from . import db, fetch, ollama, watch
+from . import db, fetch, ollama, policies, providers, watch
 from .config import Settings
 
 log = logging.getLogger("ai_library.worker")
@@ -22,6 +24,9 @@ def claim_next(conn, push_lane: bool | None = None) -> Any:
     """Oldest queued job. push_lane=True: only push jobs; False: everything else; None: any."""
     where = "" if push_lane is None else (" AND kind IN (%s)" if push_lane else " AND kind NOT IN (%s)") %         ",".join("?" * len(PUSH_KINDS))
     args = () if push_lane is None else PUSH_KINDS
+    # never two downloads of the same model at once (parallel workers): they would race to commit the same revision
+    where += (" AND NOT (kind='download' AND model_id IN (SELECT model_id FROM jobs WHERE status='running' "
+              "AND kind='download' AND model_id IS NOT NULL))")
     row = conn.execute(f"SELECT * FROM jobs WHERE status='queued'{where} ORDER BY id LIMIT 1", args).fetchone()
     if row is None:
         return None
@@ -32,24 +37,64 @@ def claim_next(conn, push_lane: bool | None = None) -> Any:
     return conn.execute("SELECT * FROM jobs WHERE id=?", (row["id"],)).fetchone()
 
 
+def stop_check(conn, job_id: int) -> Callable[[], str | None]:
+    def check() -> str | None:
+        row = conn.execute("SELECT control FROM jobs WHERE id=?", (job_id,)).fetchone()
+        return (row["control"] or None) if row else "cancel"
+    return check
+
+
 def run_job(settings: Settings, conn, job, api: Any, download: Callable, http: Any) -> None:
     model = conn.execute("SELECT * FROM models WHERE id=?", (job["model_id"],)).fetchone() if job["model_id"] else None
+    stop = stop_check(conn, job["id"])
     try:
         if job["kind"] == "download":
             conn.execute("UPDATE models SET status='downloading' WHERE id=? AND status IN ('approved','discovered')",
                          (model["id"],))
             model = conn.execute("SELECT * FROM models WHERE id=?", (model["id"],)).fetchone()
             if model["source"] == "hf":
-                msg = fetch.run_hf(settings, conn, job, model, api, download)
+                msg = fetch.run_hf(settings, conn, job, model, api, download, stop)
+            elif model["source"] == "civitai":
+                msg = fetch.run_civitai(settings, conn, job, model, http, stop)
+            elif model["source"] in providers.DOWNLOADERS:
+                msg = providers.DOWNLOADERS[model["source"]](settings, conn, job, model, http, stop)
             else:
-                msg = fetch.run_civitai(settings, conn, job, model, http)
+                raise fetch.FetchError(f"{model['source']} models have no upstream to download from")
         elif job["kind"] == "verify":
             msg = fetch.verify_revision(settings, conn, job["revision_id"])
+        elif job["kind"] in ("move", "backup", "restore"):
+            from . import storage
+            if job["kind"] == "move":
+                msg = storage.move_revision(settings, conn, job["revision_id"], json.loads(job["params"] or "{}").get("location", ""))
+            elif job["kind"] == "backup":
+                msg = storage.backup_revision(settings, conn, job["revision_id"])
+            else:
+                msg = storage.restore_revision(settings, conn, job["revision_id"])
+        elif job["kind"] == "import":
+            from . import importer
+            msg = importer.run_import(settings, conn, job, http)
         elif job["kind"] == "ollama-push":
             msg = run_ollama_push(settings, conn, job, http)
         else:
             raise fetch.FetchError(f"unknown job kind {job['kind']}")
-        conn.execute("UPDATE jobs SET status='done', message=?, updated_at=? WHERE id=?", (msg, db.now(), job["id"]))
+        conn.execute("UPDATE jobs SET status='done', message=?, control='', updated_at=? WHERE id=?", (msg, db.now(), job["id"]))
+        if job["kind"] in ("download", "import") and settings.s3_auto and settings.s3_url:
+            queue_backups(conn)
+        if job["kind"] in ("download", "import", "restore"):
+            policies.evaluate(conn, settings)
+    except fetch.Stopped as exc:
+        if exc.action == "cancel" and job["staging"] is not None:
+            staging = conn.execute("SELECT staging FROM jobs WHERE id=?", (job["id"],)).fetchone()["staging"]
+            if staging and Path(staging).is_dir() and settings.root.resolve() in Path(staging).resolve().parents:
+                shutil.rmtree(staging, ignore_errors=True)
+        status = "paused" if exc.action == "pause" else "cancelled"
+        conn.execute("UPDATE jobs SET status=?, control='', message=?, updated_at=? WHERE id=?",
+                     (status, "paused: Resume continues from the last finished file" if status == "paused"
+                      else "cancelled; partial files removed", db.now(), job["id"]))
+        if model is not None:
+            conn.execute("UPDATE models SET status=CASE WHEN EXISTS (SELECT 1 FROM revisions WHERE model_id=? AND "
+                         "status!='deleted') THEN 'active' ELSE 'approved' END WHERE id=? AND status='downloading'",
+                         (model["id"], model["id"]))
     except Exception as exc:  # keep staging so a retry resumes
         log.exception("job %s failed", job["id"])
         conn.execute("UPDATE jobs SET status='failed', message=?, updated_at=? WHERE id=?",
@@ -70,7 +115,7 @@ def run_ollama_push(settings: Settings, conn, job, http: Any) -> str:
     rev = conn.execute("SELECT * FROM revisions WHERE id=? AND status='present'", (job["revision_id"],)).fetchone()
     if rev is None:
         raise fetch.FetchError("revision is not present")
-    base = settings.root / rev["path"]
+    base = settings.rev_dir(rev)
     files = []
     for rel in p.get("files", []):
         f = conn.execute("SELECT * FROM files WHERE revision_id=? AND relpath=?", (rev["id"], rel)).fetchone()
@@ -99,6 +144,33 @@ def run_ollama_push(settings: Settings, conn, job, http: Any) -> str:
     return msg
 
 
+def queue_backups(conn) -> int:
+    """Off-site copies for every present revision that has none and no backup job waiting (AI_LIBRARY_S3_AUTO)."""
+    rows = conn.execute("SELECT r.id, r.model_id FROM revisions r WHERE r.status='present' AND NOT EXISTS "
+                        "(SELECT 1 FROM backups b WHERE b.revision_id=r.id) AND NOT EXISTS (SELECT 1 FROM jobs j WHERE "
+                        "j.kind='backup' AND j.revision_id=r.id AND j.status IN ('queued','running','failed'))").fetchall()
+    for r in rows:
+        conn.execute("INSERT INTO jobs(kind, model_id, revision_id, created_at, updated_at) VALUES ('backup',?,?,?,?)",
+                     (r["model_id"], r["id"], db.now(), db.now()))
+    return len(rows)
+
+
+MAX_PARALLEL = 4
+
+
+def parallel(conn, settings: Settings) -> int:
+    """How many download jobs run at once: set on the Activity page, else AI_LIBRARY_PARALLEL_DOWNLOADS."""
+    raw = db.kv_get(conn, "parallel_downloads")
+    n = int(raw) if raw and raw.isdigit() else settings.parallel_downloads
+    return max(1, min(MAX_PARALLEL, n))
+
+
+def requeue_interrupted(conn) -> int:
+    """Jobs left 'running' by a restart go back to the queue (call once, before any worker starts)."""
+    return conn.execute("UPDATE jobs SET status='queued', control='', updated_at=? WHERE status='running'",
+                        (db.now(),)).rowcount
+
+
 def watch_due(conn, hours: int) -> bool:
     last = db.kv_get(conn, "last_watch")
     if not last:
@@ -108,9 +180,10 @@ def watch_due(conn, hours: int) -> bool:
 
 class Worker(threading.Thread):
     def __init__(self, settings: Settings, api_factory: Callable, download: Callable, http_factory: Callable,
-                 notify: Callable[[str], None] | None = None, push_lane: bool = False):
-        super().__init__(daemon=True, name="ai-library-push" if push_lane else "ai-library-worker")
+                 notify: Callable[[str], None] | None = None, push_lane: bool = False, index: int = 0):
+        super().__init__(daemon=True, name="ai-library-push" if push_lane else f"ai-library-worker-{index}")
         self.push_lane = push_lane
+        self.index = index
         self.settings = settings
         self.api_factory = api_factory
         self.download = download
@@ -121,26 +194,27 @@ class Worker(threading.Thread):
 
     def run(self) -> None:
         conn = db.connect(self.settings.db_path)
-        kinds = ",".join("?" * len(PUSH_KINDS))
-        conn.execute(f"UPDATE jobs SET status='queued', updated_at=? WHERE status='running' AND kind "
-                     f"{'IN' if self.push_lane else 'NOT IN'} ({kinds})", (db.now(), *PUSH_KINDS))
         api = None if self.push_lane else self.api_factory()
         http = self.http_factory()
         while not self.stop_event.is_set():
             try:
-                job = claim_next(conn, self.push_lane)
+                active = self.push_lane or self.index < parallel(conn, self.settings)
+                job = claim_next(conn, self.push_lane) if active else None
                 if job is not None:
                     run_job(self.settings, conn, job, api, self.download, http)
                     continue
-                if self.push_lane:
+                if self.push_lane or self.index != 0:
                     pass
                 elif self.watch_now.is_set() or watch_due(conn, self.settings.watch_interval_hours):
                     self.watch_now.clear()
                     report = watch.run_all(self.settings, conn, api, http)
                     db.write_manifest(conn, self.settings.root)
+                    policies.evaluate(conn, self.settings)
                     text = watch.notify_text(report["summary"])
                     if text and self.notify:
                         self.notify(text)
+                elif policies.prune_due(conn, self.settings):
+                    policies.prune_plan(conn, self.settings)
             except Exception:
                 log.exception("worker loop error")
                 time.sleep(30)

@@ -1,0 +1,33 @@
+# TrueNAS SCALE 24.10+ (Electric Eel and later): Apps > Discover Apps > ... > Install via YAML, paste this.
+# Create the datasets first and give the "apps" user (568) write access:
+#   tank/ai-library/models  (the archive; any pool)
+#   tank/ai-library/data    (SQLite registry; keep it on a local pool, not a share)
+# Then open http://<truenas>:8770
+services:
+  ai-library:
+    image: ghcr.io/OWNER/ai-library:latest
+    user: "568:568"
+    restart: unless-stopped
+    environment:
+      AI_LIBRARY_ROOT: /library
+      AI_LIBRARY_DB: /data/registry.sqlite3
+      AI_LIBRARY_RUNNER_NAME: my-pc
+      AI_LIBRARY_RUNNER_VRAM_GB: "12"
+      AI_LIBRARY_RUNNER_RAM_GB: "64"
+      AI_LIBRARY_CAP_GB: "1000"
+      AI_LIBRARY_PUBLIC_URL: ""          # e.g. http://truenas.local:8770
+      AI_LIBRARY_PASSWORD_HASH: ""       # optional sign-in: docker run --rm -it ghcr.io/OWNER/ai-library hash-password
+      HF_TOKEN: ""                       # optional, for gated repos
+      AI_LIBRARY_PRUNE: "off"            # off | report | auto
+      HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"
+    ports:
+      - "8770:8080"
+    volumes:
+      - /mnt/tank/ai-library/models:/library
+      - /mnt/tank/ai-library/data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g

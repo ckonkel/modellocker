@@ -126,6 +126,53 @@ CREATE TABLE IF NOT EXISTS api_keys (
   last_used TEXT,
   revoked_at TEXT
 );
+CREATE TABLE IF NOT EXISTS saved_views (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  query TEXT NOT NULL,                 -- the library page's query string
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS collections (
+  id INTEGER PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  notes TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS collection_models (
+  collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+  model_id INTEGER NOT NULL REFERENCES models(id) ON DELETE CASCADE,
+  added_at TEXT NOT NULL,
+  PRIMARY KEY (collection_id, model_id)
+);
+CREATE TABLE IF NOT EXISTS alias_policies (
+  name TEXT NOT NULL,
+  profile TEXT NOT NULL DEFAULT 'default',
+  mode TEXT NOT NULL DEFAULT 'manual',     -- manual | notify | auto
+  follow TEXT NOT NULL DEFAULT 'model',    -- model | category
+  metric TEXT DEFAULT '',
+  category TEXT DEFAULT '',
+  min_gain REAL DEFAULT 0,
+  fit TEXT DEFAULT 'gpu',                  -- gpu | offload | any
+  soak_hours REAL DEFAULT 24,
+  previous_revision_id INTEGER,
+  last_decision TEXT DEFAULT '',
+  last_checked TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (name, profile)
+);
+CREATE TABLE IF NOT EXISTS prune_plan (
+  revision_id INTEGER PRIMARY KEY REFERENCES revisions(id),
+  planned_at TEXT NOT NULL,
+  delete_after TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS backups (       -- off-site copies (S3) of a revision
+  revision_id INTEGER NOT NULL,
+  target TEXT NOT NULL,                -- s3://bucket/prefix/<revision path>
+  bytes INTEGER DEFAULT 0,
+  at TEXT NOT NULL,
+  PRIMARY KEY (revision_id, target)
+);
 CREATE TABLE IF NOT EXISTS api_log (
   id INTEGER PRIMARY KEY,
   at TEXT NOT NULL,
@@ -155,7 +202,11 @@ def connect(path: Path | str) -> sqlite3.Connection:
 
 # Columns added after the first release: (table, column, definition). CREATE TABLE IF NOT EXISTS won't add them.
 ADDED_COLUMNS = [("models", "eval_mode", "TEXT DEFAULT ''"),
-                 ("jobs", "params", "TEXT DEFAULT ''")]          # JSON for jobs that need more than a revision
+                 ("jobs", "params", "TEXT DEFAULT ''"),          # JSON for jobs that need more than a revision
+                 ("jobs", "control", "TEXT DEFAULT ''"),         # '' | pause | cancel, set by the UI for a running job
+                 ("jobs", "done_bytes", "INTEGER DEFAULT 0"),
+                 ("revisions", "location", "TEXT DEFAULT ''"),     # '' = the main archive root
+                 ("models", "location", "TEXT DEFAULT ''")]        # where new revisions go ('' = default)
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -193,6 +244,11 @@ def export(conn: sqlite3.Connection) -> dict:
             "SELECT name, value, source, url, self_reported, basis FROM benchmarks WHERE model_key=? ORDER BY id",
             (m["key"],))]
         out["models"].append(md)
+    out["collections"] = [{"slug": c["slug"], "name": c["name"], "notes": c["notes"], "models": [r[0] for r in conn.execute(
+        "SELECT m.key FROM collection_models cm JOIN models m ON m.id=cm.model_id WHERE cm.collection_id=? ORDER BY m.key",
+        (c["id"],))]} for c in conn.execute("SELECT * FROM collections ORDER BY name")]
+    out["alias_policies"] = [{k: p[k] for k in ("name", "profile", "mode", "follow", "metric", "category", "min_gain", "fit",
+                                                 "soak_hours")} for p in conn.execute("SELECT * FROM alias_policies ORDER BY name")]
     out["aliases"] = [dict(a) for a in conn.execute(
         "SELECT a.name, a.profile, m.key AS model, r.revision FROM aliases a "
         "JOIN revisions r ON r.id=a.revision_id JOIN models m ON m.id=r.model_id ORDER BY a.name, a.profile")]

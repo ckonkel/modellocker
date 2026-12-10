@@ -3,8 +3,11 @@
 {% block body %}
 <div class="page-head">
   <div>
-    <h1>Library</h1>
-    <p class="lede">{{ total }} models, every file pinned to a commit and checked against the publisher's SHA-256.</p>
+    {% if coll %}<div class="crumbs"><a href="/">Library</a> / collection</div>
+    <h1>{{ coll.name }}</h1>
+    <p class="lede">{{ coll.notes or (total ~ ' models in this collection.') }}</p>
+    {% else %}<h1>Library</h1>
+    <p class="lede">{{ total }} models, every file pinned to a commit and checked against the publisher's SHA-256.</p>{% endif %}
   </div>
   <a class="btn ghost" href="/connect">{{ icon('connect') }} Load models elsewhere</a>
 </div>
@@ -27,6 +30,10 @@
     {% for key, label in [('name','Name'),('size','Size'),('recent','Recent')] %}
     <a href="?{{ qs(sort=key) }}" class="{{ 'on' if sort == key }}">{{ label }}</a>{% endfor %}
   </div>
+  <details class="saveview"><summary class="btn ghost small">Save view</summary>
+    <form method="post" action="/views" class="inline pop"><input type="hidden" name="query" value="{{ current_query }}">
+      <input name="name" placeholder="name, e.g. Coding on GPU" required aria-label="View name"><button class="small">Save</button></form>
+  </details>
   <div class="seg" aria-label="View">
     <a href="?{{ qs(view='cards') }}" class="{{ 'on' if view == 'cards' }}">Cards</a>
     <a href="?{{ qs(view='rows') }}" class="{{ 'on' if view == 'rows' }}">Rows</a>
@@ -54,7 +61,7 @@
 <div class="cards">
   {% for m in models %}{% set f = fits[m.id] %}{% set b = benches[m.id] %}
   <a class="mcard" href="/model/{{ m.id }}">
-    <div class="org">{{ m.repo_id.split('/')[0] if m.source == 'hf' else 'civitai' }} · {{ m.category }}</div>
+    <div class="org">{{ source_org(m.source, m.repo_id) }} · {{ m.category }}</div>
     <div class="name">{{ m.name }}</div>
     {% if m.notes %}<div class="desc">{{ m.notes }}</div>{% endif %}
     {% if b.mode == 'local' %}<div class="score"><span class="pill ev-local">{{ 'local evals' if b.local else 'local · pending' }}</span> {{ b.summary }}</div>
@@ -76,8 +83,8 @@
   {% for m in models %}{% set f = fits[m.id] %}{% set b = benches[m.id] %}
     <tr>
       <td class="model"><a href="/model/{{ m.id }}"><div class="nm">{{ m.name }}</div></a>
-        {% set up = 'https://huggingface.co/' ~ m.repo_id if m.source == 'hf' else 'https://civitai.com/models/' ~ m.repo_id %}
-        <div class="org"><a class="muted" href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ m.repo_id if m.source == 'hf' else 'civitai ' ~ m.repo_id }} ↗</a></div>
+        {% set up = upstream_url(m.source, m.repo_id) %}
+        <div class="org">{% if up %}<a class="muted" href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ source_label(m.source, m.repo_id) }} ↗</a>{% else %}{{ source_label(m.source, m.repo_id) }}{% endif %}</div>
         {% if m.notes %}<div class="desc" title="{{ m.notes }}">{{ m.notes }}</div>{% endif %}</td>
       <td class="sub">{{ m.category }}</td>
       <td>{{ fitbadge(f) }}</td>
@@ -89,5 +96,15 @@
   {% endfor %}
   </tbody>
 </table>
+{% endif %}
+{% if coll %}
+<details class="more" style="margin-top:1.5rem"><summary>Edit collection</summary>
+  <form method="post" action="/collections/{{ coll.slug }}/edit" class="stack" style="margin-top:.6rem">
+    <label>Name <input name="name" value="{{ coll.name }}"></label>
+    <label>Notes <textarea name="notes" rows="3">{{ coll.notes }}</textarea></label>
+    <div class="actions"><button class="small">Save</button></div>
+  </form>
+  <form method="post" action="/collections/{{ coll.slug }}/delete" class="inline" style="margin-top:.6rem"><button class="danger small">Delete collection</button> <span class="hint">The models stay in the library.</span></form>
+</details>
 {% endif %}
 {% endblock %}

@@ -30,7 +30,7 @@ def test_gguf_header(tmp_path):
     p = tmp_path / "m.gguf"
     p.write_bytes(tiny_gguf())
     s = gguf.summary(p)
-    assert s == {"architecture": "gemma4", "file_type": "Q5_K_M", "parameter_size": "32", "chat_template": "{{ messages }}"}
+    assert {k: s[k] for k in ("architecture", "file_type", "parameter_size", "chat_template")} ==         {"architecture": "gemma4", "file_type": "Q5_K_M", "parameter_size": "32", "chat_template": "{{ messages }}"}
     p.write_bytes(b"GGUFnope")
     assert gguf.summary(p) == {}
     assert gguf.human_params(7_520_000_000) == "7.5B" and gguf.human_params(122_000_000_000) == "122B"

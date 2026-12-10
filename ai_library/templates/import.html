@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Import{% endblock %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <h1>Import models you already have</h1>
+    <p class="lede">Hugging Face caches, Ollama model folders, another ai-library archive, or plain folders of GGUF and
+      safetensors files. Each file is hashed and checked against the hash its source recorded, then copied into the archive.
+      Your originals are never changed.</p>
+  </div>
+  {% if dirs %}<a class="btn" href="/import?scan=1">Scan folders</a>{% endif %}
+</div>
+{% if not dirs %}
+<div class="panel">
+  <h3>No import folders yet</h3>
+  <p>Mount the folders read-only into the container and list them in <code>AI_LIBRARY_IMPORT_DIRS</code>, for example:</p>
+  <div class="cmd"><code>volumes:
+  - ~/.cache/huggingface/hub:/import/hf-cache:ro
+  - ~/.ollama/models:/import/ollama:ro
+  - /mnt/models:/import/models:ro
+environment:
+  AI_LIBRARY_IMPORT_DIRS: /import/hf-cache,/import/ollama,/import/models</code><button type="button" data-copy>Copy</button></div>
+</div>
+{% else %}
+<p class="sub">Folders: {% for d in dirs %}<code>{{ d }}</code>{{ ', ' if not loop.last }}{% endfor %}</p>
+{% if cands is none %}<p class="empty">Scan to list what's in them. Scanning only reads folder listings.</p>
+{% elif not cands %}<p class="empty">No models found in those folders.</p>
+{% else %}
+<form method="post" action="/import">
+<table>
+  <thead><tr><th></th><th>Model</th><th>Found as</th><th>Category</th><th class="num">Size</th><th></th></tr></thead>
+  <tbody>
+  {% for c in cands %}
+  <tr>
+    <td>{% if not c.in_library %}<input type="checkbox" name="pick" value="{{ c.id }}" checked aria-label="import {{ c.name }}">{% endif %}</td>
+    <td><input name="name_{{ c.id }}" value="{{ c.name }}" aria-label="name" style="min-width:14rem">
+      <div class="small muted mono">{{ c.path }}</div></td>
+    <td>{{ {'hf': 'Hugging Face cache', 'ollama': 'Ollama', 'local': 'files'}.get(c.source, c.note or c.source) }}
+      {% if c.source in ('hf', 'ollama') %}<div class="small muted">{{ c.repo_id }}</div>{% endif %}
+      {% if c.source != 'local' %}<div class="small"><span class="pill ok">hashes known</span></div>{% endif %}</td>
+    <td><select name="cat_{{ c.id }}">{% for cat in CATEGORIES %}<option {{ 'selected' if cat == c.category }}>{{ cat }}</option>{% endfor %}</select></td>
+    <td class="num">{{ c.size|human }}<div class="small muted">{{ c.files|length }} files</div></td>
+    <td>{% if c.in_library %}<a class="pill ok" href="/model/{{ c.in_library }}">in library</a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<div class="actions" style="margin-top:1rem">
+  <label class="check"><input type="radio" name="mode" value="copy" checked> Copy</label>
+  <label class="check"><input type="radio" name="mode" value="hardlink"> Hard-link when on the same disk (no extra space; the originals become read-only)</label>
+  <button>Import selected</button>
+</div>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

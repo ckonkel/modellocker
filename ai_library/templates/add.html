@@ -5,8 +5,12 @@
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 <form method="post" action="/add" class="stack">
   <label>Source
-    <input name="source" required placeholder="org/name, huggingface.co/org/name, or civitai.com/models/123?modelVersionId=456">
+    <input name="source" required placeholder="org/name, or a Hugging Face, Civitai, ModelScope, Ollama or file link">
   </label>
+  <p class="hint">Hugging Face <code>org/name</code> · <code>civitai.com/models/123</code> · <code>modelscope.cn/models/org/name</code>
+    (or <code>ms:org/name</code>) · <code>ollama.com/library/qwen3:8b</code> (or <code>ollama:qwen3:8b</code>) · any
+    <code>https://…/model.gguf</code>, optionally with <code>#sha256=…</code> so the download is checked.
+    Browsing Hugging Face is easier in <a href="/explore">Explore</a>.</p>
   <label>Category
     <select name="category" required>{% for c in CATEGORIES %}<option>{{ c }}</option>{% endfor %}</select>
   </label>

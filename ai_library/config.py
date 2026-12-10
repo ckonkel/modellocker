@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -56,12 +57,44 @@ def _choice(name: str, allowed: list[str], default: str) -> str:
     return raw
 
 
+def _locations(raw: str) -> dict[str, Path]:
+    out = {}
+    for item in raw.split(","):
+        if not item.strip():
+            continue
+        name, sep, path = item.partition("=")
+        name = name.strip().lower()
+        if not sep or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,30}", name) or name == "main" or not path.strip():
+            raise ValueError(f"AI_LIBRARY_LOCATIONS: use name=/path pairs (got {item!r}); 'main' is the archive root")
+        out[name] = Path(path.strip())
+    return out
+
+
+def _password_hash() -> str | None:
+    h = os.environ.get("AI_LIBRARY_PASSWORD_HASH", "").strip()
+    if h:
+        return h
+    pw = os.environ.get("AI_LIBRARY_PASSWORD", "")
+    if not pw:
+        return None
+    global _HASHED
+    if _HASHED is None:                          # hash once per process (it is deliberately slow)
+        from .auth import hash_password
+        _HASHED = hash_password(pw)
+    return _HASHED
+
+
+_HASHED: str | None = None
+
+
 @dataclass
 class Settings:
     root: Path
     db_path: Path
     cap_bytes: int = 1000 * 10**9
     keep_revisions: int = 2
+    prune_mode: str = "off"              # off | report | auto (AI_LIBRARY_PRUNE)
+    prune_grace_days: int = 7
     hf_token: str | None = None
     civitai_token: str | None = None
     notify_url: str | None = None
@@ -75,6 +108,28 @@ class Settings:
     ollama_targets: dict[str, str] = field(default_factory=dict)   # name -> Ollama base URL
     public_url: str | None = None          # base URL other machines use to reach this app
     anon_scopes: list[str] = field(default_factory=lambda: ["read"])   # agent scopes without an API key
+    import_dirs: list[Path] = field(default_factory=list)   # folders of existing models that can be imported
+    parallel_downloads: int = 1             # download jobs at once (the Activity page can change it, max 4)
+    password_hash: str | None = None        # sign-in for the web UI (off when unset)
+    downloads: str = "open"                 # open | key: whether /hf /v2 /files /dl need an API key when signed in
+    locations: dict[str, Path] = field(default_factory=dict)   # extra storage locations, name -> folder
+    default_location: str = "main"
+    s3_url: str | None = None               # s3://bucket/prefix for off-site copies
+    s3_endpoint: str | None = None          # MinIO, Backblaze B2, Cloudflare R2, Wasabi...
+    s3_region: str | None = None
+    s3_auto: bool = False                   # back up every new revision automatically
+
+    def loc_root(self, name: str | None) -> Path:
+        if not name or name == "main":
+            return self.root
+        return self.locations.get(name, self.root)
+
+    def rev_dir(self, rev) -> Path:
+        loc = rev["location"] if "location" in rev.keys() else ""
+        return self.loc_root(loc) / rev["path"]
+
+    def all_locations(self) -> dict[str, Path]:
+        return {"main": self.root, **self.locations}
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -84,6 +139,8 @@ class Settings:
             db_path=Path(os.environ.get("AI_LIBRARY_DB", "/data/registry.sqlite3")),
             cap_bytes=_int("AI_LIBRARY_CAP_GB", 1000) * 10**9,
             keep_revisions=_int("AI_LIBRARY_KEEP_REVISIONS", 2),
+            prune_mode=(os.environ.get("AI_LIBRARY_PRUNE", "off").strip().lower() or "off"),
+            prune_grace_days=_int("AI_LIBRARY_PRUNE_GRACE_DAYS", 7),
             hf_token=os.environ.get("HF_TOKEN") or None,
             civitai_token=os.environ.get("CIVITAI_TOKEN") or None,
             notify_url=os.environ.get("AI_LIBRARY_NOTIFY_URL") or None,
@@ -96,10 +153,24 @@ class Settings:
             runner_ram_gb=_float("AI_LIBRARY_RUNNER_RAM_GB", 64.0),
             ollama_targets=_ollama(os.environ.get("AI_LIBRARY_OLLAMA", "")),
             public_url=(os.environ.get("AI_LIBRARY_PUBLIC_URL") or "").rstrip("/") or None,
-            anon_scopes=_scopes(os.environ.get("AI_LIBRARY_ANON_SCOPES", "read")),
+            anon_scopes=_scopes(os.environ.get("AI_LIBRARY_ANON_SCOPES",
+                                               "" if _password_hash() else "read")),
+            password_hash=_password_hash(),
+            downloads=_choice("AI_LIBRARY_DOWNLOADS", ["open", "key"], "open"),
+            locations=_locations(os.environ.get("AI_LIBRARY_LOCATIONS", "")),
+            default_location=os.environ.get("AI_LIBRARY_DEFAULT_LOCATION", "").strip() or "main",
+            s3_url=os.environ.get("AI_LIBRARY_S3_URL", "").strip() or None,
+            s3_endpoint=os.environ.get("AI_LIBRARY_S3_ENDPOINT", "").strip() or None,
+            s3_region=os.environ.get("AI_LIBRARY_S3_REGION", "").strip() or None,
+            s3_auto=os.environ.get("AI_LIBRARY_S3_AUTO", "").strip().lower() in ("1", "true", "yes", "on"),
+            parallel_downloads=_int("AI_LIBRARY_PARALLEL_DOWNLOADS", 1),
+            import_dirs=[Path(p.strip()) for p in os.environ.get("AI_LIBRARY_IMPORT_DIRS", "").split(",") if p.strip()],
         )
 
     def ensure_dirs(self) -> None:
         for d in TOP_DIRS:
             (self.root / d).mkdir(parents=True, exist_ok=True)
+        for loc in self.locations.values():
+            for d in ("models", "staging", "quarantine"):
+                (loc / d).mkdir(parents=True, exist_ok=True)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)

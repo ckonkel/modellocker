@@ -216,3 +216,32 @@ main > h1 + .hint, main > h1 + p { margin-top: 0; }
 .btn svg, button svg { width: 16px; height: 16px; flex: none; }
 .side > .btn { justify-content: center; }
 .cols2 > *, .mgrid > * { min-width: 0; }
+
+/* ---- explore / import / views ------------------------------------------------------------------------ */
+.pill.ok { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
+a.btn.small, button.small, .btn.small { padding: .2rem .6rem; font-size: .8rem; }
+table.pick tr.rec td { background: var(--accent-soft); }
+table.pick td label { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; cursor: pointer; }
+.explore-pick aside label, .panel label { display: flex; flex-direction: column; gap: .25rem; font-weight: 600; font-size: .86rem; margin-bottom: .6rem; }
+.explore-pick label.check { margin: .7rem 0 0; }
+.plain-error { display: block; margin-top: .25rem; color: var(--ink); background: var(--warn-soft); border-radius: 6px; padding: .3rem .55rem; font-size: .82rem; }
+.diff-add { color: var(--ok); } .diff-del { color: var(--bad); } .diff-chg { color: var(--warn); }
+.side nav .views a { padding-left: 1.9rem; font-size: .85rem; }
+.j-paused { color: var(--muted); background: var(--raise); }
+.j-cancelled { color: var(--faint); background: var(--raise); }
+td.actions form { display: inline; }
+body.login { display: grid; place-items: center; min-height: 100vh; }
+.login-box { max-width: 360px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 1.6rem 1.6rem 1.4rem; box-shadow: var(--shadow); }
+.login-box .brand { margin-bottom: 1.2rem; padding: 0; }
+.login-box input { width: 100%; }
+.side nav .views a { padding-left: 1.4rem; font-size: .84rem; }
+.side nav a .n { margin-left: auto; font: 11px/1 var(--mono); color: var(--faint); }
+details.saveview { position: relative; }
+details.saveview > summary { list-style: none; cursor: pointer; }
+details.saveview > summary::-webkit-details-marker { display: none; }
+details.saveview .pop { position: absolute; right: 0; top: 2.3rem; z-index: 5; background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: .6rem; box-shadow: 0 4px 18px rgba(0,0,0,.12); margin: 0; flex-wrap: nowrap; }
+details.policy > summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
+details.policy[open] { min-width: 22rem; }
+details.policy form { margin-top: .5rem; }

@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from fastapi import APIRouter, Request
@@ -80,6 +80,7 @@ class Ctx:
     fit: Callable[[Any], dict]
     scores: Callable[[Any, dict], dict]
     delete_revision: Callable[[int, str], None]
+    extra: dict = field(default_factory=dict)      # tool name -> fn(args, base) for tools defined by other modules
 
 
 class ToolError(Exception):
@@ -98,6 +99,7 @@ TOOLS: list[dict] = [
          "query": _s("string", "Text to match in name, repo, publisher, base model or notes"),
          "category": _s("string", "Category or prefix, e.g. llm/coding"),
          "fits_only": _s("boolean", "Only models that run on the configured GPU machine (fully or with offload)"),
+         "collection": _s("string", "Only models in this collection (name or slug)"),
          "limit": _s("integer", "Max results (default 50)")}}},
     {"name": "model_details", "scope": "read", "readOnly": True,
      "description": "Everything about one model: description, license, revisions and files with SHA-256, fit, "
@@ -140,6 +142,93 @@ TOOLS: list[dict] = [
                     "`confirm` must equal that revision's commit id (from model_details).",
      "inputSchema": {"type": "object", "required": ["revision_id", "confirm"], "properties": {
          "revision_id": _s("integer", "Revision id from model_details"), "confirm": _s("string", "The revision's commit id")}}},
+]
+TOOLS += [
+    {"name": "search_huggingface", "scope": "read", "readOnly": True,
+     "description": "Search the Hugging Face Hub (not the archive). Returns repo ids with downloads, a guessed "
+                    "category and whether the repo is already archived. Follow with inspect_huggingface_repo.",
+     "inputSchema": {"type": "object", "properties": {
+         "query": _s("string", "Search text, e.g. qwen coder"), "gguf_only": _s("boolean", "Only GGUF repos"),
+         "sort": _s("string", "trending (default), downloads, likes or recent")}}},
+    {"name": "inspect_huggingface_repo", "scope": "read", "readOnly": True,
+     "description": "Every download choice in a Hugging Face repo before downloading: each GGUF quant with its size "
+                    "and whether it fits the configured GPU machine (gpu / offload / no), the recommended one, vision "
+                    "projectors, and the commit. Pass peek_file to read a GGUF's header (architecture, parameters, "
+                    "context length) over HTTP without downloading it.",
+     "inputSchema": {"type": "object", "required": ["repo"], "properties": {
+         "repo": _s("string", "org/name"), "peek_file": _s("string", "A .gguf path from the variants")}}},
+    {"name": "add_model", "scope": "queue",
+     "description": "Archive a Hugging Face repo, Civitai model, ModelScope repo, Ollama library model or URL. For a "
+                    "GGUF repo pass `files` (the variant's files from inspect_huggingface_repo, plus a projector if "
+                    "wanted) so only that quant is downloaded. Queues the download.",
+     "inputSchema": {"type": "object", "required": ["source"], "properties": {
+         "source": _s("string", "org/name, a huggingface.co/civitai.com/modelscope.cn/ollama.com link, or https URL"),
+         "files": {"type": "array", "items": {"type": "string"}, "description": "Exact file names to keep"},
+         "category": _s("string", "e.g. llm/coding (default: guessed)"),
+         "revision": _s("string", "Commit to pin (default: latest)"),
+         "notes": _s("string", "Why it is archived")}}},
+]
+TOOLS += [
+    {"name": "scan_imports", "scope": "read", "readOnly": True,
+     "description": "List models found in the configured import folders (Hugging Face caches, Ollama model stores, "
+                    "other ai-library archives, plain GGUF/safetensors folders) and whether each is already archived.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "import_models", "scope": "queue",
+     "description": "Import candidates from scan_imports by id: files are hashed, checked against the source's "
+                    "recorded hashes, and copied (or hard-linked) into the archive. Originals are never changed.",
+     "inputSchema": {"type": "object", "required": ["ids"], "properties": {
+         "ids": {"type": "array", "items": {"type": "string"}}, "category": _s("string", "Override the guessed category"),
+         "hardlink": _s("boolean", "Hard-link instead of copying when on the same filesystem")}}},
+]
+TOOLS += [
+    {"name": "review_update", "scope": "read", "readOnly": True,
+     "description": "Before downloading an update: which files upstream added, changed or removed compared with the "
+                    "archived revision, whether the weights themselves changed, and how much would be downloaded "
+                    "(unchanged files are reused, not downloaded again).",
+     "inputSchema": {"type": "object", "required": ["model"], "properties": {
+         "model": _s("string", "id or repo id"), "revision": _s("string", "Upstream commit (default: latest)")}}},
+]
+TOOLS += [
+    {"name": "control_job", "scope": "queue",
+     "description": "Pause, cancel or resume a job. A running download stops within a few seconds; paused downloads "
+                    "resume from the last finished file, cancelled ones delete their partial files.",
+     "inputSchema": {"type": "object", "required": ["job_id", "action"], "properties": {
+         "job_id": _s("integer", "Job id"), "action": _s("string", "pause, cancel or resume")}}},
+]
+TOOLS += [
+    {"name": "move_revision", "scope": "queue",
+     "description": "Move a revision to another storage location (e.g. a fast NVMe for models in use, a big disk for "
+                    "the archive). Every file is re-hashed at the destination before the old copy is removed.",
+     "inputSchema": {"type": "object", "required": ["revision_id", "location"], "properties": {
+         "revision_id": _s("integer", "Revision id from model_details"), "location": _s("string", "Location name")}}},
+    {"name": "backup_revision", "scope": "queue",
+     "description": "Copy a revision to the configured S3-compatible bucket (files already there are skipped).",
+     "inputSchema": {"type": "object", "required": ["revision_id"], "properties": {"revision_id": _s("integer", "Revision id")}}},
+    {"name": "restore_revision", "scope": "queue",
+     "description": "Bring a revision back from its S3 copy (after local damage, or after its local files were deleted).",
+     "inputSchema": {"type": "object", "required": ["revision_id"], "properties": {"revision_id": _s("integer", "Revision id")}}},
+]
+TOOLS += [
+    {"name": "list_collections", "scope": "read", "readOnly": True,
+     "description": "Hand-picked sets of models (e.g. 'laptop kit', 'vision models') with their notes and members.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "add_to_collection", "scope": "mutate",
+     "description": "Add a model to a collection, creating the collection if needed.",
+     "inputSchema": {"type": "object", "required": ["model", "collection"], "properties": {
+         "model": _s("string", "id or repo id"), "collection": _s("string", "Collection name"),
+         "notes": _s("string", "Notes for a new collection")}}},
+]
+TOOLS += [
+    {"name": "set_alias_policy", "scope": "mutate",
+     "description": "Keep an alias current automatically. follow=model tracks new verified revisions of the same model; "
+                    "follow=category picks the best-scoring downloaded model in a category (by `metric`) that fits the GPU "
+                    "machine. mode=notify only records an event; auto retargets the alias (rollback stays one click away).",
+     "inputSchema": {"type": "object", "required": ["alias", "mode"], "properties": {
+         "alias": _s("string", "alias or alias@profile"), "mode": {"type": "string", "enum": ["manual", "notify", "auto"]},
+         "follow": {"type": "string", "enum": ["model", "category"]}, "metric": _s("string", "Benchmark name, e.g. LiveCodeBench"),
+         "category": _s("string", "e.g. llm/coding (default: the alias' current category)"),
+         "min_gain": _s("number", "Points a challenger must win by"), "fit": {"type": "string", "enum": ["gpu", "offload", "any"]},
+         "soak_hours": _s("number", "Minimum age of a new revision before switching (default 24)")}}},
 ]
 BY_NAME = {t["name"]: t for t in TOOLS}
 
@@ -192,6 +281,10 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
         if args.get("query"):
             sql += " AND (name LIKE ? OR repo_id LIKE ? OR notes LIKE ? OR base_model LIKE ? OR publisher LIKE ?)"
             qa += [f"%{args['query']}%"] * 5
+        if args.get("collection"):
+            sql += (" AND id IN (SELECT cm.model_id FROM collection_models cm JOIN collections c ON c.id=cm.collection_id "
+                    "WHERE c.slug=? OR lower(c.name)=lower(?))")
+            qa += [args["collection"], args["collection"]]
         if args.get("category"):
             sql += " AND (category=? OR category LIKE ?)"
             qa += [args["category"], args["category"].rstrip("/") + "/%"]
@@ -237,7 +330,8 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
                              (int(args["job_id"]),)).fetchone()
             if j is None:
                 raise ToolError("no such job")
-            return dict(j)
+            from .errors import explain
+            return {**dict(j), "hint": explain(j["message"]) if j["status"] == "failed" else ""}
         return [dict(j) for j in conn.execute(f"SELECT {cols} FROM jobs j LEFT JOIN models m ON m.id=j.model_id "
                                                "ORDER BY j.id DESC LIMIT 20")]
     if name == "check_updates":
@@ -287,6 +381,11 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
         except Exception as exc:
             raise ToolError(str(exc)) from exc
         return {"deleted": int(args["revision_id"])}
+    if name in ctx.extra:
+        try:
+            return ctx.extra[name](args, base)
+        except (ToolError, LookupError, ValueError) as exc:
+            raise ToolError(str(exc)) from exc
     raise ToolError(f"unknown tool {name}")
 
 

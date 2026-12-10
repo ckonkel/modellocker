@@ -31,6 +31,8 @@
       <p class="sub">The archive is an Ollama registry. Pull an alias, or any archived GGUF repo with the quant as tag:</p>
       {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/library/<alias>') }}
       {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/<org>/<repo>:<quant>') }}
+      {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/ollama/<name>:<tag>') }}
+      <p class="sub">The last form serves models archived from the Ollama library, byte for byte.</p>
       <p class="sub">Chat setup comes from a recipe per architecture ({{ recipes|length }} known below). The archive learns one
         each time it pushes a model to an Ollama{% if ollama_targets %} ({{ ollama_targets|join(', ') }}){% endif %}.</p>
     </div>

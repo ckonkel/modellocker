@@ -10,6 +10,18 @@ from .web import create_app
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+if len(sys.argv) > 1 and sys.argv[1] == "hash-password":
+    import getpass
+    from .auth import hash_password
+    pw = getpass.getpass("Password: ")
+    if pw != getpass.getpass("Again: ") or len(pw) < 8:
+        sys.exit("passwords differ or are shorter than 8 characters")
+    print(hash_password(pw))
+    print("Put this in AI_LIBRARY_PASSWORD_HASH (quote it in .env: it contains $ signs).", file=sys.stderr)
+    sys.exit(0)
+if len(sys.argv) > 1 and sys.argv[1] == "demo":
+    from . import demo
+    sys.exit(demo.main(sys.argv[2:]))
 if len(sys.argv) > 1 and sys.argv[1] == "keys":
     from . import agent, db
     ap = argparse.ArgumentParser(prog="python -m ai_library keys", description="API keys for agents (MCP, /api)")

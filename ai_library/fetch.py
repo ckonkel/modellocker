@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+from urllib.parse import urlparse
 import shutil
 import sqlite3
 import stat
@@ -38,11 +39,56 @@ class IntegrityError(FetchError):
     pass
 
 
+class Stopped(FetchError):
+    """The user paused or cancelled the job. `action` is 'pause' or 'cancel'."""
+
+    def __init__(self, action: str):
+        super().__init__("paused by request" if action == "pause" else "cancelled by request")
+        self.action = action
+
+
+StopCheck = Callable[[], "str | None"]
+
+
+def stop_tqdm(stop: StopCheck | None):
+    """A tqdm class for huggingface_hub that aborts the transfer when the job is paused or cancelled."""
+    if stop is None:
+        return None
+    import time
+    from tqdm.auto import tqdm as base
+
+    class StopTqdm(base):
+        _last = 0.0
+
+        def update(self, n=1):
+            now = time.monotonic()
+            if now - StopTqdm._last > 1.0:
+                StopTqdm._last = now
+                action = stop()
+                if action:
+                    raise Stopped(action)
+            return super().update(n)
+    return StopTqdm
+
+
 # ---------- helpers ----------
 
 def slug(text: str) -> str:
     s = re.sub(r"[^A-Za-z0-9._-]+", "_", text.replace("/", "__")).strip("._")
     return s or "model"
+
+
+def model_folder(model) -> str:
+    """hf: org__name. Civitai: name-id (as always). Others: source__id, e.g. ollama__library__qwen3_0.6b."""
+    src, repo = model["source"], model["repo_id"]
+    if src == "hf":
+        return slug(repo)
+    if src == "civitai":
+        return slug(model["name"] + "-" + repo)
+    if src == "url":
+        u = urlparse(repo)
+        return slug(f"url__{u.netloc}__{PurePosixPath(u.path).name}")
+    return slug(f"{src}__{repo}")
 
 
 def safe_relpath(name: str) -> str:
@@ -146,12 +192,34 @@ def _card_license(card: Any) -> str:
 
 # ---------- commit ----------
 
+def model_location(settings: Settings, model: sqlite3.Row) -> str:
+    loc = (model["location"] if "location" in model.keys() else "") or settings.default_location
+    return loc if loc in settings.all_locations() else "main"
+
+
+def staging_dir(settings: Settings, model: sqlite3.Row | None, name: str) -> Path:
+    """Staging lives on the same disk as the model's location, so committing is an atomic rename."""
+    root = settings.loc_root(model_location(settings, model)) if model is not None else settings.root
+    return root / "staging" / name
+
+
+def move_tree(src: Path, dest: Path) -> None:
+    try:
+        os.rename(src, dest)                            # same filesystem: atomic
+    except OSError:
+        tmp = dest.with_name(dest.name + ".incoming")
+        shutil.copytree(src, tmp)
+        os.rename(tmp, dest)
+        shutil.rmtree(src, ignore_errors=True)
+
+
 def commit_snapshot(settings: Settings, conn: sqlite3.Connection, model: sqlite3.Row, revision: str,
                     staging: Path, files: list[dict], license_text: str, quarantine: bool,
                     manifest_extra: dict) -> int:
     base = "quarantine" if quarantine else "models"
-    rel = f"{base}/{model['category']}/{slug(model['repo_id'] if model['source'] == 'hf' else model['name'] + '-' + model['repo_id'])}/{slug(revision)}"
-    dest = settings.root / rel
+    rel = f"{base}/{model['category']}/{model_folder(model)}/{slug(revision)}"
+    location = model_location(settings, model)
+    dest = settings.loc_root(location) / rel
     if dest.exists():
         raise FetchError(f"refusing to overwrite existing revision directory {rel}")
     manifest = {
@@ -161,13 +229,14 @@ def commit_snapshot(settings: Settings, conn: sqlite3.Connection, model: sqlite3
     }
     (staging / "ai-library-manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    os.rename(staging, dest)  # same filesystem: atomic
+    move_tree(staging, dest)
     make_readonly(dest)
     size = sum(f["size"] for f in files)
     cur = conn.execute(
-        "INSERT INTO revisions(model_id, revision, path, size, license, quarantined, downloaded_at, last_verified) "
-        "VALUES (?,?,?,?,?,?,?,?)",
-        (model["id"], revision, rel, size, license_text, int(quarantine), db.now(), db.now()))
+        "INSERT INTO revisions(model_id, revision, path, size, license, quarantined, downloaded_at, last_verified, location) "
+        "VALUES (?,?,?,?,?,?,?,?,?)",
+        (model["id"], revision, rel, size, license_text, int(quarantine), db.now(), db.now(),
+         "" if location == "main" else location))
     rev_id = cur.lastrowid
     conn.executemany(
         "INSERT INTO files(revision_id, relpath, size, sha256, upstream_check) VALUES (?,?,?,?,?)",
@@ -207,16 +276,71 @@ def prune_partials(staging: Path, keep_newest: bool = False) -> int:
     return len(ps)
 
 
+CHILD = r"""
+import json, os, sys
+a = json.loads(sys.argv[1])
+from huggingface_hub import hf_hub_download
+try:
+    path = hf_hub_download(a["repo"], a["file"], revision=a["rev"], local_dir=a["dir"], token=os.environ.get("HF_TOKEN") or None)
+    print(json.dumps({"ok": path}))
+except Exception as exc:
+    print(json.dumps({"err": f"{type(exc).__name__}: {exc}"}))
+    sys.exit(3)
+"""
+
+
+def killable_download(stop: StopCheck):
+    """hf_hub_download in a child process, so pause/cancel can end a transfer mid-file: the xet transfer engine
+    swallows exceptions raised from progress callbacks, so stopping it from inside the process doesn't work."""
+    import subprocess
+    import sys
+    import time
+
+    def run(repo_id: str, filename: str, *, revision: str, local_dir: str, token: str | None, **_kw) -> str:
+        env = {**os.environ, "HF_HUB_DISABLE_PROGRESS_BARS": "1"}
+        if token:
+            env["HF_TOKEN"] = token                     # environment, not argv: argv is visible in ps
+        proc = subprocess.Popen([sys.executable, "-c", CHILD, json.dumps({"repo": repo_id, "file": filename, "rev": revision,
+                                 "dir": local_dir})], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+        last = 0.0
+        while proc.poll() is None:
+            time.sleep(0.25)
+            if time.monotonic() - last >= 1.0:
+                last = time.monotonic()
+                action = stop()
+                if action:
+                    proc.terminate()
+                    try:
+                        proc.wait(10)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()
+                    raise Stopped(action)
+        out = (proc.stdout.read() or b"").decode("utf-8", "replace").strip().splitlines()
+        result = json.loads(out[-1]) if out else {"err": f"download process exited with code {proc.returncode}"}
+        if "ok" in result:
+            return result["ok"]
+        raise RuntimeError(result["err"])
+    return run
+
+
 def guarded_download(download: Callable[..., str], staging: Path, repo_id: str, filename: str, *,
                      revision: str, token: str | None, attempts: int = MAX_ATTEMPTS,
-                     max_restarts: int = MAX_RESTARTS, interval: float = WATCH_SECONDS) -> str:
+                     max_restarts: int = MAX_RESTARTS, interval: float = WATCH_SECONDS,
+                     stop: StopCheck | None = None) -> str:
     import threading
 
     last: Exception | None = None
+    extra = {}
+    if stop is not None and getattr(download, "__module__", "").startswith("huggingface_hub"):
+        download = killable_download(stop)
+    elif stop is not None:
+        extra = {"tqdm_class": stop_tqdm(stop)}
     for attempt in range(1, attempts + 1):
-        prune_partials(staging)
+        prune_partials(staging, keep_newest=attempt == 1)    # first attempt may resume a paused partial
         seen: set[str] = set()
         done = threading.Event()
+        paused = False
 
         def watch() -> None:
             while not done.wait(interval):
@@ -226,7 +350,16 @@ def guarded_download(download: Callable[..., str], staging: Path, repo_id: str, 
         t = threading.Thread(target=watch, daemon=True, name="download-watchdog")
         t.start()
         try:
-            return download(repo_id, filename, revision=revision, local_dir=str(staging), token=token)
+            try:
+                return download(repo_id, filename, revision=revision, local_dir=str(staging), token=token, **extra)
+            except TypeError:
+                if not extra:
+                    raise
+                extra = {}
+                return download(repo_id, filename, revision=revision, local_dir=str(staging), token=token)
+        except Stopped:
+            paused = True                               # keep the partial so Resume can continue it
+            raise
         except FetchError:
             raise
         except Exception as exc:  # network errors etc.: retry a bounded number of times
@@ -235,16 +368,41 @@ def guarded_download(download: Callable[..., str], staging: Path, repo_id: str, 
             done.set()
             t.join()
             seen.update(p.name for p in partials(staging))
-            prune_partials(staging)
+            prune_partials(staging, keep_newest=paused)
         if len(seen) > max_restarts:
             raise FetchError(f"{filename}: transfer restarted {len(seen)} times; giving up") from last
     raise FetchError(f"{filename}: failed after {attempts} attempts: {last.__class__.__name__}: {last}") from last
 
 
+# ---------- reuse unchanged files ----------
+
+def reusable(settings: Settings, conn: sqlite3.Connection, model_id: int) -> dict[str, Path]:
+    """sha256 -> path of files already archived for this model (present revisions), for hard-linking."""
+    out: dict[str, Path] = {}
+    for f in conn.execute("SELECT f.sha256, f.relpath, r.path, r.location FROM files f JOIN revisions r ON "
+                          "r.id=f.revision_id WHERE r.model_id=? AND r.status='present'", (model_id,)):
+        p = settings.rev_dir(f) / f["relpath"]
+        if f["sha256"] not in out and p.is_file():
+            out[f["sha256"]] = p
+    return out
+
+
+def link_or_copy(src: Path, dest: Path) -> bool:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.link(src, dest)
+    except OSError:
+        try:
+            shutil.copyfile(src, dest)
+        except OSError:
+            return False
+    return True
+
+
 # ---------- Hugging Face ----------
 
 def run_hf(settings: Settings, conn: sqlite3.Connection, job: sqlite3.Row, model: sqlite3.Row,
-           api: Any, download: Callable[..., str]) -> str:
+           api: Any, download: Callable[..., str], stop: StopCheck | None = None) -> str:
     info = api.model_info(model["repo_id"], revision=job["requested_revision"] or None,
                           files_metadata=True, token=settings.hf_token)
     sha = info.sha
@@ -255,20 +413,29 @@ def run_hf(settings: Settings, conn: sqlite3.Connection, job: sqlite3.Row, model
     chosen = select_files(info.siblings or [], patterns)
     if patterns and not any(is_weight(s.rfilename) for s in chosen):
         raise FetchError(f"no weight files match {patterns}")
-    total = sum(s.size or 0 for s in chosen)
+    reuse = reusable(settings, conn, model["id"])
+    total = sum(s.size or 0 for s in chosen if not (s.lfs and s.lfs.sha256 in reuse))
     if library_used(conn) + total > settings.cap_bytes:
         raise FetchError(f"would exceed the {settings.cap_bytes / 1e9:.0f} GB cap "
                          f"({library_used(conn) / 1e9:.1f} GB used + {total / 1e9:.1f} GB)")
-    staging = settings.root / "staging" / f"job{job['id']}-{sha[:12]}"
+    staging = staging_dir(settings, model, f"job{job['id']}-{sha[:12]}")
     staging.mkdir(parents=True, exist_ok=True)
     conn.execute("UPDATE jobs SET staging=?, total=?, updated_at=? WHERE id=?",
                  (str(staging), total, db.now(), job["id"]))
 
-    files = []
+    files, reused = [], 0
     for s in chosen:
         rel = safe_relpath(s.rfilename)
-        guarded_download(download, staging, model["repo_id"], s.rfilename, revision=sha, token=settings.hf_token)
         path = staging / rel
+        if s.lfs and s.lfs.sha256 in reuse and link_or_copy(reuse[s.lfs.sha256], path):
+            files.append({"relpath": rel, "size": s.size, "sha256": s.lfs.sha256, "upstream_check": "lfs-sha256"})
+            reused += 1
+            continue                                   # identical bytes already archived: no download
+        if stop is not None and (action := stop()):
+            raise Stopped(action)
+        if not (path.is_file() and s.size is not None and path.stat().st_size == s.size):   # finished before a pause
+            guarded_download(download, staging, model["repo_id"], s.rfilename, revision=sha, token=settings.hf_token,
+                             stop=stop)
         if s.size is not None and path.stat().st_size != s.size:
             path.unlink(missing_ok=True)
             raise IntegrityError(f"{rel}: size {path.stat().st_size if path.exists() else 0} != {s.size}")
@@ -294,7 +461,8 @@ def run_hf(settings: Settings, conn: sqlite3.Connection, job: sqlite3.Row, model
                     {"source_url": f"https://huggingface.co/{model['repo_id']}/tree/{sha}",
                      "gated": bool(getattr(info, "gated", False)),
                      "include_patterns": patterns})
-    return f"archived {sha[:12]}" + (" (quarantined: pickle files)" if quarantine else "")
+    return (f"archived {sha[:12]}" + (f", {reused} unchanged file{'s' if reused != 1 else ''} reused from the previous revision"
+                                       if reused else "") + (" (quarantined: pickle files)" if quarantine else ""))
 
 
 # ---------- Civitai ----------
@@ -313,7 +481,7 @@ def check_civitai_allowed(meta: dict) -> None:
         raise FetchError("refused: Civitai flags this model as involving minors")
 
 
-def _download_url(http: Any, url: str, dest: Path, token: str | None) -> None:
+def _download_url(http: Any, url: str, dest: Path, token: str | None, stop: StopCheck | None = None) -> None:
     part = dest.with_name(dest.name + ".part")
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     offset = part.stat().st_size if part.exists() else 0
@@ -328,12 +496,15 @@ def _download_url(http: Any, url: str, dest: Path, token: str | None) -> None:
             r.raise_for_status()
             mode = "ab" if offset and r.status_code == 206 else "wb"
             with open(part, mode) as f:
-                for chunk in r.iter_bytes(8 * 1024 * 1024):
+                for i, chunk in enumerate(r.iter_bytes(8 * 1024 * 1024)):
                     f.write(chunk)
+                    if stop is not None and i % 16 == 15 and (action := stop()):
+                        raise Stopped(action)
     part.replace(dest)
 
 
-def run_civitai(settings: Settings, conn: sqlite3.Connection, job: sqlite3.Row, model: sqlite3.Row, http: Any) -> str:
+def run_civitai(settings: Settings, conn: sqlite3.Connection, job: sqlite3.Row, model: sqlite3.Row, http: Any,
+                stop: StopCheck | None = None) -> str:
     meta = http.get(f"{CIVITAI_API}/models/{model['repo_id']}", timeout=30).raise_for_status().json()
     check_civitai_allowed(meta)
     vid = job["requested_revision"] or model["civitai_version"]
@@ -355,7 +526,7 @@ def run_civitai(settings: Settings, conn: sqlite3.Connection, job: sqlite3.Row, 
     total = int(sum(f.get("sizeKB", 0) * 1024 for f in entries))
     if library_used(conn) + total > settings.cap_bytes:
         raise FetchError(f"would exceed the {settings.cap_bytes / 1e9:.0f} GB cap")
-    staging = settings.root / "staging" / f"job{job['id']}-civitai-{vid}"
+    staging = staging_dir(settings, model, f"job{job['id']}-civitai-{vid}")
     staging.mkdir(parents=True, exist_ok=True)
     conn.execute("UPDATE jobs SET staging=?, total=?, updated_at=? WHERE id=?", (str(staging), total, db.now(), job["id"]))
 
@@ -364,7 +535,7 @@ def run_civitai(settings: Settings, conn: sqlite3.Connection, job: sqlite3.Row, 
         name = safe_relpath(PurePosixPath(entry["name"]).name)
         path = staging / name
         if not path.exists():
-            _download_url(http, entry["downloadUrl"], path, settings.civitai_token)
+            _download_url(http, entry["downloadUrl"], path, settings.civitai_token, stop)
         expected = ((entry.get("hashes") or {}).get("SHA256") or "").lower()
         digest = sha256_file(path)
         if expected and digest != expected:
@@ -395,7 +566,7 @@ def verify_revision(settings: Settings, conn: sqlite3.Connection, revision_id: i
         raise FetchError("revision not present")
     bad = []
     for f in conn.execute("SELECT * FROM files WHERE revision_id=?", (revision_id,)):
-        path = settings.root / rev["path"] / f["relpath"]
+        path = settings.rev_dir(rev) / f["relpath"]
         if not path.exists() or path.stat().st_size != f["size"] or sha256_file(path) != f["sha256"]:
             bad.append(f["relpath"])
     if bad:

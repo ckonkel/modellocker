@@ -8,7 +8,7 @@ COPY ai_library /app/ai_library
 COPY tests /app/tests
 COPY seed /app/seed
 COPY tools /app/tools
-RUN pip install --no-cache-dir ".[test]"
+RUN pip install --no-cache-dir ".[test,s3]"
 
 # Runs as an unprivileged uid; compose sets it from PUID/PGID (must own the library folder).
 USER 1000:1000

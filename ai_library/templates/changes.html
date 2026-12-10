@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Changes · {{ m.name }}{% endblock %}
+{% block body %}
+<div class="crumbs"><a href="/">Library</a> / <a href="/model/{{ m.id }}">{{ m.name }}</a></div>
+<h1>What changed upstream</h1>
+{% if error %}<p class="error">Could not compare: {{ error }}</p>{% elif d %}
+<p class="lede" style="margin:.4rem 0 1rem">Your copy <code>{{ (d.local or 'none')[:12] }}</code> → upstream
+  <a href="{{ d.url }}" target="_blank" rel="noreferrer noopener"><code>{{ d.upstream[:12] }}</code> ↗</a></p>
+<div class="note {{ 'warn' if d.weights_changed }}">{{ d.verdict }}</div>
+<div class="statusbar" style="grid-template-columns: repeat(4, 1fr)">
+  <div><div class="k">Added</div><div class="v diff-add">{{ d.count.added }}</div></div>
+  <div><div class="k">Changed</div><div class="v diff-chg">{{ d.count.changed }}</div></div>
+  <div><div class="k">Removed</div><div class="v diff-del">{{ d.count.removed }}</div></div>
+  <div><div class="k">To download</div><div class="v">{{ d.download|human }}{% if d.reused %} <small>{{ d.reused|human }} reused</small>{% endif %}</div></div>
+</div>
+<table>
+  <thead><tr><th>File</th><th>Change</th><th class="num">Before</th><th class="num">After</th></tr></thead>
+  <tbody>
+  {% for r in d.rows %}
+  <tr class="{{ 'muted' if r.state == 'same' }}">
+    <td class="mono">{{ r.path }}</td>
+    <td><span class="diff-{{ {'added': 'add', 'changed': 'chg', 'removed': 'del'}.get(r.state, '') }}">{{ r.state }}</span>{% if r.weight %} <span class="tag">weights</span>{% endif %}</td>
+    <td class="num">{{ r.old_size|human if r.old_size is not none else '' }}</td>
+    <td class="num">{{ r.new_size|human if r.new_size is not none else '' }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if d.new_upstream_files %}<p class="hint">Also upstream, outside your file selection: {% for f in d.new_upstream_files %}<code>{{ f }}</code>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% if d.local != d.upstream %}
+<form method="post" action="/model/{{ m.id }}/download" class="actions" style="margin-top:1rem">
+  <input type="hidden" name="revision" value="{{ d.upstream.lstrip('v') if m.source == 'civitai' else d.upstream }}">
+  <button>Download this revision</button>
+  <span class="hint">It is archived next to your current copy. Aliases keep pointing at the old one until you move them (or a policy does).</span>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · AI library</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="login">
+<main class="login-box">
+  <div class="brand"><span class="logo">ai</span> AI library</div>
+  {% if not auth_on %}<p>Sign-in is off. <a href="/">Open the library</a>.</p>{% else %}
+  <form method="post" action="/login" class="stack">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>Password <input type="password" name="password" autocomplete="current-password" autofocus required></label>
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    <button>Sign in</button>
+  </form>
+  {% endif %}
+</main>
+</body>
+</html>

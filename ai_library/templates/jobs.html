@@ -2,8 +2,15 @@
 {% block title %}Activity{% endblock %}
 {% block head %}{% if active %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block body %}
-<h1>Activity</h1>
-<p class="hint">Downloads, checksum checks and pushes. Two lanes: pushes never wait behind a long download.</p>
+<div class="page-head">
+  <div><h1>Activity</h1>
+    <p class="lede">Downloads, imports, checksum checks and pushes. Pushes have their own lane and never wait behind a download.</p></div>
+  <form method="post" action="/jobs-settings" class="inline">
+    <label class="check">Downloads at once
+      <select name="parallel_downloads" onchange="this.form.submit()">{% for n in range(1, max_parallel + 1) %}<option {{ 'selected' if n == parallel }}>{{ n }}</option>{% endfor %}</select></label>
+    <noscript><button class="small">Save</button></noscript>
+  </form>
+</div>
 {% if not rows %}<p class="empty">No jobs yet.</p>{% else %}
 <table>
   <thead><tr><th>#</th><th>Model</th><th>Kind</th><th>Status</th><th>Progress</th><th>Message</th><th>Updated</th><th></th></tr></thead>
@@ -20,13 +27,24 @@
         <div class="meter"><div style="width: {{ [100, progress[j.id] / j.total * 100]|min }}%"></div></div>
       {% elif j.total %}{{ j.total|human }}{% endif %}
     </td>
-    <td class="msg">{{ j.message }}</td>
+    <td class="msg">{{ j.message }}{% if j.control %} <span class="pill warn">{{ j.control }} requested</span>{% endif %}
+      {% if hints.get(j.id) %}<span class="plain-error">{{ hints[j.id] }}</span>{% endif %}</td>
     <td class="sub">{{ j.updated_at[5:16] }}</td>
-    <td>{% if j.status == 'failed' %}<form method="post" action="/jobs/{{ j.id }}/retry"><button class="ghost">Retry</button></form>{% endif %}</td>
+    <td class="actions">
+      {% if j.status in ('queued', 'running') and j.kind in ('download', 'import') %}
+        <form method="post" action="/jobs/{{ j.id }}/pause"><button class="ghost small">Pause</button></form>
+        <form method="post" action="/jobs/{{ j.id }}/cancel"><button class="ghost small">Cancel</button></form>
+      {% elif j.status == 'paused' %}
+        <form method="post" action="/jobs/{{ j.id }}/retry"><button class="small">Resume</button></form>
+        <form method="post" action="/jobs/{{ j.id }}/cancel"><button class="ghost small">Cancel</button></form>
+      {% elif j.status in ('failed', 'cancelled') %}
+        <form method="post" action="/jobs/{{ j.id }}/retry"><button class="ghost small">Retry</button></form>
+      {% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>
 </table>
-<p class="hint">Failed downloads keep their partial files, so Retry resumes where it stopped.</p>
+<p class="hint">Failed and paused downloads keep their finished files, so Retry and Resume continue where they stopped.
+  Cancel removes the partial files.</p>
 {% endif %}
 {% endblock %}

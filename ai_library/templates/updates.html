@@ -5,15 +5,16 @@
 <p>Last upstream check: {{ last[:16] if last else 'never' }}.
   Watched authors: {{ authors|join(', ') if authors else 'none set (AI_LIBRARY_WATCH_AUTHORS)' }}.</p>
 <form method="post" action="/updates/run" class="inline"><button>Check now</button></form>
-<p class="hint">The check only reports. New revisions are downloaded when you click Download on the model;
-  models that disappear or become gated upstream keep every local copy.</p>
+<p class="hint">The check only reports, unless an alias policy says otherwise. Review each update to see which files
+  changed before downloading it; models that disappear or become gated upstream keep every local copy.</p>
 
 {% if flagged %}
 <h2>Needs a look</h2>
 <table>
-  <thead><tr><th>Model</th><th>Upstream</th><th>Upstream revision</th></tr></thead>
+  <thead><tr><th>Model</th><th>Upstream</th><th>Upstream revision</th><th></th></tr></thead>
   {% for m in flagged %}
-  <tr><td><a href="/model/{{ m.id }}">{{ m.name }}</a></td><td><span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state }}</span></td><td><code>{{ (m.upstream_sha or '')[:12] }}</code></td></tr>
+  <tr><td><a href="/model/{{ m.id }}">{{ m.name }}</a></td><td><span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state }}</span></td><td><code>{{ (m.upstream_sha or '')[:12] }}</code></td>
+    <td>{% if m.upstream_state == 'update-available' %}<a class="btn small" href="/model/{{ m.id }}/changes">Review changes</a>{% endif %}</td></tr>
   {% endfor %}
 </table>
 {% endif %}

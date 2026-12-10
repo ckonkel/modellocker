@@ -144,7 +144,7 @@ def router(conn: Any, settings: Any) -> APIRouter:
         f = conn.execute("SELECT * FROM files WHERE revision_id=? AND relpath=?", (rev["id"], path)).fetchone()
         if f is None:
             raise _not_found("file")
-        base = (settings.root / rev["path"]).resolve()
+        base = settings.rev_dir(rev).resolve()
         target = (base / path).resolve()
         if base not in target.parents or not target.is_file():
             raise _not_found("file")

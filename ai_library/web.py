@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import db, fetch, prune, sources
+from . import __version__
 from .config import CATEGORIES, EVAL_MODES, STATUSES, VARIANTS, Settings
 from .worker import Worker
 from . import benchmarks as benchmod
@@ -27,11 +28,17 @@ from . import hfapi
 from . import agent as agentmod
 from . import registry as registrymod
 from . import fit as fitmod
+from . import explore as exploremod
+from . import importer as importmod
+from . import review as reviewmod
+from . import errors as errmod
+from . import collections as collmod
+from . import policies as policymod
 
 HERE = Path(__file__).parent
 EDITABLE = ["name", "category", "publisher", "base_model", "variant", "modality", "license", "params",
             "active_params", "context_len", "quant", "est_memory", "engines", "limitations", "priority",
-            "status", "retention_reason", "notes", "include_patterns", "eval_mode"]
+            "status", "retention_reason", "notes", "include_patterns", "eval_mode", "location"]
 log = logging.getLogger("ai_library.web")
 
 
@@ -82,6 +89,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     templates.env.globals.update(CATEGORIES=CATEGORIES, STATUSES=STATUSES, VARIANTS=VARIANTS, EVAL_MODES=EVAL_MODES,
                                  EVAL_DEFAULT=settings.evals, RUNNER=settings.runner_name,
                                  RUNNER_SPEC=f"{settings.runner_vram_gb:g} GB VRAM · {settings.runner_ram_gb:g} GB RAM")
+    templates.env.globals.update(upstream_url=sources.upstream_url, source_label=sources.label, source_org=sources.org,
+                                 SOURCE_NAMES=sources.NAMES, LOCATIONS=list(settings.all_locations()),
+                                 S3_ON=bool(settings.s3_url))
     runner = fitmod.Runner(settings.runner_name, settings.runner_vram_gb, settings.runner_ram_gb)
 
     if api_factory is None:
@@ -91,13 +101,18 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     if http_factory is None:
         http_factory = lambda: httpx.Client(headers={"User-Agent": "ai-library/1.0"})  # noqa: E731
 
-    worker = Worker(settings, api_factory, download, http_factory, default_notify(settings))
+    from .worker import MAX_PARALLEL, parallel, requeue_interrupted
+    workers = [Worker(settings, api_factory, download, http_factory, default_notify(settings) if i == 0 else None, index=i)
+               for i in range(MAX_PARALLEL)]
+    worker = workers[0]
     pusher = Worker(settings, api_factory, download, http_factory, push_lane=True)
     app.state.worker = worker
     app.state.pusher = pusher
     app.state.conn = conn
     if start_worker:
-        worker.start()
+        requeue_interrupted(conn)
+        for w in workers:
+            w.start()
         pusher.start()
 
     @app.middleware("http")
@@ -117,7 +132,12 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         running = conn.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]
         found = conn.execute("SELECT COUNT(*) FROM models WHERE status='discovered'").fetchone()[0]
         return templates.TemplateResponse(request, name, {"unseen": unseen, "running_jobs": running, "discovered_count": found,
-                                                          "side_usage": prune.usage(conn, settings), **ctx})
+                                                          "side_usage": prune.usage(conn, settings),
+                                                          "side": collmod.sidebar(conn), **ctx})
+
+    from . import auth as authmod
+    authmod.install(app, conn, settings, render)
+    templates.env.globals.update(AUTH_ON=bool(settings.password_hash))
 
     def model_or_404(model_id: int):
         m = conn.execute("SELECT * FROM models WHERE id=?", (model_id,)).fetchone()
@@ -173,12 +193,12 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     @app.get("/healthz")
     def healthz():
         conn.execute("SELECT 1").fetchone()
-        return {"ok": True, "worker": worker.is_alive() if start_worker else None,
+        return {"ok": True, "version": __version__, "worker": worker.is_alive() if start_worker else None,
                 "pusher": pusher.is_alive() if start_worker else None}
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, q: str = "", category: str = "", status: str = "", fit: str = "", view: str = "",
-              sort: str = "name"):
+              sort: str = "name", collection: str = ""):
         view = view if view in ("cards", "rows") else request.cookies.get("ail_view", "cards")
         sql = ("SELECT m.*, (SELECT COALESCE(SUM(size),0) FROM revisions r WHERE r.model_id=m.id AND r.status!='deleted') AS size, "
                "(SELECT COUNT(*) FROM revisions r WHERE r.model_id=m.id AND r.status!='deleted') AS nrev, "
@@ -186,6 +206,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                "(SELECT group_concat(a.name || CASE WHEN a.profile='default' THEN '' ELSE '@' || a.profile END, ', ') "
                "FROM aliases a JOIN revisions r ON r.id=a.revision_id WHERE r.model_id=m.id) AS aliases "
                "FROM models m WHERE m.status!='discovered'")
+        coll = conn.execute("SELECT * FROM collections WHERE slug=?", (collection,)).fetchone() if collection else None
+        if coll is not None:
+            sql += f" AND m.id IN (SELECT model_id FROM collection_models WHERE collection_id={int(coll['id'])})"
         everything = conn.execute(sql + " ORDER BY m.name").fetchall()
         fits = {m["id"]: model_fit(m) for m in everything}
         fitcount = {"gpu": 0, "offload": 0}
@@ -217,7 +240,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         updates = conn.execute("SELECT COUNT(*) FROM models WHERE upstream_state='update-available'").fetchone()[0]
         scores = benchmod.by_key(conn)
         benches = {m["id"]: model_bench(m, fits[m["id"]], scores.get(m["key"])) for m in models}
-        params = {"q": q, "category": category, "status": status, "fit": fit, "view": view, "sort": sort}
+        params = {"q": q, "category": category, "status": status, "fit": fit, "view": view, "sort": sort,
+                  "collection": collection if coll is not None else ""}
 
         def qs(**changes: str) -> str:
             merged = {**params, **changes}
@@ -225,7 +249,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         resp = render(request, "index.html", models=models, fits=fits, benches=benches, q=q, category=category,
                       status=status, fit=fit, view=view, sort=sort, params=params, qs=qs, total=len(everything),
                       tops=sorted(tops.items(), key=lambda kv: -kv[1]), subcats=sorted(subcats.items()),
-                      fitcount=fitcount, updates=updates, discovered=discovered, usage=prune.usage(conn, settings))
+                      fitcount=fitcount, updates=updates, discovered=discovered, usage=prune.usage(conn, settings),
+                      coll=coll, current_query=qs())
         resp.set_cookie("ail_view", view, max_age=365 * 86400, samesite="lax")
         return resp
 
@@ -233,16 +258,14 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     def add_form(request: Request, error: str = ""):
         return render(request, "add.html", error=error)
 
-    @app.post("/add")
-    def add(source: str = Form(...), category: str = Form(...), include_patterns: str = Form(""),
-            variant: str = Form(""), priority: str = Form("normal"), notes: str = Form(""),
-            download_now: str = Form("")):
-        try:
-            src = sources.parse(source)
-        except ValueError as exc:
-            return back(f"/add?error={quote(str(exc))}")
+    def add_model(source: str, category: str, include_patterns: str = "", variant: str = "", priority: str = "normal",
+                  notes: str = "", download_now: bool = True, revision: str = "") -> int:
+        """Register a model (or re-approve a known one) and optionally queue its download. Raises ValueError."""
+        src = sources.parse(source)
+        if revision:
+            src.revision = revision
         if category not in CATEGORIES:
-            return back("/add?error=unknown category")
+            raise ValueError(f"unknown category {category!r}")
         existing = conn.execute("SELECT id FROM models WHERE key=?", (src.key,)).fetchone()
         if existing:
             conn.execute("UPDATE models SET status=CASE WHEN status='discovered' THEN 'approved' ELSE status END, "
@@ -252,15 +275,53 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             cur = conn.execute(
                 "INSERT INTO models(key, source, repo_id, name, category, publisher, variant, priority, notes, "
                 "include_patterns, civitai_version, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (src.key, src.source, src.repo_id, src.name or src.repo_id, category,
-                 src.repo_id.split("/")[0] if src.source == "hf" else "", variant, priority, notes,
-                 include_patterns, src.revision if src.source == "civitai" else "", "approved", db.now()))
+                (src.key, src.source, src.repo_id, src.name or src.repo_id, category, src.publisher, variant, priority,
+                 notes, include_patterns, src.revision if src.source == "civitai" else "", "approved", db.now()))
             model_id = cur.lastrowid
             db.event(conn, "added", src.key, model_id)
         if download_now:
-            queue("download", model_id, src.revision if src.source == "hf" else "")
+            queue("download", model_id, "" if src.source == "civitai" else src.revision)
         db.write_manifest(conn, settings.root)
+        return model_id
+
+    @app.post("/add")
+    def add(source: str = Form(...), category: str = Form(...), include_patterns: str = Form(""),
+            variant: str = Form(""), priority: str = Form("normal"), notes: str = Form(""),
+            download_now: str = Form(""), projector: str = Form("")):
+        if projector.strip():
+            include_patterns = ", ".join(p for p in (include_patterns.strip(), projector.strip()) if p)
+        try:
+            model_id = add_model(source, category, include_patterns, variant, priority, notes, bool(download_now))
+        except ValueError as exc:
+            return back(f"/add?error={quote(str(exc))}")
         return back(f"/model/{model_id}")
+
+    @app.get("/import", response_class=HTMLResponse)
+    def import_page(request: Request, scan: str = ""):
+        cands = importmod.scan(conn, settings.import_dirs) if scan and settings.import_dirs else None
+        return render(request, "import.html", dirs=settings.import_dirs, cands=cands)
+
+    @app.post("/import")
+    async def import_post(request: Request):
+        form = await request.form()
+        mode = "hardlink" if form.get("mode") == "hardlink" else "copy"
+        n = 0
+        for cid in form.getlist("pick"):
+            cat = str(form.get(f"cat_{cid}") or "")
+            queue("import", None, params={"candidate": str(cid), "category": cat if cat in CATEGORIES else "",
+                                          "mode": mode, "name": str(form.get(f"name_{cid}") or "")})
+            n += 1
+        return back("/jobs" if n else "/import?scan=1")
+
+    def agent_import(args: dict, base: str) -> dict:
+        cands = {c.id: c for c in importmod.scan(conn, settings.import_dirs)}
+        jobs = []
+        for cid in args.get("ids") or []:
+            if cid not in cands:
+                raise ValueError(f"unknown candidate {cid} (run scan_imports)")
+            jobs.append(queue("import", None, params={"candidate": cid, "category": str(args.get("category") or ""),
+                                                      "mode": "hardlink" if args.get("hardlink") else "copy"}))
+        return {"job_ids": jobs}
 
     @app.get("/model/{model_id}", response_class=HTMLResponse)
     def model_page(request: Request, model_id: int):
@@ -278,15 +339,29 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         suggested = m["name"].lower().removesuffix("-gguf").replace(" ", "-")[:60]
         latest = next((r for r in revs if r["status"] == "present"), None)
         use = None
-        if latest is not None and m["source"] == "hf":
+        if latest is not None:
             try:
                 use = use_info(base_url(request), m["repo_id"])
             except LookupError:
                 use = None
         size = sum(r["size"] or 0 for r in revs if r["status"] == "present")
+        in_colls = conn.execute("SELECT c.* FROM collections c JOIN collection_models cm ON cm.collection_id=c.id "
+                                "WHERE cm.model_id=? ORDER BY c.name", (model_id,)).fetchall()
+        backed = {b["revision_id"]: b["target"] for b in conn.execute(
+            "SELECT b.* FROM backups b JOIN revisions r ON r.id=b.revision_id WHERE r.model_id=?", (model_id,))}
         return render(request, "model.html", fit=fit, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
-                      size=size,
+                      size=size, backed=backed, in_colls=in_colls,
                       ollama_targets=settings.ollama_targets, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs)
+
+    @app.get("/model/{model_id}/changes", response_class=HTMLResponse)
+    def model_changes(request: Request, model_id: int, revision: str = ""):
+        m = model_or_404(model_id)
+        try:
+            d = reviewmod.diff(settings, conn, m, api_factory(), http_factory(), revision)
+            error = ""
+        except Exception as exc:  # noqa: BLE001 - shown to the user
+            d, error = None, f"{exc.__class__.__name__}: {exc}"
+        return render(request, "changes.html", m=m, d=d, error=error)
 
     @app.post("/model/{model_id}/edit")
     async def edit(request: Request, model_id: int):
@@ -297,6 +372,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             raise HTTPException(400, "unknown category")
         if updates.get("status") and updates["status"] not in STATUSES:
             raise HTTPException(400, "unknown status")
+        if updates.get("location") and updates["location"] not in settings.all_locations():
+            raise HTTPException(400, "unknown location")
         if updates.get("eval_mode") and updates["eval_mode"] not in EVAL_MODES:
             raise HTTPException(400, "unknown eval mode")
         updates["track"] = "1" if form.get("track") else "0"
@@ -338,6 +415,31 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         conn.execute("UPDATE revisions SET pinned=1-pinned WHERE id=?", (rev_id,))
         db.write_manifest(conn, settings.root)
         return back(f"/model/{rev['model_id']}")
+
+    def rev_job(rev_id: int, kind: str, params: dict | None = None) -> int:
+        rev = conn.execute("SELECT * FROM revisions WHERE id=?", (rev_id,)).fetchone()
+        if rev is None:
+            raise HTTPException(404)
+        return queue(kind, rev["model_id"], revision_id=rev_id, params=params)
+
+    @app.post("/revision/{rev_id}/move")
+    def move_rev(rev_id: int, location: str = Form(...)):
+        if location not in settings.all_locations():
+            raise HTTPException(400, "unknown location")
+        rev_job(rev_id, "move", {"location": location})
+        return back("/jobs")
+
+    @app.post("/revision/{rev_id}/backup")
+    def backup_rev(rev_id: int):
+        if not settings.s3_url:
+            raise HTTPException(400, "S3 is not configured")
+        rev_job(rev_id, "backup")
+        return back("/jobs")
+
+    @app.post("/revision/{rev_id}/restore")
+    def restore_rev(rev_id: int):
+        rev_job(rev_id, "restore")
+        return back("/jobs")
 
     @app.post("/alias")
     def set_alias(name: str = Form(...), profile: str = Form("default"), revision_id: int = Form(...)):
@@ -390,13 +492,15 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             raise HTTPException(404, "no such alias")
         return RedirectResponse(f"/files/{rev['id']}/{quote(relpath)}", status_code=307)
 
+    app.include_router(collmod.router(conn, lambda: db.write_manifest(conn, settings.root)))
+    app.include_router(exploremod.router(conn, settings, render, runner, api_factory, http_factory))
     app.include_router(hfapi.router(conn, settings))
     app.include_router(registrymod.router(conn, settings))
 
     def use_info(base: str, model: str) -> dict:
         """How to load a model in each harness. `model` is an alias (best-coding, best-coding@laptop) or a repo id.
         Every command pulls from this archive, never from the internet. Raises LookupError."""
-        profile = ""
+        profile, is_alias = "", False
         if "/" in model:
             repo, revision = model, "main"
             m = conn.execute("SELECT * FROM models WHERE lower(repo_id)=lower(?)", (repo,)).fetchone()
@@ -406,6 +510,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             repo = m["repo_id"] if m else repo
         else:
             alias, _, profile = model.partition("@")
+            is_alias = True
             rev = serve.resolve_alias(conn, alias, profile or "default")
             repo, revision = f"{hfapi.ALIAS_ORG}/{alias.lower()}", (profile or "main")
             m = conn.execute("SELECT * FROM models WHERE id=?", (rev["model_id"],)).fetchone() if rev else None
@@ -424,29 +529,40 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             quant = q.group(0) if q else ""
         furl = lambda rel: f"{base}/files/{rev['id']}/{quote(rel)}"  # noqa: E731
         url = furl(main) if main else ""
-        use: dict[str, dict] = {
-            "huggingface_hub": {"command": f"HF_ENDPOINT={hf} hf download {repo}{rev_flag}",
-                                "notes": "Any tool built on huggingface_hub honours HF_ENDPOINT."},
-            "curl": {"command": f"curl -LO {url}" if url else "", "notes": "Resumable (HTTP ranges)."},
-        }
+        hf_shaped = is_alias or (m["source"] != "ollama" and bool(sources.HF_ID.match(repo)))   # served by /hf
+        lms_dir = repo if hf_shaped else f"{m['source']}/{re.sub(r'[^A-Za-z0-9._-]+', '-', m['name'])}"
+        direct = f"llama-server -mu {url}" + (f" --mmproj-url {furl(proj)}" if proj else "")
+        use: dict[str, dict] = {}
+        if hf_shaped:
+            use["huggingface_hub"] = {"command": f"HF_ENDPOINT={hf} hf download {repo}{rev_flag}",
+                                      "notes": "Any tool built on huggingface_hub honours HF_ENDPOINT."}
+        use["curl"] = {"command": f"curl -LO {url}" if url else "", "notes": "Resumable (HTTP ranges)."}
         if gguf:
-            use["llama.cpp"] = {"command": f"MODEL_ENDPOINT={hf}/ llama-server -hf {repo}{':' + quant if quant else ''}",
-                                "alt": f"llama-server -mu {url}" + (f" --mmproj-url {furl(proj)}" if proj else ""),
-                                "notes": "-hf also fetches the vision projector. Split GGUFs: use -hf."}
-            use["lm-studio"] = {"command": f"curl -L --create-dirs -o ~/.lmstudio/models/{repo}/{PurePosixPath(main).name} {url}",
+            if hf_shaped:
+                use["llama.cpp"] = {"command": f"MODEL_ENDPOINT={hf}/ llama-server -hf {repo}{':' + quant if quant else ''}",
+                                    "alt": direct, "notes": "-hf also fetches the vision projector. Split GGUFs: use -hf."}
+            else:
+                use["llama.cpp"] = {"command": direct, "notes": ""}
+            use["lm-studio"] = {"command": f"curl -L --create-dirs -o ~/.lmstudio/models/{lms_dir}/{PurePosixPath(main).name} {url}",
                                 "notes": "LM Studio picks up GGUFs under ~/.lmstudio/models/<publisher>/<repo>/."}
-            if not serve.is_sharded(main):
+            if not serve.is_sharded(main) and (hf_shaped or m["source"] == "ollama"):
                 host = urlparse(base).netloc
                 insecure = " --insecure" if base.startswith("http://") else ""
-                ref = (f"{host}/library/{repo.split('/', 1)[1]}" + (f":{profile.lower()}" if profile else "")) \
-                    if repo.startswith(hfapi.ALIAS_ORG + "/") else f"{host}/{repo}" + (f":{quant}" if quant else "")
-                manifest, notes = registrymod.manifest_for(conn, settings.root, rev, main, proj)
+                if is_alias:
+                    ref = f"{host}/library/{repo.split('/', 1)[1]}" + (f":{profile.lower()}" if profile else "")
+                elif m["source"] == "ollama":
+                    ref = f"{host}/ollama/{repo.removeprefix('library/')}"
+                else:
+                    ref = f"{host}/{repo}" + (f":{quant}" if quant else "")
+                manifest, notes = registrymod.manifest_for(conn, settings.rev_dir(rev), rev, main, proj)
+                if m["source"] == "ollama":
+                    notes = {**notes, "recipe": "the original Ollama library", "architecture": "this model"}
                 chat = (f"chat setup: {notes['recipe']} recipe for {notes['architecture']}" if notes["recipe"] else
                         f"no Ollama recipe for {notes['architecture'] or 'this architecture'} yet: it runs with Ollama's "
                         "default template. Push it to an Ollama once (push_to_ollama) and the archive learns one.")
                 use["ollama"] = {"command": f"ollama pull{insecure} {ref}", "notes": chat,
                                  "push_targets": list(settings.ollama_targets)}
-        elif main and main.endswith(".safetensors") and category.startswith("llm"):
+        elif hf_shaped and main and main.endswith(".safetensors") and category.startswith("llm"):
             use["vllm"] = {"command": f"HF_ENDPOINT={hf} vllm serve {repo}{rev_flag}", "notes": ""}
             use["transformers"] = {"command": f"HF_ENDPOINT={hf} python -c \"from transformers import AutoModelForCausalLM; "
                                               f"AutoModelForCausalLM.from_pretrained('{repo}')\"", "notes": ""}
@@ -492,6 +608,93 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
 
+    def agent_add(args: dict, base: str) -> dict:
+        source = str(args.get("source") or "").strip()
+        src = sources.parse(source)
+        category = str(args.get("category") or "")
+        if not category:
+            category = "other"
+            if src.source == "hf":
+                try:
+                    category = exploremod.guess_category(src.repo_id, *_hf_tags(src.repo_id))
+                except Exception:  # noqa: BLE001 - offline: fall back
+                    pass
+        files = [str(f) for f in (args.get("files") or [])]
+        mid = add_model(source, category, ", ".join(files), notes=str(args.get("notes") or ""),
+                        revision=str(args.get("revision") or "").strip())
+        job = conn.execute("SELECT id FROM jobs WHERE model_id=? ORDER BY id DESC LIMIT 1", (mid,)).fetchone()
+        return {"model_id": mid, "category": category, "job_id": job["id"] if job else None}
+
+    def _hf_tags(repo: str) -> tuple[str, list]:
+        info = api_factory().model_info(repo, token=settings.hf_token)
+        return getattr(info, "pipeline_tag", "") or "", list(getattr(info, "tags", None) or [])
+
+    agent_extra: dict[str, Callable] = {
+        "search_huggingface": lambda a, b: [h.__dict__ for h in exploremod.search(
+            conn, api_factory(), str(a.get("query") or ""), str(a.get("sort") or "trending"), bool(a.get("gguf_only")),
+            limit=25, token=settings.hf_token)],
+        "inspect_huggingface_repo": lambda a, b: _inspect(str(a.get("repo") or ""), str(a.get("peek_file") or "")),
+        "add_model": agent_add,
+        "scan_imports": lambda a, b: {"folders": [str(d) for d in settings.import_dirs],
+                                      "candidates": [c.public() for c in importmod.scan(conn, settings.import_dirs)]},
+        "import_models": agent_import,
+        "list_collections": lambda a, b: [{"slug": c["slug"], "name": c["name"], "notes": c["notes"], "models": [
+            r[0] for r in conn.execute("SELECT m.repo_id FROM collection_models cm JOIN models m ON m.id=cm.model_id "
+                                       "WHERE cm.collection_id=? ORDER BY m.repo_id", (c["id"],))]}
+            for c in conn.execute("SELECT * FROM collections ORDER BY name")],
+        "add_to_collection": lambda a, b: agent_collect(a, b),
+        "move_revision": lambda a, b: agent_rev_job(a, "move"),
+        "backup_revision": lambda a, b: agent_rev_job(a, "backup"),
+        "restore_revision": lambda a, b: agent_rev_job(a, "restore"),
+        "set_alias_policy": lambda a, b: agent_policy(a),
+        "control_job": lambda a, b: {"job_id": int(a["job_id"]), "result": job_set_control(int(a["job_id"]), str(a.get("action")))
+                                     if str(a.get("action")) in ("pause", "cancel") else
+                                     (retry(int(a["job_id"])) and "queued")},
+        "review_update": lambda a, b: reviewmod.diff(settings, conn, agentmod_model(a.get("model")), api_factory(),
+                                                     http_factory(), str(a.get("revision") or "")),
+    }
+
+    def _inspect(repo: str, peek_file: str) -> dict:
+        d = exploremod.repo_detail(conn, api_factory(), repo, runner, settings.hf_token)
+        if peek_file:
+            d["peek"] = exploremod.peek(conn, http_factory(), d["repo"], d["sha"], peek_file, settings.hf_token)
+        return d
+
+    def agent_policy(a: dict) -> dict:
+        name, _, profile = str(a.get("alias") or "").partition("@")
+        policymod.set_policy(conn, name, profile or "default", str(a.get("mode") or "notify"), str(a.get("follow") or "model"),
+                             str(a.get("metric") or ""), str(a.get("category") or ""), float(a.get("min_gain") or 0),
+                             str(a.get("fit") or "gpu"), float(a.get("soak_hours") if a.get("soak_hours") is not None else 24))
+        return {"alias": name, "profile": profile or "default", "changes": policymod.evaluate(conn, settings)}
+
+    def agent_collect(args: dict, base: str) -> dict:
+        m = agentmod_model(args.get("model"))
+        cid = collmod.get_or_create(conn, str(args.get("collection") or ""), str(args.get("notes") or ""))
+        collmod.add(conn, cid, m["id"])
+        db.write_manifest(conn, settings.root)
+        return {"collection": conn.execute("SELECT slug FROM collections WHERE id=?", (cid,)).fetchone()[0], "model": m["repo_id"]}
+
+    def agent_rev_job(args: dict, kind: str) -> dict:
+        params = None
+        if kind == "move":
+            loc = str(args.get("location") or "")
+            if loc not in settings.all_locations():
+                raise ValueError(f"unknown location; configured: {', '.join(settings.all_locations())}")
+            params = {"location": loc}
+        if kind == "backup" and not settings.s3_url:
+            raise ValueError("S3 is not configured (AI_LIBRARY_S3_URL)")
+        try:
+            return {"job_id": rev_job(int(args["revision_id"]), kind, params)}
+        except HTTPException as exc:
+            raise ValueError("no such revision") from exc
+
+    def agentmod_model(ref):
+        m = conn.execute("SELECT * FROM models WHERE id=? OR lower(repo_id)=lower(?) OR key=?",
+                         (int(ref) if str(ref).isdigit() else -1, str(ref), str(ref))).fetchone()
+        if m is None:
+            raise ValueError(f"no model {ref!r} in the archive")
+        return m
+
     def agent_delete(rev_id: int, confirm: str) -> None:
         prune.delete_revision(settings, conn, rev_id, confirm.strip())
         db.write_manifest(conn, settings.root)
@@ -499,7 +702,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     app.include_router(agentmod.router(agentmod.Ctx(
         conn=conn, settings=settings, queue=queue, use_info=use_info, fit=model_fit,
         scores=lambda m, fit: model_bench(m, fit, benchmod.by_key(conn).get(m["key"])),
-        delete_revision=agent_delete), base_url))
+        delete_revision=agent_delete, extra=agent_extra), base_url))
 
     @app.get("/api/aliases")
     def api_aliases(request: Request):
@@ -525,12 +728,34 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return back("/aliases")
 
     @app.get("/aliases", response_class=HTMLResponse)
-    def aliases_page(request: Request):
+    def aliases_page(request: Request, error: str = ""):
         base = base_url(request)
         rows = conn.execute("SELECT a.*, r.path, r.revision, m.id AS model_id, m.name AS model_name FROM aliases a "
                             "JOIN revisions r ON r.id=a.revision_id JOIN models m ON m.id=r.model_id "
                             "ORDER BY a.name, a.profile").fetchall()
-        return render(request, "aliases.html", rows=rows, base=base)
+        pols = {(p["name"], p["profile"]): p for p in conn.execute("SELECT * FROM alias_policies")}
+        metrics = [r[0] for r in conn.execute("SELECT name FROM benchmarks GROUP BY lower(name) ORDER BY COUNT(*) DESC LIMIT 40")]
+        return render(request, "aliases.html", rows=rows, base=base, pols=pols, metrics=metrics, error=error)
+
+    @app.post("/alias/policy")
+    def alias_policy(name: str = Form(...), profile: str = Form("default"), mode: str = Form("manual"),
+                     follow: str = Form("model"), metric: str = Form(""), category: str = Form(""),
+                     min_gain: float = Form(0), fit: str = Form("gpu"), soak_hours: float = Form(24)):
+        try:
+            policymod.set_policy(conn, name, profile, mode, follow, metric, category, min_gain, fit, soak_hours)
+        except ValueError as exc:
+            return back(f"/aliases?error={quote(str(exc))}")
+        policymod.evaluate(conn, settings)
+        db.write_manifest(conn, settings.root)
+        return back("/aliases")
+
+    @app.post("/alias/rollback")
+    def alias_rollback(name: str = Form(...), profile: str = Form("default")):
+        try:
+            policymod.rollback(conn, settings, name, profile)
+        except ValueError as exc:
+            return back(f"/aliases?error={quote(str(exc))}")
+        return back("/aliases")
 
     @app.get("/discovered", response_class=HTMLResponse)
     def discovered_page(request: Request):
@@ -546,12 +771,45 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             if j["status"] == "running" and j["staging"] and Path(j["staging"]).exists():
                 progress[j["id"]] = fetch.tree_size(Path(j["staging"]))
         active = any(j["status"] in ("queued", "running") for j in rows)
-        return render(request, "jobs.html", rows=rows, progress=progress, active=active)
+        hints = {j["id"]: errmod.explain(j["message"]) for j in rows if j["status"] == "failed"}
+        return render(request, "jobs.html", rows=rows, progress=progress, active=active, hints=hints,
+                      parallel=parallel(conn, settings), max_parallel=MAX_PARALLEL)
 
     @app.post("/jobs/{job_id}/retry")
     def retry(job_id: int):
-        conn.execute("UPDATE jobs SET status='queued', message='', updated_at=? WHERE id=? AND status='failed'",
-                     (db.now(), job_id))
+        conn.execute("UPDATE jobs SET status='queued', message='', control='', updated_at=? WHERE id=? "
+                     "AND status IN ('failed','cancelled','paused')", (db.now(), job_id))
+        return back("/jobs")
+
+    @app.post("/jobs/{job_id}/{action}")
+    def job_control(job_id: int, action: str):
+        if action not in ("pause", "cancel"):
+            raise HTTPException(404)
+        job_set_control(job_id, action)
+        return back("/jobs")
+
+    def job_set_control(job_id: int, action: str) -> str:
+        j = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if j is None:
+            raise HTTPException(404)
+        if j["status"] == "queued":                    # not started: nothing to interrupt
+            status = "paused" if action == "pause" else "cancelled"
+            conn.execute("UPDATE jobs SET status=?, updated_at=? WHERE id=? AND status='queued'", (status, db.now(), job_id))
+            return status
+        if j["status"] == "paused" and action == "cancel":
+            conn.execute("UPDATE jobs SET status='cancelled', updated_at=? WHERE id=?", (db.now(), job_id))
+            if j["staging"] and Path(j["staging"]).is_dir() and settings.root.resolve() in Path(j["staging"]).resolve().parents:
+                import shutil
+                shutil.rmtree(j["staging"], ignore_errors=True)
+            return "cancelled"
+        if j["status"] == "running":
+            conn.execute("UPDATE jobs SET control=? WHERE id=?", (action, job_id))
+            return f"{action} requested"
+        return j["status"]
+
+    @app.post("/jobs-settings")
+    def jobs_settings(parallel_downloads: int = Form(...)):
+        db.kv_set(conn, "parallel_downloads", str(max(1, min(MAX_PARALLEL, parallel_downloads))))
         return back("/jobs")
 
     @app.get("/updates", response_class=HTMLResponse)
@@ -572,8 +830,14 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
 
     @app.get("/storage", response_class=HTMLResponse)
     def storage_page(request: Request, error: str = ""):
+        from . import storage as storagemod
+        backed = conn.execute("SELECT COUNT(*), COALESCE(SUM(bytes),0) FROM backups").fetchone()
         return render(request, "storage.html", usage=prune.usage(conn, settings),
-                      cands=prune.candidates(conn, settings.keep_revisions), keep=settings.keep_revisions, error=error)
+                      locations=storagemod.usage_by_location(settings, conn), s3=settings.s3_url, s3_auto=settings.s3_auto,
+                      backed=backed,
+                      cands=prune.candidates(conn, settings.keep_revisions), keep=settings.keep_revisions, error=error,
+                      plan={r["revision_id"]: r["delete_after"] for r in conn.execute("SELECT * FROM prune_plan")},
+                      prune_mode=settings.prune_mode, grace=settings.prune_grace_days)
 
     @app.post("/storage/delete/{rev_id}")
     def storage_delete(rev_id: int, confirm: str = Form("")):
@@ -589,7 +853,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         rev = conn.execute("SELECT * FROM revisions WHERE id=? AND status!='deleted'", (rev_id,)).fetchone()
         if rev is None:
             raise HTTPException(404)
-        base = (settings.root / rev["path"]).resolve()
+        base = settings.rev_dir(rev).resolve()
         target = (base / relpath).resolve()
         if base not in target.parents or not target.is_file():
             raise HTTPException(404)
@@ -602,7 +866,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                            (rev_id,)).fetchone()
         if rev is None:
             raise HTTPException(404)
-        base = (settings.root / rev["path"]).resolve()
+        base = settings.rev_dir(rev).resolve()
         target = (base / file).resolve()
         if base not in target.parents or not target.is_file():
             raise HTTPException(404)

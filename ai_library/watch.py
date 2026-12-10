@@ -13,6 +13,7 @@ from .config import Settings
 from datetime import datetime, timedelta, timezone
 
 from .fetch import _card_license, CIVITAI_API
+from . import providers
 
 
 def check_hf_model(settings: Settings, conn: sqlite3.Connection, m: sqlite3.Row, api: Any) -> str:
@@ -70,6 +71,18 @@ def check_civitai_model(conn: sqlite3.Connection, m: sqlite3.Row, http: Any) -> 
     return state
 
 
+def check_other(conn: sqlite3.Connection, m: sqlite3.Row, http: Any) -> str:
+    try:
+        state = providers.CHECKERS[m["source"]](conn, m, http)
+    except Exception as exc:  # noqa: BLE001 - network etc.
+        conn.execute("UPDATE models SET upstream_state='check-failed', last_checked=? WHERE id=?", (db.now(), m["id"]))
+        return f"check failed: {exc.__class__.__name__}"
+    if state == "removed" and m["upstream_state"] != "removed":
+        db.event(conn, "upstream-removed", f"{m['key']} is gone upstream; local copies are kept", m["id"])
+    conn.execute("UPDATE models SET upstream_state=?, last_checked=? WHERE id=?", (state, db.now(), m["id"]))
+    return state
+
+
 def discover(settings: Settings, conn: sqlite3.Connection, api: Any, per_author: int = 15, max_age_days: int = 45) -> list[str]:
     """Recent repos from watched authors become 'discovered' entries. Nothing is downloaded."""
     found = []
@@ -100,7 +113,14 @@ def discover(settings: Settings, conn: sqlite3.Connection, api: Any, per_author:
 def run_all(settings: Settings, conn: sqlite3.Connection, api: Any, http: Any) -> dict:
     summary: dict[str, list[str]] = {}
     for m in conn.execute("SELECT * FROM models WHERE track=1 AND status!='discovered'").fetchall():
-        state = check_hf_model(settings, conn, m, api) if m["source"] == "hf" else check_civitai_model(conn, m, http)
+        if m["source"] == "hf":
+            state = check_hf_model(settings, conn, m, api)
+        elif m["source"] == "civitai":
+            state = check_civitai_model(conn, m, http)
+        elif m["source"] in providers.CHECKERS:
+            state = check_other(conn, m, http)
+        else:
+            continue                                   # imported files have no upstream to check
         summary.setdefault(state, []).append(m["key"])
     summary["discovered"] = discover(settings, conn, api)
     report = {"at": db.now(), "summary": summary}

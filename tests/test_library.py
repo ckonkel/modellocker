@@ -505,3 +505,74 @@ def test_guarded_download_passes_through_success(tmp_path):
     staging = tmp_path / "st"
     out = fetch.guarded_download(lambda *a, **k: "ok", staging, "org/m", "m.gguf", revision="r", token=None)
     assert out == "ok"
+
+
+def test_review_update_and_reuse_unchanged_weights(env):
+    from ai_library import review
+    s, conn, api = env
+    api.repos["org/Model-GGUF"] = FakeRepo(dict(GGUF_REPO))
+    mid = add_model(conn, patterns="*Q4_K_M*")
+    queue(conn, mid)
+    assert run_next(s, conn, api)["status"] == "done"
+    files = dict(GGUF_REPO, **{"README.md": b"# better card", "model-Q2_K.gguf": b"q2" * 10})
+    api.repos["org/Model-GGUF"] = FakeRepo(files, sha="b" * 40)
+    m = conn.execute("SELECT * FROM models WHERE id=?", (mid,)).fetchone()
+    d = review.diff(s, conn, m, api, None)
+    states = {r["path"]: r["state"] for r in d["rows"]}
+    assert states["README.md"] == "changed" and states["model-Q4_K_M.gguf"] == "same"
+    assert not d["weights_changed"] and "weights are identical" in d["verdict"]
+    assert d["reused"] == len(GGUF_REPO["model-Q4_K_M.gguf"]) and "model-Q2_K.gguf" in d["new_upstream_files"]
+    queue(conn, mid)
+    job = run_next(s, conn, api)
+    assert job["status"] == "done" and "1 unchanged file reused" in job["message"], job["message"]
+    old, new = conn.execute("SELECT path FROM revisions WHERE model_id=? ORDER BY id", (mid,)).fetchall()
+    a, b = s.root / old["path"] / "model-Q4_K_M.gguf", s.root / new["path"] / "model-Q4_K_M.gguf"
+    assert os.stat(a).st_ino == os.stat(b).st_ino                         # hard link, no second copy
+    api.repos["org/Model-GGUF"] = FakeRepo(dict(files, **{"model-Q4_K_M.gguf": b"Q4" * 100}), sha="c" * 40)
+    d = review.diff(s, conn, m, api, None)
+    assert d["weights_changed"] and "different model file" in d["verdict"]
+
+
+def test_pause_resume_cancel_and_parallel_guard(env):
+    s, conn, api = env
+    files = {"README.md": b"#", "a-Q4_K_M-00001-of-00002.gguf": b"a" * 50, "a-Q4_K_M-00002-of-00002.gguf": b"b" * 50}
+    api.repos["org/Model-GGUF"] = FakeRepo(files)
+    mid = add_model(conn)
+    jid = queue(conn, mid)
+    calls = []
+    real = api.download
+
+    def download(repo_id, filename, **kw):
+        calls.append(filename)
+        out = real(repo_id, filename, **{k: v for k, v in kw.items() if k != "tqdm_class"})
+        if filename.endswith("00001-of-00002.gguf"):
+            conn.execute("UPDATE jobs SET control='pause' WHERE id=?", (jid,))     # user clicks Pause mid-job
+        return out
+    job = worker.claim_next(conn)
+    worker.run_job(s, conn, job, api, download, None)
+    j = conn.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone()
+    assert j["status"] == "paused" and j["control"] == ""
+    assert conn.execute("SELECT status FROM models WHERE id=?", (mid,)).fetchone()[0] == "approved"
+    conn.execute("UPDATE jobs SET status='queued' WHERE id=?", (jid,))            # Resume
+    calls.clear()
+    worker.run_job(s, conn, worker.claim_next(conn), api, download, None)
+    assert conn.execute("SELECT status FROM jobs WHERE id=?", (jid,)).fetchone()[0] == "done"
+    assert "a-Q4_K_M-00001-of-00002.gguf" not in calls                         # finished file not fetched again
+    # cancel removes staging; two downloads of one model never run at once
+    api.repos["org/Model-GGUF"] = FakeRepo(files, sha="b" * 40)
+    j1, j2 = queue(conn, mid), queue(conn, mid)
+    first = worker.claim_next(conn)
+    assert first["id"] == j1 and worker.claim_next(conn) is None
+    conn.execute("UPDATE jobs SET control='cancel' WHERE id=?", (j1,))
+    worker.run_job(s, conn, first, api, api.download, None)
+    j = conn.execute("SELECT * FROM jobs WHERE id=?", (j1,)).fetchone()
+    assert j["status"] == "cancelled" and not (j["staging"] and Path(j["staging"]).exists())
+    assert worker.claim_next(conn)["id"] == j2
+
+
+def test_plain_errors():
+    from ai_library.errors import explain
+    assert "gated" in explain("GatedRepoError: 401 Client Error")
+    assert "full" in explain("OSError: [Errno 28] No space left on device")
+    assert "smaller quant" in explain("Ollama: model requires more system memory (12 GiB) than is available")
+    assert explain("zoom room 1429 bytes") == "" and explain(None) == ""

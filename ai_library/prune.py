@@ -48,8 +48,8 @@ def delete_revision(settings: Settings, conn: sqlite3.Connection, revision_id: i
         raise FetchError("this model is gone upstream; its local copies are not deletable here")
     if rev["pinned"] or conn.execute("SELECT 1 FROM aliases WHERE revision_id=?", (revision_id,)).fetchone():
         raise FetchError("revision is pinned or used by an alias")
-    path = (settings.root / rev["path"]).resolve()
-    if settings.root.resolve() not in path.parents:
+    path = settings.rev_dir(rev).resolve()
+    if settings.loc_root(rev["location"]).resolve() not in path.parents:
         raise FetchError("revision path escapes the library root")
     if path.exists():
         make_writable(path)

@@ -2,12 +2,12 @@
 {% block title %}{{ m.name }}{% endblock %}
 {% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy>Copy</button></div>{% endmacro %}
 {% block body %}
-{% set up = 'https://huggingface.co/' ~ m.repo_id if m.source == 'hf' else 'https://civitai.com/models/' ~ m.repo_id %}
+{% set up = upstream_url(m.source, m.repo_id) %}
 <div class="mhead">
   <div>
     <div class="crumbs"><a href="/">Library</a> / <a href="/?category={{ m.category.split('/')[0] }}">{{ m.category.split('/')[0] }}</a>{% if '/' in m.category %} / <a href="/?category={{ m.category }}">{{ m.category.split('/', 1)[1] }}</a>{% endif %}</div>
     <h1>{{ m.name }}</h1>
-    <div class="src"><a href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ m.repo_id if m.source == 'hf' else 'civitai.com/models/' ~ m.repo_id }} ↗</a>
+    <div class="src">{% if up %}<a href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ source_label(m.source, m.repo_id) }} ↗</a>{% else %}{{ source_label(m.source, m.repo_id) }}{% endif %}
       {% if m.license %} · {{ m.license }}{% endif %}</div>
     <div class="tags">
       <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with offload', 'no': 'Too big to run', 'unknown': 'Size unknown'}[fit.level] }}</span>
@@ -17,9 +17,11 @@
     </div>
   </div>
   <div class="actions">
+    {% if m.upstream_state == 'update-available' %}<a class="btn" href="/model/{{ m.id }}/changes">Review update</a>
+    {% elif m.source in ('hf', 'civitai', 'modelscope', 'ollama', 'url') %}
     <form method="post" action="/model/{{ m.id }}/download" class="inline">
-      <button>{{ 'Get newest revision' if revs else 'Download' }}</button>
-    </form>
+      <button class="{{ 'ghost' if revs }}">{{ 'Get newest revision' if revs else 'Download' }}</button>
+    </form>{% endif %}
     {% if m.status == 'discovered' %}<form method="post" action="/model/{{ m.id }}/dismiss" class="inline"><button class="ghost">Dismiss</button></form>{% endif %}
   </div>
 </div>
@@ -76,8 +78,13 @@
       <span class="pill r-{{ r.status }}">{{ r.status }}</span>
       {% if r.pinned %}<span class="pill">pinned</span>{% endif %}
       {% if r.quarantined %}<span class="pill warn">quarantined (pickle)</span>{% endif %}
-      <span class="sub">{{ r.size|human }} · downloaded {{ r.downloaded_at[:10] }}{% if r.last_verified %} · verified {{ r.last_verified[:10] }}{% endif %}</span>
+      <span class="sub">{{ r.size|human }} · downloaded {{ r.downloaded_at[:10] }}{% if r.last_verified %} · verified {{ r.last_verified[:10] }}{% endif %}
+        {% if LOCATIONS|length > 1 %} · on {{ r.location or 'main' }}{% endif %}</span>
+      {% if r.id in backed %}<span class="pill ok" title="{{ backed[r.id] }}">off-site copy</span>{% endif %}
     </div>
+    {% if r.status != 'present' and r.id in backed %}
+    <form method="post" action="/revision/{{ r.id }}/restore" class="inline"><button class="small">Restore from off-site copy</button></form>
+    {% endif %}
     {% if r.status != 'deleted' %}
     <details class="more"><summary>{{ files[r.id]|length }} files</summary>
     <table class="files">
@@ -94,6 +101,11 @@
     <div class="actions" style="margin-top:.5rem">
       <form method="post" action="/revision/{{ r.id }}/verify" class="inline"><button class="ghost small">Re-verify</button></form>
       <form method="post" action="/revision/{{ r.id }}/pin" class="inline"><button class="ghost small">{{ 'Unpin' if r.pinned else 'Pin' }}</button></form>
+      {% if r.status == 'present' and S3_ON and r.id not in backed %}<form method="post" action="/revision/{{ r.id }}/backup" class="inline"><button class="ghost small">Back up off-site</button></form>{% endif %}
+      {% if r.status == 'present' and LOCATIONS|length > 1 %}
+      <form method="post" action="/revision/{{ r.id }}/move" class="inline">
+        <select name="location" aria-label="Move to">{% for l in LOCATIONS if l != (r.location or 'main') %}<option>{{ l }}</option>{% endfor %}</select>
+        <button class="ghost small">Move</button></form>{% endif %}
       {% if r.status == 'present' %}
       <form method="post" action="/alias" class="inline">
         <input type="hidden" name="revision_id" value="{{ r.id }}">
@@ -123,6 +135,7 @@
     <label>Category <select name="category">{% for c in CATEGORIES %}<option {% if c == m.category %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
     <label>Variant <select name="variant">{% for v in VARIANTS %}<option {% if v == m.variant %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
     <label>Status <select name="status">{% for s in STATUSES %}<option {% if s == m.status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    {% if LOCATIONS|length > 1 %}<label>New revisions go to <select name="location"><option value="" {% if not m.location %}selected{% endif %}>default</option>{% for l in LOCATIONS %}<option {% if l == m.location %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>{% endif %}
     <label>Evals <select name="eval_mode"><option value="" {% if not m.eval_mode %}selected{% endif %}>library default ({{ EVAL_DEFAULT }})</option>{% for e in EVAL_MODES %}<option {% if e == m.eval_mode %}selected{% endif %}>{{ e }}</option>{% endfor %}</select></label>
     <label>Priority <select name="priority">{% for p in ["low","normal","high","critical"] %}<option {% if p == m.priority %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
     <label class="wide">Known limitations<textarea name="limitations" rows="2">{{ m.limitations or '' }}</textarea></label>
@@ -162,6 +175,18 @@
       {% if m.last_checked %}<dt>Checked</dt><dd class="mono">{{ m.last_checked[:10] }}</dd>{% endif %}
     </dl>
     {% if m.limitations %}<p class="sub small" style="margin:.6rem 0 0">{{ m.limitations }}</p>{% endif %}
+  </section>
+
+  <section class="panel">
+    <h3>Collections</h3>
+    {% for c in in_colls %}<form method="post" action="/collections/{{ c.slug }}/remove" class="inline">
+      <input type="hidden" name="model_id" value="{{ m.id }}"><a class="tag" href="/?collection={{ c.slug }}">{{ c.name }}</a>
+      <button class="ghost small" title="Remove from {{ c.name }}" aria-label="Remove from {{ c.name }}">×</button></form>{% endfor %}
+    <form method="post" action="/collections" class="inline">
+      <input type="hidden" name="model_id" value="{{ m.id }}">
+      <input name="name" list="colls" placeholder="Add to collection" size="16" required aria-label="Collection">
+      <datalist id="colls">{% for c in side.collections %}<option value="{{ c.name }}">{% endfor %}</datalist>
+      <button class="ghost small">Add</button></form>
   </section>
 
   {% if jobs %}

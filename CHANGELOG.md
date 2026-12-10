@@ -1,0 +1,57 @@
+# Changelog
+
+All notable changes. Versions follow [semantic versioning](https://semver.org); the container image is tagged
+`ghcr.io/OWNER/ai-library:<version>`, `:<major>.<minor>` and `:latest`. Upgrade notes are in
+[docs/upgrading.md](docs/upgrading.md).
+
+## 0.2.0
+
+### Find and add models
+- **Explore Hugging Face** in the app: search, sort by downloads, likes or recency, and open a repo to see every
+  quantization with its size and whether it fits your GPU machine. The largest one that fits is preselected.
+- **Peek inside a GGUF** before downloading: architecture, parameter count, quantization and context length, read
+  from the file header with a few HTTP range requests (no full download).
+- **New sources:** ModelScope (`modelscope.cn/models/org/name`), the Ollama library (`ollama.com/library/qwen3:8b`,
+  served back to Ollama byte for byte), and any `https://` model file, optionally with `#sha256=` so the download is
+  checked.
+- **Import models you already have:** a Hugging Face cache, an Ollama models folder, or loose GGUF/safetensors
+  files. Each file is hashed (and checked against the source's hash where one exists) and copied in; the originals
+  are never touched.
+
+### Keep it current
+- **Review an update before applying it:** files added, changed and removed upstream, how much has to be
+  downloaded and how much is reused from the copy you already have. Unchanged files are hard-linked, not fetched again.
+- **Alias upgrade policies:** an alias can follow the newest verified revision of its model, or the best-scoring
+  model in a category (by a benchmark you choose) that fits your GPU. Notify-only or automatic, with a soak time and
+  one-click rollback.
+- **Scheduled pruning** (`AI_LIBRARY_PRUNE=report|auto`): a daily plan of old revisions with a delete-after date;
+  `report` is a dry run, `auto` deletes after the grace period unless you pin the revision.
+
+### Downloads
+- Pause, resume and cancel downloads; choose how many run at once (1 to 4).
+- Dropped connections resume where they stopped.
+- Errors in plain language, with what to do next (gated repo, wrong token, disk full, rate limited...).
+
+### Storage
+- **Several storage locations** (`AI_LIBRARY_LOCATIONS`): choose per model where new revisions go, and move
+  revisions between locations. Every file is re-hashed at the destination before the old copy is removed.
+- **Off-site copies on S3-compatible storage** (AWS, R2, B2, Wasabi, MinIO): back up revisions by hand or
+  automatically, and restore a damaged or deleted revision from its model page.
+
+### Organize
+- **Saved views:** save any library filter and find it in the sidebar.
+- **Collections:** hand-picked sets of models with notes. Agents can list them and add to them over MCP.
+
+### Security
+- **Optional sign-in** (`AI_LIBRARY_PASSWORD_HASH`): one password, signed session cookie, rate-limited login,
+  "sign out everywhere". Tools keep working with API keys; `AI_LIBRARY_DOWNLOADS=key` requires a key for pulls too.
+
+### Install
+- Multi-arch images (amd64, arm64) on GHCR, built and released from tags.
+- One-command install (`install.sh`) and templates for Unraid, TrueNAS SCALE and Synology.
+
+## 0.1.0
+
+First public version: archive Hugging Face and Civitai models pinned to a commit and checked against the
+publisher's SHA-256; watch for updates; serve models to Ollama (registry API), llama.cpp, Hugging Face tools
+(`HF_ENDPOINT`) and agents (MCP with scoped API keys); fits-your-GPU marks and published benchmark scores.

@@ -10,15 +10,42 @@
   {% for c in usage.by_category %}<tr><td>{{ c.category }}</td><td class="num">{{ c.size|human }}</td></tr>{% endfor %}
 </table>
 
+<h2>Locations</h2>
+<table>
+  <thead><tr><th>Location</th><th>Folder</th><th class="num">Archive uses</th><th class="num">Disk free</th></tr></thead>
+  {% for l in locations %}<tr><td><b>{{ l.name }}</b>{% if l.default %} <span class="pill">new downloads</span>{% endif %}</td>
+    <td class="mono">{{ l.path }}</td><td class="num">{{ l.used|human }}</td>
+    <td class="num">{{ l.disk_free|human }}{% if l.disk_total %} <span class="muted">of {{ l.disk_total|human }}</span>{% endif %}</td></tr>{% endfor %}
+</table>
+<p class="hint">{% if locations|length == 1 %}Add locations with <code>AI_LIBRARY_LOCATIONS=fast=/nvme/models,cold=/mnt/archive</code>
+  (mount each folder into the container). {% endif %}Move a revision from its model page; every file is re-hashed at the destination
+  before the old copy is removed.</p>
+
+<h2>Off-site copy</h2>
+{% if s3 %}
+<p><code>{{ s3 }}</code> · {{ backed[0] }} revision{{ 's' if backed[0] != 1 }} backed up ({{ backed[1]|human }}){% if s3_auto %} · new revisions are backed up automatically{% endif %}.</p>
+<p class="hint">A revision whose local copy is damaged or deleted can be restored from its model page.</p>
+{% else %}
+<p class="hint">Not set up. Point <code>AI_LIBRARY_S3_URL=s3://bucket/prefix</code> at any S3-compatible storage (AWS, Backblaze B2,
+  Cloudflare R2, Wasabi, MinIO; <code>AI_LIBRARY_S3_ENDPOINT</code> for non-AWS) with <code>AWS_ACCESS_KEY_ID</code> and
+  <code>AWS_SECRET_ACCESS_KEY</code>. Then back up revisions from their model page, or set <code>AI_LIBRARY_S3_AUTO=1</code>.</p>
+{% endif %}
+
 <h2>Prune suggestions</h2>
 <p class="hint">Revisions older than the newest {{ keep }} of each model, excluding pinned, aliased and critical ones,
-  and anything whose model is gone or gated upstream. Nothing is deleted unless you type the revision id.</p>
+  and anything whose model is gone or gated upstream.
+  {% if prune_mode == 'auto' %}Scheduled pruning is on: each suggestion is deleted {{ grace }} days after it first appears,
+  unless you pin it first.{% elif prune_mode == 'report' %}Scheduled pruning reports only (<code>AI_LIBRARY_PRUNE=report</code>):
+  the dates show what <code>auto</code> would do.{% else %}Nothing is deleted unless you type the revision id. Set
+  <code>AI_LIBRARY_PRUNE=report</code> for a daily dry run, then <code>auto</code> to delete after a {{ grace }}-day grace period.{% endif %}</p>
 {% if not cands %}<p class="empty">Nothing to prune.</p>{% else %}
 <table>
-  <thead><tr><th>Model</th><th>Revision</th><th>Downloaded</th><th class="num">Size</th><th>Delete</th></tr></thead>
+  <thead><tr><th>Model</th><th>Revision</th><th>Downloaded</th><th class="num">Size</th>{% if plan %}<th>Scheduled</th>{% endif %}<th>Delete</th></tr></thead>
   {% for c in cands %}
   <tr>
     <td>{{ c.model }}</td><td><code>{{ c.revision }}</code></td><td>{{ c.downloaded_at[:10] }}</td><td class="num">{{ c.size|human }}</td>
+    {% if plan %}<td>{% if c.revision_id in plan %}{{ plan[c.revision_id][:10] }}
+      <form method="post" action="/revision/{{ c.revision_id }}/pin" class="inline"><button class="ghost small">Keep (pin)</button></form>{% endif %}</td>{% endif %}
     <td><form method="post" action="/storage/delete/{{ c.revision_id }}" class="inline">
       <input name="confirm" placeholder="type {{ c.revision[:8] }}… in full" size="20"><button class="danger">Delete</button></form></td>
   </tr>

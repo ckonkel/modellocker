@@ -1,0 +1,27 @@
+# Security
+
+## Sign-in
+
+```sh
+docker run --rm -it ghcr.io/OWNER/ai-library hash-password
+```
+
+Put the result in `ai-library.env` in single quotes: `AI_LIBRARY_PASSWORD_HASH='pbkdf2_sha256$...'`. The web UI
+then needs the password (signed session cookie, rate-limited login, *Sign out everywhere*). Tools and agents use
+API keys from the Connect page. Pulls (Ollama, `/hf`, file URLs) stay open on your network unless you set
+`AI_LIBRARY_DOWNLOADS=key`; then they need a key too (`Authorization: Bearer ...`).
+
+Without a password, keep the app on localhost or a private network (Tailscale works well), or put a reverse proxy
+with authentication in front.
+
+## The container
+
+Read-only root filesystem, all capabilities dropped, `no-new-privileges`, runs as your `PUID`, no Docker socket.
+
+## Downloads
+
+- Nothing downloaded is ever imported or run; `trust_remote_code` is not used anywhere.
+- Pickle weights (`.bin .pt .pth .ckpt .pkl`) are skipped when a safetensors/GGUF copy exists; pickle-only repos go
+  to `quarantine/`.
+- Model cards are shown as escaped text. POSTs must come from the app's own origin.
+- Files from upstream with unsafe paths (`..`, absolute) are refused.

@@ -1,0 +1,33 @@
+# Synology DSM 7.2+: Container Manager > Project > Create, set the path to /volume1/docker/ai-library,
+# choose "Create docker-compose.yml" and paste this. Create the folders first in File Station:
+#   /volume1/docker/ai-library/models   /volume1/docker/ai-library/data
+# The container runs as the DSM user below: find yours with `id` over SSH (the first user is usually 1026:100)
+# and give it read/write on both folders. Then open http://<nas>:8770
+services:
+  ai-library:
+    image: ghcr.io/OWNER/ai-library:latest
+    user: "1026:100"
+    restart: unless-stopped
+    environment:
+      AI_LIBRARY_ROOT: /library
+      AI_LIBRARY_DB: /data/registry.sqlite3
+      AI_LIBRARY_RUNNER_NAME: my-pc
+      AI_LIBRARY_RUNNER_VRAM_GB: "12"
+      AI_LIBRARY_RUNNER_RAM_GB: "64"
+      AI_LIBRARY_CAP_GB: "1000"
+      AI_LIBRARY_PUBLIC_URL: ""          # e.g. http://diskstation:8770
+      AI_LIBRARY_PASSWORD_HASH: ""       # optional sign-in: docker run --rm -it ghcr.io/OWNER/ai-library hash-password
+      HF_TOKEN: ""                       # optional, for gated repos
+      AI_LIBRARY_PRUNE: "off"            # off | report | auto
+      HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"
+    ports:
+      - "8770:8080"
+    volumes:
+      - /volume1/docker/ai-library/models:/library
+      - /volume1/docker/ai-library/data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g

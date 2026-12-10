@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<!-- Unraid template. Save as /boot/config/plugins/dockerMan/templates-user/my-ai-library.xml,
+     then Docker > Add Container > Template: ai-library. -->
+<Container version="2">
+  <Name>ai-library</Name>
+  <Repository>ghcr.io/OWNER/ai-library:latest</Repository>
+  <Registry>https://github.com/OWNER/ai-library/pkgs/container/ai-library</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/OWNER/ai-library/issues</Support>
+  <Project>https://github.com/OWNER/ai-library</Project>
+  <Overview>Self-hosted archive of open-weight AI models. Pins every file to a commit, checks it against the publisher's SHA-256, watches for updates and serves models to Ollama, llama.cpp, Hugging Face tools and agents (MCP) from your own server.</Overview>
+  <Category>AI: Tools: Backup:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/OWNER/ai-library/main/deploy/unraid/ai-library.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/OWNER/ai-library/main/deploy/icon.png</Icon>
+  <ExtraParams>--user 99:100 --memory=3g</ExtraParams>
+  <Config Name="Web UI port" Target="8080" Default="8770" Mode="tcp" Description="Port for the web UI and for tools (Ollama, hf, MCP)." Type="Port" Display="always" Required="true" Mask="false">8770</Config>
+  <Config Name="Models" Target="/library" Default="/mnt/user/ai-library" Mode="rw" Description="The archive. Use a share on the array or a pool." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/ai-library</Config>
+  <Config Name="Registry database" Target="/data" Default="/mnt/user/appdata/ai-library" Mode="rw" Description="SQLite registry. Keep it in appdata (cache/pool), not on the array." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/ai-library</Config>
+  <Config Name="Import folder" Target="/import" Default="/mnt/user/models-to-import" Mode="ro" Description="Models you already have; offered on the Import page and copied in." Type="Path" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="GPU machine VRAM (GB)" Target="AI_LIBRARY_RUNNER_VRAM_GB" Default="12" Description="VRAM of the machine you run models on, for the fits-your-GPU marks." Type="Variable" Display="always" Required="false" Mask="false">12</Config>
+  <Config Name="GPU machine RAM (GB)" Target="AI_LIBRARY_RUNNER_RAM_GB" Default="64" Description="System RAM of that machine." Type="Variable" Display="always" Required="false" Mask="false">64</Config>
+  <Config Name="Password hash" Target="AI_LIBRARY_PASSWORD_HASH" Default="" Description="Optional sign-in. Generate with: docker run --rm -it ghcr.io/OWNER/ai-library hash-password" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Hugging Face token" Target="HF_TOKEN" Default="" Description="Optional read token for gated repos." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Civitai token" Target="CIVITAI_TOKEN" Default="" Description="Optional." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Size cap (GB)" Target="AI_LIBRARY_CAP_GB" Default="1000" Description="Downloads stop before the archive passes this size." Type="Variable" Display="advanced" Required="false" Mask="false">1000</Config>
+  <Config Name="Public URL" Target="AI_LIBRARY_PUBLIC_URL" Default="" Description="How other machines reach this app, e.g. http://tower:8770 (for copyable commands)." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Ollama servers" Target="AI_LIBRARY_OLLAMA" Default="" Description="name=url, comma separated; servers the UI can push models to." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Scheduled prune" Target="AI_LIBRARY_PRUNE" Default="off" Description="off, report or auto" Type="Variable" Display="advanced" Required="false" Mask="false">off</Config>
+  <Config Name="S3 URL" Target="AI_LIBRARY_S3_URL" Default="" Description="Optional off-site copies, s3://bucket/prefix" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="S3 access key" Target="AWS_ACCESS_KEY_ID" Default="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="S3 secret key" Target="AWS_SECRET_ACCESS_KEY" Default="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Root" Target="AI_LIBRARY_ROOT" Default="/library" Type="Variable" Display="hidden" Required="true" Mask="false">/library</Config>
+  <Config Name="Database" Target="AI_LIBRARY_DB" Default="/data/registry.sqlite3" Type="Variable" Display="hidden" Required="true" Mask="false">/data/registry.sqlite3</Config>
+  <Config Name="Import dirs" Target="AI_LIBRARY_IMPORT_DIRS" Default="/import" Type="Variable" Display="hidden" Required="false" Mask="false">/import</Config>
+  <Config Name="xet buffer" Target="HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT" Default="1073741824" Type="Variable" Display="hidden" Required="false" Mask="false">1073741824</Config>
+</Container>

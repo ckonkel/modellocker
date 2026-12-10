@@ -1,0 +1,133 @@
+"""Fill an EMPTY registry with realistic demo data, for screenshots and for trying the UI.
+
+    docker compose run --rm ai-library demo
+
+Nothing is downloaded: every model of the starter list gets one revision whose files are sparse placeholders
+of the real size (they take no disk space and are not valid weights). Use a throwaway data folder.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from . import benchmarks, collections as coll, db, seed_import
+from .config import Settings
+
+SEED_DIRS = (Path("/app/seed"), Path(__file__).resolve().parent.parent / "seed", Path("seed"))
+
+
+def _seed(name: str) -> Path | None:
+    for d in SEED_DIRS:
+        if (d / name).is_file():
+            return d / name
+    return None
+
+
+def _ago(days: float) -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+
+
+def _fake_sha(*parts: str) -> str:
+    return hashlib.sha256("/".join(parts).encode()).hexdigest()
+
+
+def _placeholder(path: Path, size: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f:
+        f.truncate(size)          # sparse: no blocks allocated
+
+
+def run(settings: Settings, verified: Path | None = None) -> str:
+    settings.ensure_dirs()
+    conn = db.connect(settings.db_path)
+    if conn.execute("SELECT COUNT(*) FROM models").fetchone()[0]:
+        raise SystemExit("demo data only goes into an empty registry: point AI_LIBRARY_DB at a new file")
+    verified = verified or _seed("starter-list.verified.json")
+    if verified is None:
+        raise SystemExit("no seed list found (seed/starter-list.verified.json)")
+    entries = json.loads(verified.read_text(encoding="utf-8"))
+    seed_import.apply(conn, settings.root, seed_import.plan(conn, entries))
+    conn.execute("DELETE FROM jobs")
+    if (d := _seed("descriptions.json")):
+        seed_import.apply_descriptions(conn, settings.root, json.loads(d.read_text(encoding="utf-8")))
+    if (b := _seed("benchmarks.json")):
+        benchmarks.apply(conn, settings.root, json.loads(b.read_text(encoding="utf-8")))
+
+    rev_of: dict[str, int] = {}
+    for i, e in enumerate(entries):
+        source, repo_id, key, rev = seed_import.split_source(e)
+        m = conn.execute("SELECT * FROM models WHERE key=?", (key,)).fetchone()
+        if m is None:
+            continue
+        weights = e.get("weight_files") or [f"{m['name']}.safetensors"]
+        total = int(e.get("size") or 1_000_000_000)
+        main_share = total * 0.9 if len(weights) > 1 else total
+        path = f"models/{m['category']}/{repo_id.replace('/', '__')}/{rev}"
+        days = 3 + (i * 37) % 90
+        rid = conn.execute(
+            "INSERT INTO revisions(model_id, revision, path, size, license, downloaded_at, last_verified) VALUES (?,?,?,?,?,?,?)",
+            (m["id"], rev, path, total, e.get("license") or "", _ago(days), _ago(days % 6))).lastrowid
+        for j, w in enumerate(weights):
+            size = int(main_share if j == 0 else (total - main_share) / (len(weights) - 1))
+            _placeholder(settings.root / path / w, size)
+            conn.execute("INSERT INTO files(revision_id, relpath, size, sha256, upstream_check) VALUES (?,?,?,?,?)",
+                         (rid, w, size, _fake_sha(key, w), "hf-lfs-sha256" if source == "hf" else "civitai-sha256"))
+        (settings.root / path / "README.md").write_text(f"# {m['name']}\n\nDemo placeholder.\n", encoding="utf-8")
+        conn.execute("UPDATE models SET status='active', upstream_state='ok', upstream_sha=?, last_checked=? WHERE id=?",
+                     (rev, _ago(0.2), m["id"]))
+        rev_of[repo_id] = rid
+
+    def pick(*needles: str) -> int | None:
+        for repo, rid in rev_of.items():
+            if all(n.lower() in repo.lower() for n in needles):
+                return rid
+        return None
+
+    def model_id(rid: int | None) -> int | None:
+        return conn.execute("SELECT model_id FROM revisions WHERE id=?", (rid,)).fetchone()[0] if rid else None
+
+    # an update waiting for review, and a model that went gated upstream (its copy is kept)
+    if (r := pick("gemma-4-12b")):
+        conn.execute("UPDATE models SET upstream_state='update-available', upstream_sha=? WHERE id=?",
+                     ("f" * 40, model_id(r)))
+        db.event(conn, "new-revision", "hf:unsloth/gemma-4-12b-it-GGUF: new upstream ffffffffffff", model_id(r))
+    for name, profile, needles in (("best-general", "default", ("Qwen3.5-9B",)), ("best-coding", "default", ("Qwen4-35B",)),
+                                   ("best-general", "laptop", ("gemma-4-E4B",)), ("embeddings", "default", ("Embedding",)),
+                                   ("speech", "default", ("whisper",))):
+        if (r := pick(*needles)):
+            conn.execute("INSERT OR REPLACE INTO aliases(name, profile, revision_id, updated_at) VALUES (?,?,?,?)",
+                         (name, profile, r, _ago(2)))
+    conn.execute("INSERT OR REPLACE INTO alias_policies(name, profile, mode, follow, metric, category, min_gain, fit, "
+                 "soak_hours, last_decision, updated_at) VALUES ('best-coding','default','notify','category',"
+                 "'LiveCodeBench','llm/coding',2,'gpu',24,'current pick is the best',?)", (db.now(),))
+    for cname, notes, picks in (
+            ("Laptop kit", "Small enough for a 16 GB laptop, offline.", (("gemma-4-E4B",), ("whisper",), ("Embedding",))),
+            ("Image & video", "ComfyUI set: checkpoints, encoders, upscaler.", (("FLUX",), ("z_image",), ("Wan2.2-TI2V",),
+                                                                                   ("UltraSharp",)))):
+        cid = coll.get_or_create(conn, cname, notes)
+        for needles in picks:
+            if (mid := model_id(pick(*needles))):
+                coll.add(conn, cid, mid)
+    for vname, q in (("Fits my GPU", "fit=gpu"), ("Coding", "category=llm%2Fcoding&view=rows")):
+        conn.execute("INSERT OR IGNORE INTO saved_views(name, query, created_at) VALUES (?,?,?)", (vname, q, db.now()))
+    if (mid := model_id(pick("Inkling"))):
+        conn.execute("INSERT INTO jobs(kind, model_id, status, message, total, done_bytes, created_at, updated_at) "
+                     "VALUES ('download', ?, 'paused', 'paused by request', 18000000000, 7400000000, ?, ?)",
+                     (mid, _ago(0.1), _ago(0.05)))
+    conn.execute("UPDATE events SET seen=1 WHERE kind != 'new-revision'")
+    db.kv_set(conn, "last_watch", datetime.now(timezone.utc).isoformat())    # no upstream check right away
+    db.write_manifest(conn, settings.root)
+    n = conn.execute("SELECT COUNT(*) FROM models").fetchone()[0]
+    return f"demo library ready: {n} models, placeholder files under {settings.root}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    settings = Settings.from_env()
+    if os.environ.get("AI_LIBRARY_DEMO_OK") != "1" and not (argv and "--yes" in argv):
+        print("This fills an empty registry with demo data (no real weights). Re-run with --yes.")
+        return 1
+    print(run(settings))
+    return 0

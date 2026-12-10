@@ -63,25 +63,30 @@ def _value(f: BinaryIO, t: int, keep: bool) -> Any:
 def read_header(path: Path) -> dict:
     """{'metadata': {key: scalar}, 'parameters': int}. Arrays (vocabularies) are skipped."""
     with open(path, "rb", buffering=1024 * 1024) as f:
-        if f.read(4) != b"GGUF":
-            raise GGUFError("not a GGUF file")
-        version = _u32(f)
-        if version < 2:
-            raise GGUFError(f"GGUF v{version} is too old")
-        n_tensors, n_kv = _u64(f), _u64(f)
-        meta: dict[str, Any] = {}
-        for _ in range(n_kv):
-            key = _str(f)
-            meta[key] = _value(f, _u32(f), True)
-        params = 0
-        for _ in range(n_tensors):
-            _str(f, False)
-            dims = [_u64(f) for _ in range(_u32(f))]
-            f.seek(12, 1)                      # tensor type (u32) + offset (u64)
-            n = 1
-            for d in dims:
-                n *= d
-            params += n
+        return read_header_from(f)
+
+
+def read_header_from(f: BinaryIO) -> dict:
+    """Same, from any file-like object with read() and seek(n, 1) (e.g. ranged HTTP reads)."""
+    if f.read(4) != b"GGUF":
+        raise GGUFError("not a GGUF file")
+    version = _u32(f)
+    if version < 2:
+        raise GGUFError(f"GGUF v{version} is too old")
+    n_tensors, n_kv = _u64(f), _u64(f)
+    meta: dict[str, Any] = {}
+    for _ in range(n_kv):
+        key = _str(f)
+        meta[key] = _value(f, _u32(f), True)
+    params = 0
+    for _ in range(n_tensors):
+        _str(f, False)
+        dims = [_u64(f) for _ in range(_u32(f))]
+        f.seek(12, 1)                      # tensor type (u32) + offset (u64)
+        n = 1
+        for d in dims:
+            n *= d
+        params += n
     return {"metadata": meta, "parameters": params}
 
 
@@ -100,9 +105,15 @@ def summary(path: Path) -> dict:
         h = read_header(path)
     except (OSError, GGUFError, struct.error):
         return {}
+    return summarize(h)
+
+
+def summarize(h: dict) -> dict:
     m = h["metadata"]
     ft = m.get("general.file_type")
     return {"architecture": m.get("general.architecture") or "",
             "file_type": FILE_TYPES.get(ft, str(ft) if ft is not None else ""),
             "parameter_size": human_params(h["parameters"]) if h["parameters"] else "",
-            "chat_template": m.get("tokenizer.chat_template") or ""}
+            "chat_template": m.get("tokenizer.chat_template") or "",
+            "context_length": m.get(f"{m.get('general.architecture')}.context_length") or 0,
+            "name": m.get("general.name") or ""}

@@ -110,10 +110,10 @@ def _blob(conn, data: bytes, media: str) -> dict:
     return {"mediaType": media, "digest": digest, "size": len(data)}
 
 
-def manifest_for(conn, root: Path, rev: Any, main: str, proj: str | None) -> tuple[dict, dict]:
-    """-> (manifest, notes). rev has id, path; main/proj are relpaths in that revision."""
+def manifest_for(conn, base: Path, rev: Any, main: str, proj: str | None) -> tuple[dict, dict]:
+    """-> (manifest, notes). base is the revision's folder; main/proj are relpaths in that revision."""
     f = conn.execute("SELECT * FROM files WHERE revision_id=? AND relpath=?", (rev["id"], main)).fetchone()
-    info = gguf_info(conn, root / rev["path"] / main, f["sha256"])
+    info = gguf_info(conn, base / main, f["sha256"])
     arch = info.get("architecture", "")
     rec = recipe(conn, arch) if arch else None
     config = {"model_format": "gguf", "model_family": arch, "model_families": [arch] if arch else [],
@@ -148,6 +148,14 @@ def pick(conn, ns: str, name: str, tag: str) -> tuple[Any, str, str | None] | st
         if rev is None:
             return f"no alias {name!r} (profile {tag!r}) in this archive"
         quant = ""
+    elif ns.lower() == "ollama":                  # archived from the Ollama library: ollama/<name>:<tag>
+        rev = conn.execute(
+            "SELECT r.*, m.category FROM models m JOIN revisions r ON r.model_id=m.id WHERE m.source='ollama' "
+            "AND lower(m.repo_id)=lower(?) AND r.status='present' ORDER BY r.downloaded_at DESC, r.id DESC LIMIT 1",
+            (f"library/{name}:{'latest' if tag in LATEST else tag}",)).fetchone()
+        if rev is None:
+            return f"{name}:{tag} from the Ollama library is not in this archive"
+        quant = ""
     else:
         rev = conn.execute(
             "SELECT r.*, m.category FROM models m JOIN revisions r ON r.model_id=m.id WHERE lower(m.repo_id)=lower(?) "
@@ -181,8 +189,12 @@ def router(conn: Any, settings: Any) -> APIRouter:
         if isinstance(got, str):
             return _err("MANIFEST_UNKNOWN", got)
         rev, main, proj = got
-        m, _ = manifest_for(conn, settings.root, rev, main, proj)
-        body = json.dumps(m).encode()
+        original = settings.rev_dir(rev) / "ollama-manifest.json"
+        if conn.execute("SELECT 1 FROM files WHERE revision_id=? AND relpath='ollama-manifest.json'", (rev["id"],)).fetchone()                 and original.is_file():
+            body = original.read_bytes()             # archived from the Ollama library: serve it byte for byte
+        else:
+            m, _ = manifest_for(conn, settings.rev_dir(rev), rev, main, proj)
+            body = json.dumps(m).encode()
         headers = {"Docker-Content-Digest": "sha256:" + hashlib.sha256(body).hexdigest()}
         if request.method == "HEAD":
             return Response(media_type=MANIFEST_TYPE, headers={**headers, "Content-Length": str(len(body))})
@@ -202,11 +214,11 @@ def router(conn: Any, settings: Any) -> APIRouter:
                 tmp.replace(path)
             return FileResponse(path, media_type="application/octet-stream",
                                 headers={"Docker-Content-Digest": digest, "Location": request.url.path})
-        row = conn.execute("SELECT f.relpath, r.path, r.id AS rev_id FROM files f JOIN revisions r ON r.id=f.revision_id "
+        row = conn.execute("SELECT f.relpath, r.path, r.location, r.id AS rev_id FROM files f JOIN revisions r ON r.id=f.revision_id "
                            "WHERE f.sha256=? AND r.status='present' LIMIT 1", (digest[7:],)).fetchone()
         if row is None:
             return _err("BLOB_UNKNOWN", "blob not in this archive")
-        base = (settings.root / row["path"]).resolve()
+        base = settings.rev_dir(row).resolve()
         target = (base / row["relpath"]).resolve()
         if base not in target.parents or not target.is_file():
             return _err("BLOB_UNKNOWN", "blob not in this archive")

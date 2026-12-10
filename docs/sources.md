@@ -1,0 +1,29 @@
+# Sources
+
+Paste any of these on **Add**, or browse Hugging Face on **Explore**.
+
+| Source | Example | Verified against |
+|---|---|---|
+| Hugging Face | `Qwen/Qwen3-8B`, `huggingface.co/org/name` | LFS SHA-256, git blob hash for small files |
+| Civitai | `civitai.com/models/123?modelVersionId=456` | Civitai's SHA-256 |
+| ModelScope | `modelscope.cn/models/Qwen/Qwen3-8B-GGUF` or `ms:Qwen/Qwen3-8B-GGUF` | ModelScope's SHA-256 per file |
+| Ollama library | `ollama.com/library/qwen3:8b` or `ollama:qwen3:8b` | each blob's SHA-256 digest |
+| Any file | `https://example.com/model-Q4_K_M.gguf#sha256=<64 hex>` | the hash you give (without one, it is recorded, not checked) |
+
+GGUF repos: set a pattern such as `*Q4_K_M*`, or pick a quant on Explore, or you get every quant.
+
+## Explore
+
+Search Hugging Face by name, sort by downloads, likes or recency, and open a repo. Every quantization is listed
+with its size and whether it fits your GPU machine; the largest that fits is preselected. **Peek** reads a GGUF's
+header with a few range requests (architecture, parameters, quantization, context length) without downloading it.
+Vision projectors are offered as a checkbox.
+
+## Updates
+
+Hugging Face, Civitai and ModelScope are checked by commit; the Ollama library by manifest digest; URLs by
+ETag/Last-Modified. A plain URL with no hash can still change silently upstream: prefer one with `#sha256=`.
+
+## Civitai
+
+Some downloads need `CIVITAI_TOKEN`. Models flagged as depicting a real person or involving minors are refused.
