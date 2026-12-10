@@ -16,9 +16,10 @@ NAS.
   with offload* or *too big*, based on the actual files.
 - **Scores next to every model.** Published benchmark results with source links (leaderboards and
   model cards, self-reported ones marked), or switch a model to local evals or none.
-- **Load models over the network.** Every alias gets a stable URL (`/dl/best-coding`) that
-  llama.cpp and scripts can download from, with resume. One click pushes a GGUF into any Ollama
-  server, uploading only what it doesn't already have.
+- **Any harness pulls from it.** A Hugging Face-compatible endpoint means `HF_ENDPOINT=http://nas:8770/hf`
+  makes huggingface_hub, transformers, vLLM and llama.cpp (`-hf`) download from your archive. Aliases are
+  virtual repos (`library/best-coding`), stable URLs work for everything else, and one click pushes a
+  GGUF into any Ollama server.
 - **Plain files on disk.** `models/<category>/<org>__<name>/<commit>/` plus a JSON manifest, so
   llama.cpp, Ollama, LM Studio or ComfyUI can read the share directly and the library stays usable
   without the app.
@@ -60,6 +61,20 @@ share read-only on the machines that run models and point your tools at `models/
 
 **Mount the share.** Every revision is a plain read-only folder. Point llama.cpp, LM Studio,
 ComfyUI (`extra_model_paths.yaml`) or anything else at `models/` over NFS/SMB.
+
+**Hugging Face-compatible endpoint (recommended).** The archive speaks enough of the Hub API that
+HF-aware tools download from it unmodified, from your verified copies, never from the internet:
+
+```sh
+export HF_ENDPOINT=http://nas:8770/hf
+hf download Qwen/Qwen3-Embedding-0.6B                     # huggingface_hub / transformers / vLLM / SGLang
+vllm serve Qwen/Qwen3-Embedding-0.6B
+MODEL_ENDPOINT=http://nas:8770/hf/ llama-server -hf unsloth/Qwen3.5-9B-GGUF:Q4_K_M   # llama.cpp, with its vision projector
+hf download library/best-coding                         # aliases are virtual repos; --revision <profile>
+```
+
+Only archived models are served; anything else is a clean "not found". Agents can ask
+`GET /api/use?model=best-coding` and get the exact command for each harness.
 
 **Stable URLs.** Give a revision an alias on its page (say `best-coding`), then:
 

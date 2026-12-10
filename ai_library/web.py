@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+from pathlib import PurePosixPath
 from pathlib import Path
 from typing import Any, Callable
 import threading
@@ -21,6 +23,7 @@ from . import benchmarks as benchmod
 from . import evals as evalmod
 from . import ollama as ollamamod
 from . import serve
+from . import hfapi
 from . import fit as fitmod
 
 HERE = Path(__file__).parent
@@ -342,6 +345,59 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         if rev is None:
             raise HTTPException(404, "no such alias")
         return RedirectResponse(f"/files/{rev['id']}/{quote(relpath)}", status_code=307)
+
+    app.include_router(hfapi.router(conn, settings))
+
+    @app.get("/api/use")
+    def api_use(request: Request, model: str):
+        """How to load a model in each harness. `model` is an alias (best-coding, best-coding@laptop) or a repo id.
+        Agent-facing: returns exact commands; every one pulls from this archive, never from the internet."""
+        base = base_url(request)
+        if "/" in model:
+            repo, revision = model, "main"
+            m = conn.execute("SELECT * FROM models WHERE repo_id=?", (repo,)).fetchone()
+            rev = conn.execute("SELECT * FROM revisions WHERE model_id=? AND status='present' ORDER BY downloaded_at DESC, id DESC "
+                               "LIMIT 1", (m["id"],)).fetchone() if m else None
+            category = m["category"] if m else ""
+        else:
+            alias, _, profile = model.partition("@")
+            rev = serve.resolve_alias(conn, alias, profile or "default")
+            repo, revision = f"{hfapi.ALIAS_ORG}/{alias}", (profile or "main")
+            m = conn.execute("SELECT * FROM models WHERE id=?", (rev["model_id"],)).fetchone() if rev else None
+            category = rev["category"] if rev else ""
+        if rev is None or m is None:
+            raise HTTPException(404, "no such model or alias in the archive")
+        files = serve.revision_files(conn, rev["id"])
+        main = serve.primary_file(category, files)
+        proj = serve.projector_file(files) if category.startswith("llm") else None
+        gguf = bool(main and main.lower().endswith(".gguf"))
+        rev_flag = "" if revision == "main" else f" --revision {revision}"
+        hf = f"{base}/hf"
+        quant = ""
+        if gguf:
+            q = re.search(r"(?i)(UD-)?(I?Q\d[\w]*?|BF16|F16|F32|MXFP4)(?=[-.])", PurePosixPath(main).name)
+            quant = q.group(0) if q else ""
+        url = file_url(request, rev["id"], main) if main else ""
+        use: dict[str, dict] = {
+            "huggingface_hub": {"command": f"HF_ENDPOINT={hf} hf download {repo}{rev_flag}",
+                                "notes": "Any tool built on huggingface_hub honours HF_ENDPOINT."},
+            "curl": {"command": f"curl -LO {url}" if url else "", "notes": "Resumable (HTTP ranges)."},
+        }
+        if gguf:
+            use["llama.cpp"] = {"command": f"MODEL_ENDPOINT={hf}/ llama-server -hf {repo}{':' + quant if quant else ''}",
+                                "alt": f"llama-server -mu {url}" + (f" --mmproj-url {file_url(request, rev['id'], proj)}" if proj else ""),
+                                "notes": "-hf also fetches the vision projector. Split GGUFs: use -hf."}
+            use["lm-studio"] = {"command": f"curl -L --create-dirs -o ~/.lmstudio/models/{repo}/{PurePosixPath(main).name} {url}",
+                                "notes": "LM Studio picks up GGUFs under ~/.lmstudio/models/<publisher>/<repo>/."}
+            if settings.ollama_targets and not serve.is_sharded(main):
+                use["ollama"] = {"command": "", "targets": list(settings.ollama_targets),
+                                 "notes": "Push from the model page (POST /revision/<id>/ollama). Registry pull: planned."}
+        elif main and main.endswith(".safetensors") and category.startswith("llm"):
+            use["vllm"] = {"command": f"HF_ENDPOINT={hf} vllm serve {repo}{rev_flag}", "notes": ""}
+            use["transformers"] = {"command": f"HF_ENDPOINT={hf} python -c \"from transformers import AutoModelForCausalLM; "
+                                              f"AutoModelForCausalLM.from_pretrained('{repo}')\"", "notes": ""}
+        return {"model": m["name"], "repo": repo, "revision": rev["revision"], "category": category, "main_file": main,
+                "projector": proj, "url": url, "hf_endpoint": hf, "use": use}
 
     @app.get("/api/aliases")
     def api_aliases(request: Request):
