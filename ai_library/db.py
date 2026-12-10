@@ -1,0 +1,177 @@
+"""SQLite registry. Lives on the Docker VM's local disk (SQLite over NFS corrupts)."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS models (
+  id INTEGER PRIMARY KEY,
+  key TEXT NOT NULL UNIQUE,            -- hf:org/name  or  civitai:<modelId>
+  source TEXT NOT NULL,                -- hf | civitai
+  repo_id TEXT NOT NULL,               -- org/name, or civitai model id
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  publisher TEXT DEFAULT '',
+  base_model TEXT DEFAULT '',
+  variant TEXT DEFAULT '',
+  modality TEXT DEFAULT '',
+  license TEXT DEFAULT '',
+  params TEXT DEFAULT '',
+  active_params TEXT DEFAULT '',
+  context_len TEXT DEFAULT '',
+  quant TEXT DEFAULT '',
+  est_memory TEXT DEFAULT '',
+  engines TEXT DEFAULT '',
+  limitations TEXT DEFAULT '',
+  priority TEXT DEFAULT 'normal',      -- low | normal | high | critical
+  status TEXT DEFAULT 'approved',
+  retention_reason TEXT DEFAULT '',
+  notes TEXT DEFAULT '',
+  include_patterns TEXT DEFAULT '',    -- comma separated globs; empty = whole repo
+  civitai_version TEXT DEFAULT '',
+  track INTEGER DEFAULT 1,
+  upstream_state TEXT DEFAULT 'unknown',  -- ok | update-available | removed | gated | disabled | check-failed
+  upstream_sha TEXT DEFAULT '',
+  upstream_license TEXT DEFAULT '',
+  last_checked TEXT DEFAULT '',
+  last_used TEXT DEFAULT '',
+  eval_mode TEXT DEFAULT '',           -- '' = library default | published | local | off
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS revisions (
+  id INTEGER PRIMARY KEY,
+  model_id INTEGER NOT NULL REFERENCES models(id),
+  revision TEXT NOT NULL,              -- commit sha, or v<versionId> for civitai
+  path TEXT NOT NULL,                  -- relative to library root
+  size INTEGER NOT NULL DEFAULT 0,
+  license TEXT DEFAULT '',
+  quarantined INTEGER DEFAULT 0,
+  pinned INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'present',       -- present | deleted | corrupt
+  downloaded_at TEXT NOT NULL,
+  last_verified TEXT DEFAULT '',
+  UNIQUE(model_id, revision)
+);
+CREATE TABLE IF NOT EXISTS files (
+  id INTEGER PRIMARY KEY,
+  revision_id INTEGER NOT NULL REFERENCES revisions(id),
+  relpath TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  upstream_check TEXT DEFAULT ''       -- lfs-sha256 | git-blob | civitai-sha256 | none
+);
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,                  -- download | verify
+  model_id INTEGER REFERENCES models(id),
+  revision_id INTEGER,
+  requested_revision TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'queued',  -- queued | running | done | failed
+  total INTEGER DEFAULT 0,
+  message TEXT DEFAULT '',
+  staging TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS aliases (
+  name TEXT NOT NULL,
+  profile TEXT NOT NULL DEFAULT 'default',
+  revision_id INTEGER NOT NULL REFERENCES revisions(id),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (name, profile)
+);
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY,
+  at TEXT NOT NULL,
+  model_id INTEGER,
+  kind TEXT NOT NULL,
+  detail TEXT DEFAULT '',
+  seen INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS benchmarks (   -- published scores, keyed by model key so they can be imported first
+  id INTEGER PRIMARY KEY,
+  model_key TEXT NOT NULL,
+  name TEXT NOT NULL,
+  value TEXT NOT NULL,
+  source TEXT DEFAULT '',
+  url TEXT DEFAULT '',
+  self_reported INTEGER DEFAULT 0,
+  basis TEXT DEFAULT '',              -- '' = this exact model; else e.g. 'base: Qwen3.8-27B'
+  imported_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS benchmarks_key ON benchmarks(model_key);
+"""
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def connect(path: Path | str) -> sqlite3.Connection:
+    conn = sqlite3.connect(str(path), timeout=30, check_same_thread=False, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=FULL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.executescript(SCHEMA)
+    migrate(conn)
+    return conn
+
+
+# Columns added after the first release: (table, column, definition). CREATE TABLE IF NOT EXISTS won't add them.
+ADDED_COLUMNS = [("models", "eval_mode", "TEXT DEFAULT ''")]
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    for table, col, ddl in ADDED_COLUMNS:
+        have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if col not in have:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+
+
+def event(conn: sqlite3.Connection, kind: str, detail: str, model_id: int | None = None) -> None:
+    conn.execute("INSERT INTO events(at, model_id, kind, detail) VALUES (?,?,?,?)", (now(), model_id, kind, detail))
+
+
+def kv_get(conn: sqlite3.Connection, k: str) -> str | None:
+    row = conn.execute("SELECT v FROM kv WHERE k=?", (k,)).fetchone()
+    return row["v"] if row else None
+
+
+def kv_set(conn: sqlite3.Connection, k: str, v: str) -> None:
+    conn.execute("INSERT INTO kv(k, v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
+
+
+def export(conn: sqlite3.Connection) -> dict:
+    """Everything in the registry as plain JSON (the portable manifest)."""
+    out = {"exported_at": now(), "models": []}
+    for m in conn.execute("SELECT * FROM models ORDER BY category, name"):
+        md = dict(m)
+        md["revisions"] = []
+        for r in conn.execute("SELECT * FROM revisions WHERE model_id=? ORDER BY downloaded_at", (m["id"],)):
+            rd = dict(r)
+            rd["files"] = [dict(f) for f in conn.execute(
+                "SELECT relpath, size, sha256, upstream_check FROM files WHERE revision_id=? ORDER BY relpath", (r["id"],))]
+            md["revisions"].append(rd)
+        md["benchmarks"] = [dict(b) for b in conn.execute(
+            "SELECT name, value, source, url, self_reported, basis FROM benchmarks WHERE model_key=? ORDER BY id",
+            (m["key"],))]
+        out["models"].append(md)
+    out["aliases"] = [dict(a) for a in conn.execute(
+        "SELECT a.name, a.profile, m.key AS model, r.revision FROM aliases a "
+        "JOIN revisions r ON r.id=a.revision_id JOIN models m ON m.id=r.model_id ORDER BY a.name, a.profile")]
+    return out
+
+
+def write_manifest(conn: sqlite3.Connection, root: Path) -> Path:
+    """Write the JSON manifest to the share, atomically, so the library is readable without the app."""
+    dest = root / "manifests" / "library.json"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(export(conn), indent=2), encoding="utf-8")
+    tmp.replace(dest)
+    return dest

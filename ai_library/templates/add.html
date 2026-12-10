@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Add model · AI library{% endblock %}
+{% block body %}
+<h1>Add a model</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post" action="/add" class="stack">
+  <label>Source
+    <input name="source" required placeholder="org/name, huggingface.co/org/name, or civitai.com/models/123?modelVersionId=456">
+  </label>
+  <label>Category
+    <select name="category" required>{% for c in CATEGORIES %}<option>{{ c }}</option>{% endfor %}</select>
+  </label>
+  <label>Files to keep <span class="sub">comma-separated patterns; empty keeps every weight file</span>
+    <input name="include_patterns" placeholder="*Q4_K_M*.gguf, *mmproj*">
+  </label>
+  <p class="hint">Model cards, licenses, configs, tokenizers and chat templates are always kept. For GGUF repos,
+    pick one quant (e.g. <code>*Q4_K_M*</code>) or the whole repo will be downloaded.</p>
+  <div class="row">
+    <label>Variant <select name="variant">{% for v in VARIANTS %}<option>{{ v }}</option>{% endfor %}</select></label>
+    <label>Priority
+      <select name="priority"><option>normal</option><option>high</option><option>critical</option><option>low</option></select>
+    </label>
+  </div>
+  <label>Notes <textarea name="notes" rows="3" placeholder="Why it's here, what it's good at"></textarea></label>
+  <label class="check"><input type="checkbox" name="download_now" value="1" checked> Download now</label>
+  <button>Add</button>
+</form>
+{% endblock %}

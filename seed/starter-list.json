@@ -1,0 +1,198 @@
+[
+ {
+  "source": "unsloth/Qwen3.5-9B-GGUF",
+  "category": "llm/general",
+  "tier": "llm-gpu",
+  "patterns": [
+   "*Q5_K_M*",
+   "*mmproj-F16*"
+  ],
+  "why": "All-rounder with vision, good Japanese"
+ },
+ {
+  "source": "unsloth/gemma-4-12b-it-GGUF",
+  "category": "llm/vision",
+  "tier": "llm-gpu",
+  "patterns": [
+   "*Q5_K_M*",
+   "*mmproj-F16*"
+  ],
+  "why": "Gemma 4 12B, image+audio input, multilingual"
+ },
+ {
+  "source": "ornith-ai/Ornith-1.5-9B-GGUF",
+  "category": "llm/coding",
+  "tier": "llm-gpu",
+  "patterns": [
+   "*Q5_K_M*",
+   "*mmproj*"
+  ],
+  "why": "Coding/reasoning, SWE-bench V 70.6"
+ },
+ {
+  "source": "unsloth/gemma-4-E4B-it-GGUF",
+  "category": "llm/general",
+  "tier": "llm-gpu",
+  "patterns": [
+   "*Q5_K_M*",
+   "*mmproj-F16*"
+  ],
+  "why": "Fast small model, vision+audio"
+ },
+ {
+  "source": "ggml-org/gpt-oss-20b-GGUF",
+  "category": "llm/reasoning",
+  "tier": "llm-offload",
+  "patterns": [
+   "*MXFP4*"
+  ],
+  "why": "gpt-oss-20b staple"
+ },
+ {
+  "source": "bartowski/Qwen4-35B-A3B-GGUF",
+  "category": "llm/general",
+  "tier": "llm-offload",
+  "patterns": [
+   "*IQ4_XS*",
+   "mmproj-*-f16.gguf"
+  ],
+  "why": "Qwen 4 MoE, 1M ctx, vision"
+ },
+ {
+  "source": "unsloth/Inkling-2-Mini-GGUF",
+  "category": "llm/coding",
+  "tier": "llm-offload",
+  "patterns": [
+   "*UD-Q4_K_M*",
+   "*mmproj-F16*"
+  ],
+  "why": "Thinking Machines MoE, SWE-bench V 79.2"
+ },
+ {
+  "source": "city96/FLUX.1-dev-gguf",
+  "category": "image/checkpoints",
+  "tier": "image",
+  "patterns": [
+   "flux1-dev-Q8_0.gguf"
+  ],
+  "why": "FLUX.1-dev, ungated GGUF"
+ },
+ {
+  "source": "Comfy-Org/z_image_turbo",
+  "category": "image/checkpoints",
+  "tier": "image",
+  "patterns": [
+   "*z_image_turbo_int8_convrot.safetensors"
+  ],
+  "why": "Z-Image Turbo, lightly censored, fast"
+ },
+ {
+  "source": "comfyanonymous/flux_text_encoders",
+  "category": "image/text-encoders",
+  "tier": "image",
+  "patterns": [
+   "clip_l.safetensors",
+   "t5xxl_fp8_e4m3fn_scaled.safetensors"
+  ],
+  "why": "CLIP-L + T5-XXL fp8 (FLUX.1, Chroma)"
+ },
+ {
+  "source": "Kim2091/UltraSharpV2",
+  "category": "image/upscalers",
+  "tier": "image",
+  "patterns": [
+   "4x-UltraSharpV2.safetensors"
+  ],
+  "why": "4x-UltraSharp V2"
+ },
+ {
+  "source": "QuantStack/Wan2.2-TI2V-5B-GGUF",
+  "category": "video",
+  "tier": "video",
+  "patterns": [
+   "Wan2.2-TI2V-5B-Q8_0.gguf"
+  ],
+  "why": "Wan 2.2 5B, fast"
+ },
+ {
+  "source": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+  "category": "video",
+  "tier": "video",
+  "patterns": [
+   "*umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+   "*vae/wan_2.1_vae.safetensors",
+   "*vae/wan2.2_vae.safetensors"
+  ],
+  "why": "Wan encoder + VAEs"
+ },
+ {
+  "source": "openai/whisper-large-v3-turbo",
+  "category": "audio/speech-to-text",
+  "tier": "other",
+  "patterns": [
+   "model.safetensors"
+  ],
+  "why": "Whisper turbo, universal tooling"
+ },
+ {
+  "source": "nvidia/parakeet-tdt-0.6b-v3",
+  "category": "audio/speech-to-text",
+  "tier": "other",
+  "patterns": [],
+  "why": "Fast English/EU ASR"
+ },
+ {
+  "source": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+  "category": "audio/text-to-speech",
+  "tier": "other",
+  "patterns": [
+   "*.safetensors"
+  ],
+  "why": "Voice cloning TTS, 10 langs incl. Japanese"
+ },
+ {
+  "source": "Qwen/Qwen3-Embedding-0.6B",
+  "category": "embeddings",
+  "tier": "other",
+  "patterns": [
+   "*.safetensors"
+  ],
+  "why": "Multilingual embeddings"
+ },
+ {
+  "source": "Qwen/Qwen3-Reranker-0.6B",
+  "category": "rerankers",
+  "tier": "other",
+  "patterns": [
+   "*.safetensors"
+  ],
+  "why": "Reranker"
+ },
+ {
+  "source": "facebook/sam2.1-hiera-large",
+  "category": "computer-vision",
+  "tier": "other",
+  "patterns": [
+   "*.safetensors"
+  ],
+  "why": "SAM 2.1, ungated fallback"
+ },
+ {
+  "source": "depth-anything/DA3-LARGE-1.1",
+  "category": "computer-vision",
+  "tier": "other",
+  "patterns": [
+   "*.safetensors"
+  ],
+  "why": "Depth Anything 3 (Apache)"
+ },
+ {
+  "source": "Florence-community/Florence-2-large",
+  "category": "computer-vision",
+  "tier": "other",
+  "patterns": [
+   "*.safetensors"
+  ],
+  "why": "Captioning/grounding"
+ }
+]

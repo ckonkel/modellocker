@@ -1,0 +1,9 @@
+.git
+.github
+.env
+ai-library.env
+library
+data
+docs
+**/__pycache__
+**/.pytest_cache

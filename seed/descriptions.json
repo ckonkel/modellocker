@@ -1,0 +1,23 @@
+{
+ "hf:unsloth/gemma-4-12b-it-GGUF": "Chat model from Google. Understands images and audio clips as input, strong in many languages. Good for: describing screenshots or photos, multilingual chat, summarising.",
+ "hf:unsloth/Qwen3.5-9B-GGUF": "Chat model, solid all-rounder. Reads images, good at Japanese. Good for: everyday chat, translation help, quick tasks when you want speed over depth.",
+ "hf:ornith-ai/Ornith-1.5-9B-GGUF": "Coding model. Small and fast, fits fully in a 12 GB GPU (SWE-bench Verified 70.6). Good for: code completion, explaining code, small fixes in a coding agent when you want quick replies.",
+ "hf:unsloth/gemma-4-E4B-it-GGUF": "Small, very fast chat model from Google. Reads images and audio. Good for: quick lookups, low-power machines, running alongside an image generator without fighting for GPU memory.",
+ "hf:bartowski/Qwen4-35B-A3B-GGUF": "Qwen 4 mixture-of-experts: big knowledge but only ~3B active per word, so it runs well partly from system RAM. Reads images, very long context (1M tokens). Good for: long documents, big codebases, strong general answers.",
+ "hf:unsloth/Inkling-2-Mini-GGUF": "Strong coding model (SWE-bench Verified 79.2) from Thinking Machines. Mixture-of-experts, runs partly from system RAM on a 12 GB GPU at usable speed. Good for: real coding work in an agent, multi-file changes, debugging.",
+ "hf:ggml-org/gpt-oss-20b-GGUF": "OpenAI's open model. Reliable reasoning and tool use, well supported by every app. Good for: step-by-step reasoning, math, agent/tool tasks.",
+ "hf:city96/FLUX.1-dev-gguf": "Image: FLUX.1-dev, the 2024 photoreal/general model with great prompt following and text in images. Good for: realistic photos, posters, images with readable text. Needs the FLUX text encoders.",
+ "hf:Comfy-Org/z_image_turbo": "Image: Z-Image Turbo, very fast (few steps). Good for: quick realistic drafts, iterating on ideas.",
+ "hf:comfyanonymous/flux_text_encoders": "Helper: CLIP-L and T5-XXL text encoders that FLUX.1 needs to read your prompt. Not used on its own.",
+ "hf:Kim2091/UltraSharpV2": "Upscaler: makes images 4x bigger and sharper. Small and fast. Good for: finishing any generated image at high resolution.",
+ "hf:QuantStack/Wan2.2-TI2V-5B-GGUF": "Video: Wan 2.2 5B, small and fast, does both text- and image-to-video. Lower quality than the 14B models but practical on a consumer GPU.",
+ "hf:Comfy-Org/Wan_2.2_ComfyUI_Repackaged": "Helper: text encoder and VAEs the Wan 2.2 video models need. Not used on its own.",
+ "hf:openai/whisper-large-v3-turbo": "Speech-to-text: Whisper turbo, works with almost every app (subtitles, Home Assistant, etc.). Good for: compatibility, quick subtitles.",
+ "hf:nvidia/parakeet-tdt-0.6b-v3": "Speech-to-text: very fast English and European languages. Good for: bulk transcription, live captions.",
+ "hf:Qwen/Qwen3-TTS-12Hz-1.7B-Base": "Text-to-speech with voice cloning from a short sample, 10 languages incl. Japanese. Good for: narration, giving a character a voice.",
+ "hf:Qwen/Qwen3-Embedding-0.6B": "Search helper (embeddings): turns text into numbers so a tool can find documents by meaning, in many languages. Used by 'chat with your files' (RAG) setups, not chatted with.",
+ "hf:Qwen/Qwen3-Reranker-0.6B": "Search helper (reranker): re-sorts search results so the best matches go to the chat model. Pairs with Qwen3-Embedding.",
+ "hf:facebook/sam2.1-hiera-large": "Vision: SAM 2.1 cuts out objects by clicking on them, in images and video. Good for: masks for inpainting, background removal.",
+ "hf:depth-anything/DA3-LARGE-1.1": "Vision: Depth Anything 3 estimates how far away everything in a photo is. Good for: depth ControlNet guides, 3D effects.",
+ "hf:Florence-community/Florence-2-large": "Vision: describes images and finds things in them. Good for: auto-captioning images (e.g. for LoRA training), tagging."
+}

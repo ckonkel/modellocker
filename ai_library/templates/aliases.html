@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Aliases · AI library{% endblock %}
+{% block body %}
+<h1>Aliases</h1>
+<p class="hint">Friendly names for the current pick in each role, per hardware profile. Set them from a model's revision.
+  They're also written to <code>manifests/library.json</code> on the share.</p>
+{% if not rows %}<p class="empty">No aliases yet.</p>{% else %}
+<table>
+  <thead><tr><th>Alias</th><th>Profile</th><th>Model</th><th>Path on the share</th><th></th></tr></thead>
+  {% for a in rows %}
+  <tr>
+    <td><b>{{ a.name }}</b></td><td>{{ a.profile }}</td>
+    <td><a href="/model/{{ a.model_id }}">{{ a.model_name }}</a> <code>{{ a.revision[:12] }}</code></td>
+    <td><code>{{ a.path }}</code></td>
+    <td><form method="post" action="/alias/delete"><input type="hidden" name="name" value="{{ a.name }}"><input type="hidden" name="profile" value="{{ a.profile }}"><button class="ghost">Remove</button></form></td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endblock %}

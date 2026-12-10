@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ file }} · {{ rev.name }}{% endblock %}
+{% block body %}
+<h1>{{ rev.name }} <span class="sub">{{ file }} @ <code>{{ rev.revision[:12] }}</code></span></h1>
+<p><a href="/model/{{ rev.model_id }}">← back</a> · <a href="/files/{{ rev.id }}/{{ file }}">download</a></p>
+<pre class="card-text">{{ text }}</pre>
+{% endblock %}

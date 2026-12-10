@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Storage · AI library{% endblock %}
+{% block body %}
+<h1>Storage</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<p>{{ usage.used|human }} used of the {{ usage.cap|human }} cap.</p>
+<div class="meter big"><div style="width: {{ [100, (usage.used / usage.cap * 100) if usage.cap else 0]|min }}%"></div></div>
+<table>
+  <thead><tr><th>Category</th><th class="num">Size</th></tr></thead>
+  {% for c in usage.by_category %}<tr><td>{{ c.category }}</td><td class="num">{{ c.size|human }}</td></tr>{% endfor %}
+</table>
+
+<h2>Prune suggestions</h2>
+<p class="hint">Revisions older than the newest {{ keep }} of each model, excluding pinned, aliased and critical ones,
+  and anything whose model is gone or gated upstream. Nothing is deleted unless you type the revision id.</p>
+{% if not cands %}<p class="empty">Nothing to prune.</p>{% else %}
+<table>
+  <thead><tr><th>Model</th><th>Revision</th><th>Downloaded</th><th class="num">Size</th><th>Delete</th></tr></thead>
+  {% for c in cands %}
+  <tr>
+    <td>{{ c.model }}</td><td><code>{{ c.revision }}</code></td><td>{{ c.downloaded_at[:10] }}</td><td class="num">{{ c.size|human }}</td>
+    <td><form method="post" action="/storage/delete/{{ c.revision_id }}" class="inline">
+      <input name="confirm" placeholder="type {{ c.revision[:8] }}… in full" size="20"><button class="danger">Delete</button></form></td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endblock %}

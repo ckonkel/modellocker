@@ -1,0 +1,342 @@
+{
+ "hf:unsloth/gemma-4-12b-it-GGUF": [
+  {
+   "name": "MMLU-Pro",
+   "value": "77.2%",
+   "source": "Gemma 4 12B model card",
+   "url": "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "GPQA Diamond",
+   "value": "78.8%",
+   "source": "Gemma 4 12B model card",
+   "url": "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "LiveCodeBench v6",
+   "value": "72.0%",
+   "source": "Gemma 4 12B model card",
+   "url": "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": ""
+  }
+ ],
+ "hf:unsloth/Qwen3.5-9B-GGUF": [
+  {
+   "name": "MMLU-Pro",
+   "value": "82.5",
+   "source": "Qwen3.5-9B model card",
+   "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "GPQA Diamond",
+   "value": "81.7",
+   "source": "Qwen3.5-9B model card",
+   "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "LiveCodeBench v6",
+   "value": "65.6",
+   "source": "Qwen3.5-9B model card",
+   "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": ""
+  }
+ ],
+ "hf:ornith-ai/Ornith-1.5-9B-GGUF": [
+  {
+   "name": "SWE-bench Verified",
+   "value": "70.6",
+   "source": "Ornith-1.5-9B model card",
+   "url": "https://huggingface.co/ornith-ai/Ornith-1.5-9B-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "GPQA Diamond",
+   "value": "86.4",
+   "source": "Ornith-1.5-9B model card",
+   "url": "https://huggingface.co/ornith-ai/Ornith-1.5-9B-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "HLE (no tools)",
+   "value": "20.2",
+   "source": "Ornith-1.5-9B model card",
+   "url": "https://huggingface.co/ornith-ai/Ornith-1.5-9B-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": ""
+  }
+ ],
+ "hf:unsloth/gemma-4-E4B-it-GGUF": [
+  {
+   "name": "MMLU-Pro",
+   "value": "69.4%",
+   "source": "Gemma 4 E4B model card",
+   "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": "base: gemma-4-E4B-it"
+  },
+  {
+   "name": "GPQA Diamond",
+   "value": "58.6%",
+   "source": "Gemma 4 E4B model card",
+   "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": "base: gemma-4-E4B-it"
+  },
+  {
+   "name": "LiveCodeBench v6",
+   "value": "52.0%",
+   "source": "Gemma 4 E4B model card",
+   "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": "base: gemma-4-E4B-it"
+  }
+ ],
+ "hf:bartowski/Qwen4-35B-A3B-GGUF": [],
+ "hf:unsloth/Inkling-2-Mini-GGUF": [
+  {
+   "name": "AA Index (v5.0)",
+   "value": "20.1",
+   "source": "Inkling-2-Mini model card (cites Artificial Analysis)",
+   "url": "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "SWE-bench Verified",
+   "value": "79.2%",
+   "source": "Inkling-2-Mini model card",
+   "url": "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "Vals Index (v2.2)",
+   "value": "46.5%",
+   "source": "Inkling-2-Mini model card (cites Vals)",
+   "url": "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/raw/main/README.md",
+   "self_reported": true,
+   "basis": ""
+  }
+ ],
+ "hf:ggml-org/gpt-oss-20b-GGUF": [
+  {
+   "name": "LiveCodeBench",
+   "value": "77.7%",
+   "source": "Artificial Analysis",
+   "url": "https://artificialanalysis.ai/models/gpt-oss-20b",
+   "self_reported": false,
+   "basis": "base: gpt-oss-20b (high reasoning)"
+  },
+  {
+   "name": "GPQA Diamond",
+   "value": "68.8%",
+   "source": "Artificial Analysis",
+   "url": "https://artificialanalysis.ai/models/gpt-oss-20b",
+   "self_reported": false,
+   "basis": "base: gpt-oss-20b (high reasoning)"
+  },
+  {
+   "name": "AIME 2025",
+   "value": "89.3%",
+   "source": "Artificial Analysis",
+   "url": "https://artificialanalysis.ai/models/gpt-oss-20b",
+   "self_reported": false,
+   "basis": "base: gpt-oss-20b (high reasoning)"
+  }
+ ],
+ "hf:city96/FLUX.1-dev-gguf": [
+  {
+   "name": "AA image arena Elo",
+   "value": "811",
+   "source": "Artificial Analysis",
+   "url": "https://artificialanalysis.ai/image/leaderboard/text-to-image",
+   "self_reported": false,
+   "basis": "base: FLUX.1 [dev]"
+  }
+ ],
+ "hf:Comfy-Org/z_image_turbo": [
+  {
+   "name": "AA image arena Elo",
+   "value": "935",
+   "source": "Artificial Analysis",
+   "url": "https://artificialanalysis.ai/image/leaderboard/text-to-image",
+   "self_reported": false,
+   "basis": ""
+  }
+ ],
+ "hf:Kim2091/UltraSharpV2": [],
+ "hf:QuantStack/Wan2.2-TI2V-5B-GGUF": [],
+ "hf:Comfy-Org/Wan_2.2_ComfyUI_Repackaged": [],
+ "hf:nvidia/parakeet-tdt-0.6b-v3": [
+  {
+   "name": "Open ASR avg WER",
+   "value": "6.32% (RTFx 3332.74)",
+   "source": "Open ASR Leaderboard paper (arXiv 2510.06961)",
+   "url": "https://arxiv.org/html/2510.06961v3",
+   "self_reported": false,
+   "basis": ""
+  },
+  {
+   "name": "Open ASR avg WER",
+   "value": "6.34%",
+   "source": "Model card",
+   "url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+   "self_reported": true,
+   "basis": ""
+  }
+ ],
+ "hf:openai/whisper-large-v3-turbo": [
+  {
+   "name": "Open ASR avg WER",
+   "value": "7.44% (RTFx 145.51)",
+   "source": "Open ASR Leaderboard paper (arXiv 2510.06961)",
+   "url": "https://arxiv.org/html/2510.06961v3",
+   "self_reported": false,
+   "basis": "base: whisper-large-v3 (not turbo)"
+  }
+ ],
+ "hf:Qwen/Qwen3-TTS-12Hz-1.7B-Base": [
+  {
+   "name": "Seed-TTS test-zh WER",
+   "value": "0.77",
+   "source": "Model card",
+   "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "Seed-TTS test-en WER",
+   "value": "1.24",
+   "source": "Model card",
+   "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+   "self_reported": true,
+   "basis": ""
+  }
+ ],
+ "hf:Qwen/Qwen3-Embedding-0.6B": [
+  {
+   "name": "MTEB multilingual mean (task)",
+   "value": "64.33",
+   "source": "Model card",
+   "url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "MTEB Eng v2 mean (task)",
+   "value": "70.70",
+   "source": "Model card",
+   "url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "C-MTEB mean (task)",
+   "value": "66.33",
+   "source": "Model card",
+   "url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B",
+   "self_reported": true,
+   "basis": ""
+  }
+ ],
+ "hf:Qwen/Qwen3-Reranker-0.6B": [
+  {
+   "name": "MTEB-R",
+   "value": "65.80",
+   "source": "Model card",
+   "url": "https://huggingface.co/Qwen/Qwen3-Reranker-0.6B",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "CMTEB-R",
+   "value": "71.31",
+   "source": "Model card",
+   "url": "https://huggingface.co/Qwen/Qwen3-Reranker-0.6B",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "MMTEB-R",
+   "value": "66.36",
+   "source": "Model card",
+   "url": "https://huggingface.co/Qwen/Qwen3-Reranker-0.6B",
+   "self_reported": true,
+   "basis": ""
+  }
+ ],
+ "hf:facebook/sam2.1-hiera-large": [
+  {
+   "name": "SA-V test J&F",
+   "value": "79.5",
+   "source": "SAM 2 GitHub README",
+   "url": "https://github.com/facebookresearch/sam2",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "MOSE val J&F",
+   "value": "74.6",
+   "source": "SAM 2 GitHub README",
+   "url": "https://github.com/facebookresearch/sam2",
+   "self_reported": true,
+   "basis": ""
+  },
+  {
+   "name": "Speed (A100)",
+   "value": "39.5 FPS",
+   "source": "SAM 2 GitHub README",
+   "url": "https://github.com/facebookresearch/sam2",
+   "self_reported": true,
+   "basis": ""
+  }
+ ],
+ "hf:depth-anything/DA3-LARGE-1.1": [
+  {
+   "name": "Pose accuracy vs VGGT",
+   "value": "+44.3%",
+   "source": "Depth Anything 3 paper (arXiv 2511.10647)",
+   "url": "https://arxiv.org/abs/2511.10647",
+   "self_reported": true,
+   "basis": "base: DA3 family"
+  },
+  {
+   "name": "Geometric accuracy vs VGGT",
+   "value": "+25.1%",
+   "source": "Depth Anything 3 paper (arXiv 2511.10647)",
+   "url": "https://arxiv.org/abs/2511.10647",
+   "self_reported": true,
+   "basis": "base: DA3 family"
+  }
+ ],
+ "hf:Florence-community/Florence-2-large": [
+  {
+   "name": "COCO det val2017 mAP (zero-shot)",
+   "value": "37.5",
+   "source": "Model card",
+   "url": "https://huggingface.co/Florence-community/Florence-2-large",
+   "self_reported": true,
+   "basis": "base: original Florence-2-large"
+  },
+  {
+   "name": "COCO Caption CIDEr (zero-shot)",
+   "value": "135.6",
+   "source": "Model card",
+   "url": "https://huggingface.co/Florence-community/Florence-2-large",
+   "self_reported": true,
+   "basis": "base: original Florence-2-large"
+  }
+ ]
+}

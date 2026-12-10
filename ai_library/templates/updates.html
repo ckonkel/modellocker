@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Updates · AI library{% endblock %}
+{% block body %}
+<h1>Updates</h1>
+<p>Last upstream check: {{ last[:16] if last else 'never' }}.
+  Watched authors: {{ authors|join(', ') if authors else 'none set (AI_LIBRARY_WATCH_AUTHORS)' }}.</p>
+<form method="post" action="/updates/run" class="inline"><button>Check now</button></form>
+<p class="hint">The check only reports. New revisions are downloaded when you click Download on the model;
+  models that disappear or become gated upstream keep every local copy.</p>
+
+{% if flagged %}
+<h2>Needs a look</h2>
+<table>
+  <thead><tr><th>Model</th><th>Upstream</th><th>Upstream revision</th></tr></thead>
+  {% for m in flagged %}
+  <tr><td><a href="/model/{{ m.id }}">{{ m.name }}</a></td><td><span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state }}</span></td><td><code>{{ (m.upstream_sha or '')[:12] }}</code></td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+<h2>History</h2>
+{% if not events %}<p class="empty">Nothing yet.</p>{% endif %}
+<ul class="events">
+{% for e in events %}
+  <li class="{% if not e.seen %}new{% endif %}"><span class="sub">{{ e.at[:16] }}</span> <b>{{ e.kind }}</b>
+    {% if e.model_id %}<a href="/model/{{ e.model_id }}">{{ e.detail }}</a>{% else %}{{ e.detail }}{% endif %}</li>
+{% endfor %}
+</ul>
+{% endblock %}

@@ -1,0 +1,440 @@
+[
+ {
+  "source": "unsloth/Qwen3.5-9B-GGUF",
+  "category": "llm/general",
+  "tier": "llm-gpu",
+  "patterns": [
+   "*Q5_K_M*",
+   "*mmproj-F16*"
+  ],
+  "why": "All-rounder with vision, good Japanese",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+  "last_modified": "2026-03-02",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 7501236552,
+  "files": 4,
+  "weight_files": [
+   "Qwen3.5-9B-Q5_K_M.gguf",
+   "mmproj-F16.gguf"
+  ]
+ },
+ {
+  "source": "unsloth/gemma-4-12b-it-GGUF",
+  "category": "llm/vision",
+  "tier": "llm-gpu",
+  "patterns": [
+   "*Q5_K_M*",
+   "*mmproj-F16*"
+  ],
+  "why": "Gemma 4 12B, image+audio input, multilingual",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "fc034cfff751157913579611efad8462ac1be606",
+  "last_modified": "2026-07-17",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 8596206228,
+  "files": 5,
+  "weight_files": [
+   "gemma-4-12b-it-Q5_K_M.gguf",
+   "mmproj-F16.gguf"
+  ]
+ },
+ {
+  "source": "ornith-ai/Ornith-1.5-9B-GGUF",
+  "category": "llm/coding",
+  "tier": "llm-gpu",
+  "patterns": [
+   "*Q5_K_M*",
+   "*mmproj*"
+  ],
+  "why": "Coding/reasoning, SWE-bench V 70.6",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "abdd624b12ebf020b767fff532ff44fe552b28c3",
+  "last_modified": "2026-08-24",
+  "license": "mit",
+  "gated": false,
+  "size": 7565962752,
+  "files": 5,
+  "weight_files": [
+   "Ornith-1.5-9B-Q5_K_M.gguf",
+   "mmproj-Ornith-1.5-9B-BF16.gguf"
+  ]
+ },
+ {
+  "source": "unsloth/gemma-4-E4B-it-GGUF",
+  "category": "llm/general",
+  "tier": "llm-gpu",
+  "patterns": [
+   "*Q5_K_M*",
+   "*mmproj-F16*"
+  ],
+  "why": "Fast small model, vision+audio",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "bfc15c382204943c3a8fff0c750b94ae2364d7a3",
+  "last_modified": "2026-07-17",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 6476636440,
+  "files": 6,
+  "weight_files": [
+   "gemma-4-E4B-it-Q5_K_M.gguf",
+   "mmproj-F16.gguf"
+  ]
+ },
+ {
+  "source": "ggml-org/gpt-oss-20b-GGUF",
+  "category": "llm/reasoning",
+  "tier": "llm-offload",
+  "patterns": [
+   "*MXFP4*"
+  ],
+  "why": "gpt-oss-20b staple",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "41e8a94d15d62070b36cf4553a0250717ecf46b8",
+  "last_modified": "2026-11-12",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 12109723113,
+  "files": 4,
+  "weight_files": [
+   "gpt-oss-20b-MXFP4.gguf"
+  ]
+ },
+ {
+  "source": "bartowski/Qwen4-35B-A3B-GGUF",
+  "category": "llm/general",
+  "tier": "llm-offload",
+  "patterns": [
+   "*IQ4_XS*",
+   "mmproj-*-f16.gguf"
+  ],
+  "why": "Qwen 4 MoE, 1M ctx, vision",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "beca70cfdea28322e3ed11e224848936fb0ccfc6",
+  "last_modified": "2026-12-04",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 33127235969,
+  "files": 46,
+  "weight_files": [
+   "Qwen4-35B-A3B-IQ4_XS.gguf",
+   "mmproj-Qwen4-35B-A3B-f16.gguf"
+  ]
+ },
+ {
+  "source": "unsloth/Inkling-2-Mini-GGUF",
+  "category": "llm/coding",
+  "tier": "llm-offload",
+  "patterns": [
+   "*UD-Q4_K_M*",
+   "*mmproj-F16*"
+  ],
+  "why": "Thinking Machines MoE, SWE-bench V 79.2",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "8078d149286eec7193795413b9e0643da6d11fa1",
+  "last_modified": "2026-11-23",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 17295890650,
+  "files": 9,
+  "weight_files": [
+   "Inkling-2-Mini-UD-Q4_K_M.gguf",
+   "mmproj-F16.gguf"
+  ]
+ },
+ {
+  "source": "city96/FLUX.1-dev-gguf",
+  "category": "image/checkpoints",
+  "tier": "image",
+  "patterns": [
+   "flux1-dev-Q8_0.gguf"
+  ],
+  "why": "FLUX.1-dev, ungated GGUF",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "3c60ac659f4b1f2ab3ca8bd4488272069b36a148",
+  "last_modified": "2024-08-18",
+  "license": "other",
+  "gated": false,
+  "size": 12708299298,
+  "files": 3,
+  "weight_files": [
+   "flux1-dev-Q8_0.gguf"
+  ]
+ },
+ {
+  "source": "Comfy-Org/z_image_turbo",
+  "category": "image/checkpoints",
+  "tier": "image",
+  "patterns": [
+   "*z_image_turbo_int8_convrot.safetensors"
+  ],
+  "why": "Z-Image Turbo, lightly censored, fast",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+  "last_modified": "2026-09-23",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 6201007678,
+  "files": 3,
+  "weight_files": [
+   "split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors"
+  ]
+ },
+ {
+  "source": "comfyanonymous/flux_text_encoders",
+  "category": "image/text-encoders",
+  "tier": "image",
+  "patterns": [
+   "clip_l.safetensors",
+   "t5xxl_fp8_e4m3fn_scaled.safetensors"
+  ],
+  "why": "CLIP-L + T5-XXL fp8 (FLUX.1, Chroma)",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+  "last_modified": "2024-11-20",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 5403493089,
+  "files": 3,
+  "weight_files": [
+   "clip_l.safetensors",
+   "t5xxl_fp8_e4m3fn_scaled.safetensors"
+  ]
+ },
+ {
+  "source": "Kim2091/UltraSharpV2",
+  "category": "image/upscalers",
+  "tier": "image",
+  "patterns": [
+   "4x-UltraSharpV2.safetensors"
+  ],
+  "why": "4x-UltraSharp V2",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "2d1db39ff692c111da92112d49f833e4ad7035ae",
+  "last_modified": "2025-06-05",
+  "license": "cc-by-nc-sa-4.0",
+  "gated": false,
+  "size": 139793793,
+  "files": 2,
+  "weight_files": [
+   "4x-UltraSharpV2.safetensors"
+  ]
+ },
+ {
+  "source": "QuantStack/Wan2.2-TI2V-5B-GGUF",
+  "category": "video",
+  "tier": "video",
+  "patterns": [
+   "Wan2.2-TI2V-5B-Q8_0.gguf"
+  ],
+  "why": "Wan 2.2 5B, fast",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "57437632ddd08bdcbd1508c866aa22e126ed51d2",
+  "last_modified": "2025-07-31",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 5400179666,
+  "files": 2,
+  "weight_files": [
+   "Wan2.2-TI2V-5B-Q8_0.gguf"
+  ]
+ },
+ {
+  "source": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+  "category": "video",
+  "tier": "video",
+  "patterns": [
+   "*umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+   "*vae/wan_2.1_vae.safetensors",
+   "*vae/wan2.2_vae.safetensors"
+  ],
+  "why": "Wan encoder + VAEs",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "5df3a4a3ed0628002308022198249dbbbd045d09",
+  "last_modified": "2026-11-18",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 8399129207,
+  "files": 4,
+  "weight_files": [
+   "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+   "split_files/vae/wan2.2_vae.safetensors",
+   "split_files/vae/wan_2.1_vae.safetensors"
+  ]
+ },
+ {
+  "source": "openai/whisper-large-v3-turbo",
+  "category": "audio/speech-to-text",
+  "tier": "other",
+  "patterns": [
+   "model.safetensors"
+  ],
+  "why": "Whisper turbo, universal tooling",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+  "last_modified": "2024-10-04",
+  "license": "mit",
+  "gated": false,
+  "size": 1622464535,
+  "files": 12,
+  "weight_files": [
+   "model.safetensors"
+  ]
+ },
+ {
+  "source": "nvidia/parakeet-tdt-0.6b-v3",
+  "category": "audio/speech-to-text",
+  "tier": "other",
+  "patterns": [],
+  "why": "Fast English/EU ASR",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "541d1f99c6b0c3cd0b11a95167540bb8edefd82b",
+  "last_modified": "2026-08-05",
+  "license": "cc-by-4.0",
+  "gated": false,
+  "size": 3223607753,
+  "files": 10,
+  "weight_files": [
+   "model.safetensors",
+   "parakeet-tdt-0.6b-v3.q8_0.gguf"
+  ]
+ },
+ {
+  "source": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+  "category": "audio/text-to-speech",
+  "tier": "other",
+  "patterns": [
+   "*.safetensors"
+  ],
+  "why": "Voice cloning TTS, 10 langs incl. Japanese",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "fd4b254389122332181a7c3db7f27e918eec64e3",
+  "last_modified": "2026-01-23",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 4544228181,
+  "files": 12,
+  "weight_files": [
+   "model.safetensors",
+   "speech_tokenizer/model.safetensors"
+  ]
+ },
+ {
+  "source": "Qwen/Qwen3-Embedding-0.6B",
+  "category": "embeddings",
+  "tier": "other",
+  "patterns": [
+   "*.safetensors"
+  ],
+  "why": "Multilingual embeddings",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+  "last_modified": "2026-04-20",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 1207487471,
+  "files": 11,
+  "weight_files": [
+   "model.safetensors"
+  ]
+ },
+ {
+  "source": "Qwen/Qwen3-Reranker-0.6B",
+  "category": "rerankers",
+  "tier": "other",
+  "patterns": [
+   "*.safetensors"
+  ],
+  "why": "Reranker",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+  "last_modified": "2026-04-16",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 1207486774,
+  "files": 13,
+  "weight_files": [
+   "model.safetensors"
+  ]
+ },
+ {
+  "source": "facebook/sam2.1-hiera-large",
+  "category": "computer-vision",
+  "tier": "other",
+  "patterns": [
+   "*.safetensors"
+  ],
+  "why": "SAM 2.1, ungated fallback",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "665f8e2ad61cf5f53d65644ff27c8ee525124610",
+  "last_modified": "2025-08-15",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 897928381,
+  "files": 7,
+  "weight_files": [
+   "model.safetensors"
+  ]
+ },
+ {
+  "source": "depth-anything/DA3-LARGE-1.1",
+  "category": "computer-vision",
+  "tier": "other",
+  "patterns": [
+   "*.safetensors"
+  ],
+  "why": "Depth Anything 3 (Apache)",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "0e109ae307c5982f319a67cf6f9f99ccdc0ec97c",
+  "last_modified": "2025-12-11",
+  "license": "apache-2.0",
+  "gated": false,
+  "size": 1643849757,
+  "files": 3,
+  "weight_files": [
+   "model.safetensors"
+  ]
+ },
+ {
+  "source": "Florence-community/Florence-2-large",
+  "category": "computer-vision",
+  "tier": "other",
+  "patterns": [
+   "*.safetensors"
+  ],
+  "why": "Captioning/grounding",
+  "kind": "hf",
+  "warnings": [],
+  "revision": "4271c66b88cdbc05735372ec13b2360108de5317",
+  "last_modified": "2025-09-11",
+  "license": "mit",
+  "gated": false,
+  "size": 1558929750,
+  "files": 12,
+  "weight_files": [
+   "model.safetensors"
+  ]
+ }
+]

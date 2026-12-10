@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Downloads · AI library{% endblock %}
+{% block head %}{% if active %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block body %}
+<h1>Downloads and checks</h1>
+{% if not rows %}<p class="empty">No jobs yet.</p>{% else %}
+<table>
+  <thead><tr><th>#</th><th>Model</th><th>Kind</th><th>Status</th><th>Progress</th><th>Message</th><th>Updated</th><th></th></tr></thead>
+  <tbody>
+  {% for j in rows %}
+  <tr>
+    <td>{{ j.id }}</td>
+    <td>{% if j.model_id %}<a href="/model/{{ j.model_id }}">{{ j.model_name }}</a>{% endif %}</td>
+    <td>{{ j.kind }}</td>
+    <td><span class="pill j-{{ j.status }}">{{ j.status }}</span></td>
+    <td>
+      {% if j.id in progress and j.total %}
+        {{ progress[j.id]|human }} / {{ j.total|human }}
+        <div class="meter"><div style="width: {{ [100, progress[j.id] / j.total * 100]|min }}%"></div></div>
+      {% elif j.total %}{{ j.total|human }}{% endif %}
+    </td>
+    <td class="msg">{{ j.message }}</td>
+    <td class="sub">{{ j.updated_at[5:16] }}</td>
+    <td>{% if j.status == 'failed' %}<form method="post" action="/jobs/{{ j.id }}/retry"><button class="ghost">Retry</button></form>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="hint">Failed downloads keep their partial files, so Retry resumes where it stopped.</p>
+{% endif %}
+{% endblock %}

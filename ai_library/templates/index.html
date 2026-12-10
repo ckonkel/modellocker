@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="bar">
+  <form method="get" class="filters">
+    <input name="q" value="{{ q }}" placeholder="Search name, repo, notes" autofocus>
+    <select name="category">
+      <option value="">All categories</option>
+      {% for top in ["llm","image","video","audio","3d","embeddings","rerankers","translation","computer-vision","other"] %}
+        <option value="{{ top }}" {% if category == top %}selected{% endif %}>{{ top }} (all)</option>
+      {% endfor %}
+      {% for c in CATEGORIES %}<option value="{{ c }}" {% if category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select>
+    <select name="status">
+      <option value="">Any status</option>
+      {% for s in STATUSES %}<option {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+    <button>Filter</button>
+  </form>
+  <div class="usage">
+    {{ usage.used|human }} of {{ usage.cap|human }}
+    <div class="meter"><div style="width: {{ [100, (usage.used / usage.cap * 100) if usage.cap else 0]|min }}%"></div></div>
+  </div>
+</section>
+{% if discovered %}<p class="note"><a href="/discovered">{{ discovered }} newly discovered model{{ 's' if discovered != 1 }}</a> waiting for review.</p>{% endif %}
+{% if not models %}
+  <p class="empty">Nothing here yet. <a href="/add">Add a model</a>.</p>
+{% else %}
+<table>
+  <thead><tr><th>Model</th><th>Category</th><th>Variant</th><th title="Runs on {{ RUNNER }}. Hover a mark for details.">Runs here</th><th title="Scores per the model's eval mode (default: {{ EVAL_DEFAULT }}). Hover for sources.">Scores</th><th>Status</th><th>Upstream</th><th>Revisions</th><th class="num">Size</th><th>Aliases</th></tr></thead>
+  <tbody>
+  {% for m in models %}
+    <tr>
+      {% set up = 'https://huggingface.co/' ~ m.repo_id if m.source == 'hf' else 'https://civitai.com/models/' ~ m.repo_id %}
+      <td class="model"><a href="/model/{{ m.id }}">{{ m.name }}</a>
+        <a class="ext" href="{{ up }}" target="_blank" rel="noreferrer noopener" title="Open on {{ 'Hugging Face' if m.source == 'hf' else 'Civitai' }}">{{ m.repo_id if m.source == 'hf' else 'civitai ' ~ m.repo_id }} ↗</a>
+        {% if m.notes %}<div class="desc" title="{{ m.notes }}">{{ m.notes }}</div>{% endif %}</td>
+      <td>{{ m.category }}</td>
+      <td>{{ m.variant }}</td>
+      {% set f = fits[m.id] %}<td class="fit fit-{{ f.level }}" title="{{ f.tip }}">{{ f.mark }}</td>
+      {% set b = benches[m.id] %}<td class="bench">{% if b.mode == 'off' %}<span class="muted" title="{{ b.tip }}">off</span>
+        {%- else %}{% if b.mode == 'local' %}<span class="pill ev-local" title="{{ b.tip }}">{{ 'local' if b.local else 'local · pending' }}</span> {% endif %}{% if b.summary %}<span title="{{ b.tip }}">{{ b.summary }}</span>{% if b.url %} <a class="ext" href="{{ b.url }}" target="_blank" rel="noreferrer noopener" title="Open the source">↗</a>{% endif %}{% endif %}{% endif %}</td>
+      <td><span class="pill s-{{ m.status }}">{{ m.status }}</span></td>
+      <td><span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state }}</span></td>
+      <td class="num">{{ m.nrev }}</td>
+      <td class="num">{{ m.size|human }}</td>
+      <td>{{ m.aliases or '' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

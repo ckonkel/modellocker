@@ -1,0 +1,374 @@
+"""Web UI and JSON API."""
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import Any, Callable
+import threading
+from urllib.parse import quote, urlparse
+
+import httpx
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from . import db, fetch, prune, sources
+from .config import CATEGORIES, EVAL_MODES, STATUSES, VARIANTS, Settings
+from .worker import Worker
+from . import benchmarks as benchmod
+from . import evals as evalmod
+from . import fit as fitmod
+
+HERE = Path(__file__).parent
+EDITABLE = ["name", "category", "publisher", "base_model", "variant", "modality", "license", "params",
+            "active_params", "context_len", "quant", "est_memory", "engines", "limitations", "priority",
+            "status", "retention_reason", "notes", "include_patterns", "eval_mode"]
+log = logging.getLogger("ai_library.web")
+
+
+def human(n: int | float | None) -> str:
+    n = float(n or 0)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1000 or unit == "TB":
+            return f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}"
+        n /= 1000
+    return f"{n:.1f} TB"
+
+
+class ThreadConn:
+    """One SQLite connection per thread (request handlers run in a thread pool)."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.local = threading.local()
+        db.connect(path).close()
+
+    def __getattr__(self, name: str):
+        c = getattr(self.local, "c", None)
+        if c is None:
+            c = self.local.c = db.connect(self.path)
+        return getattr(c, name)
+
+
+def default_notify(settings: Settings) -> Callable[[str], None] | None:
+    if not settings.notify_url:
+        return None
+
+    def send(text: str) -> None:
+        try:
+            httpx.post(settings.notify_url, json={"text": text}, timeout=15)
+        except Exception:
+            log.exception("notify failed")
+    return send
+
+
+def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Callable | None = None,
+               download: Callable | None = None, http_factory: Callable | None = None) -> FastAPI:
+    settings.ensure_dirs()
+    conn = ThreadConn(settings.db_path)
+    app = FastAPI(title="AI library", docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    templates = Jinja2Templates(directory=HERE / "templates")
+    templates.env.filters["human"] = human
+    templates.env.globals.update(CATEGORIES=CATEGORIES, STATUSES=STATUSES, VARIANTS=VARIANTS, EVAL_MODES=EVAL_MODES,
+                                 EVAL_DEFAULT=settings.evals, RUNNER=settings.runner_name)
+    runner = fitmod.Runner(settings.runner_name, settings.runner_vram_gb, settings.runner_ram_gb)
+
+    if api_factory is None:
+        from huggingface_hub import HfApi, hf_hub_download
+        api_factory = HfApi
+        download = hf_hub_download
+    if http_factory is None:
+        http_factory = lambda: httpx.Client(headers={"User-Agent": "ai-library/1.0"})  # noqa: E731
+
+    worker = Worker(settings, api_factory, download, http_factory, default_notify(settings))
+    app.state.worker = worker
+    app.state.conn = conn
+    if start_worker:
+        worker.start()
+
+    @app.middleware("http")
+    async def same_origin_posts(request: Request, call_next):
+        # Basic auth is sent by the browser on cross-site requests too; refuse POSTs from other origins.
+        if request.method == "POST":
+            origin = request.headers.get("origin") or request.headers.get("referer") or ""
+            host = request.headers.get("host", "")
+            if not origin or urlparse(origin).netloc != host:
+                return PlainTextResponse("cross-origin request refused", status_code=403)
+        return await call_next(request)
+
+    def render(request: Request, name: str, **ctx: Any) -> HTMLResponse:
+        unseen = conn.execute("SELECT COUNT(*) FROM events WHERE seen=0").fetchone()[0]
+        running = conn.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]
+        return templates.TemplateResponse(request, name, {"unseen": unseen, "running_jobs": running, **ctx})
+
+    def model_or_404(model_id: int):
+        m = conn.execute("SELECT * FROM models WHERE id=?", (model_id,)).fetchone()
+        if m is None:
+            raise HTTPException(404)
+        return m
+
+    def queue(kind: str, model_id: int | None, revision: str = "", revision_id: int | None = None) -> None:
+        conn.execute("INSERT INTO jobs(kind, model_id, revision_id, requested_revision, created_at, updated_at) "
+                     "VALUES (?,?,?,?,?,?)", (kind, model_id, revision_id, revision, db.now(), db.now()))
+
+    def model_fit(m) -> dict:
+        rev = conn.execute("SELECT id FROM revisions WHERE model_id=? AND status!='deleted' ORDER BY id DESC LIMIT 1",
+                           (m["id"],)).fetchone()
+        files = conn.execute("SELECT relpath, size FROM files WHERE revision_id=?", (rev["id"],)).fetchall() if rev else []
+        try:
+            est = float(m["est_memory"]) if m["est_memory"] else None
+        except ValueError:
+            est = None
+        return fitmod.assess(m["category"], [(f["relpath"], f["size"]) for f in files], est, runner)
+
+    def model_bench(m, fit: dict, rows) -> dict:
+        ev = evalmod.resolve(m["eval_mode"] or "", settings.evals, fit["level"], rows)
+        shown = ev["rows"]
+        url = next((r["url"] for r in shown if r["url"]), "")
+        tip = benchmod.tip(shown) if shown else ""
+        if ev["note"]:
+            tip = (ev["note"] + "\n" + tip).strip()
+        return {**ev, "summary": benchmod.summary(shown) if shown else "", "tip": tip, "url": url}
+
+    def back(url: str) -> RedirectResponse:
+        return RedirectResponse(url, status_code=303)
+
+    @app.get("/healthz")
+    def healthz():
+        conn.execute("SELECT 1").fetchone()
+        return {"ok": True, "worker": worker.is_alive() if start_worker else None}
+
+    @app.get("/", response_class=HTMLResponse)
+    def index(request: Request, q: str = "", category: str = "", status: str = ""):
+        sql = ("SELECT m.*, (SELECT COALESCE(SUM(size),0) FROM revisions r WHERE r.model_id=m.id AND r.status!='deleted') AS size, "
+               "(SELECT COUNT(*) FROM revisions r WHERE r.model_id=m.id AND r.status!='deleted') AS nrev, "
+               "(SELECT group_concat(a.name, ', ') FROM aliases a JOIN revisions r ON r.id=a.revision_id WHERE r.model_id=m.id) AS aliases "
+               "FROM models m WHERE m.status!='discovered'")
+        args: list[Any] = []
+        if q:
+            sql += " AND (m.name LIKE ? OR m.repo_id LIKE ? OR m.notes LIKE ? OR m.base_model LIKE ? OR m.publisher LIKE ?)"
+            args += [f"%{q}%"] * 5
+        if category:
+            sql += " AND (m.category=? OR m.category LIKE ?)"
+            args += [category, category + "/%"]
+        if status:
+            sql += " AND m.status=?"
+            args.append(status)
+        sql += " ORDER BY m.category, m.name"
+        models = conn.execute(sql, args).fetchall()
+        discovered = conn.execute("SELECT COUNT(*) FROM models WHERE status='discovered'").fetchone()[0]
+        fits = {m["id"]: model_fit(m) for m in models}
+        scores = benchmod.by_key(conn)
+        benches = {m["id"]: model_bench(m, fits[m["id"]], scores.get(m["key"])) for m in models}
+        return render(request, "index.html", models=models, fits=fits, benches=benches, q=q, category=category, status=status,
+                      discovered=discovered, usage=prune.usage(conn, settings))
+
+    @app.get("/add", response_class=HTMLResponse)
+    def add_form(request: Request, error: str = ""):
+        return render(request, "add.html", error=error)
+
+    @app.post("/add")
+    def add(source: str = Form(...), category: str = Form(...), include_patterns: str = Form(""),
+            variant: str = Form(""), priority: str = Form("normal"), notes: str = Form(""),
+            download_now: str = Form("")):
+        try:
+            src = sources.parse(source)
+        except ValueError as exc:
+            return back(f"/add?error={quote(str(exc))}")
+        if category not in CATEGORIES:
+            return back("/add?error=unknown category")
+        existing = conn.execute("SELECT id FROM models WHERE key=?", (src.key,)).fetchone()
+        if existing:
+            conn.execute("UPDATE models SET status=CASE WHEN status='discovered' THEN 'approved' ELSE status END, "
+                         "category=?, include_patterns=?, track=1 WHERE id=?", (category, include_patterns, existing["id"]))
+            model_id = existing["id"]
+        else:
+            cur = conn.execute(
+                "INSERT INTO models(key, source, repo_id, name, category, publisher, variant, priority, notes, "
+                "include_patterns, civitai_version, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (src.key, src.source, src.repo_id, src.name or src.repo_id, category,
+                 src.repo_id.split("/")[0] if src.source == "hf" else "", variant, priority, notes,
+                 include_patterns, src.revision if src.source == "civitai" else "", "approved", db.now()))
+            model_id = cur.lastrowid
+            db.event(conn, "added", src.key, model_id)
+        if download_now:
+            queue("download", model_id, src.revision if src.source == "hf" else "")
+        db.write_manifest(conn, settings.root)
+        return back(f"/model/{model_id}")
+
+    @app.get("/model/{model_id}", response_class=HTMLResponse)
+    def model_page(request: Request, model_id: int):
+        m = model_or_404(model_id)
+        revs = conn.execute("SELECT * FROM revisions WHERE model_id=? ORDER BY downloaded_at DESC", (model_id,)).fetchall()
+        files = {r["id"]: conn.execute("SELECT * FROM files WHERE revision_id=? ORDER BY relpath", (r["id"],)).fetchall()
+                 for r in revs if r["status"] != "deleted"}
+        aliases = conn.execute("SELECT a.*, r.revision FROM aliases a JOIN revisions r ON r.id=a.revision_id "
+                               "WHERE r.model_id=?", (model_id,)).fetchall()
+        events = conn.execute("SELECT * FROM events WHERE model_id=? ORDER BY id DESC LIMIT 50", (model_id,)).fetchall()
+        jobs = conn.execute("SELECT * FROM jobs WHERE model_id=? ORDER BY id DESC LIMIT 10", (model_id,)).fetchall()
+        fit = model_fit(m)
+        bench = model_bench(m, fit, benchmod.by_key(conn).get(m["key"]))
+        return render(request, "model.html", fit=fit, bench=bench, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs)
+
+    @app.post("/model/{model_id}/edit")
+    async def edit(request: Request, model_id: int):
+        model_or_404(model_id)
+        form = await request.form()
+        updates = {k: str(form[k]) for k in EDITABLE if k in form}
+        if updates.get("category") and updates["category"] not in CATEGORIES:
+            raise HTTPException(400, "unknown category")
+        if updates.get("status") and updates["status"] not in STATUSES:
+            raise HTTPException(400, "unknown status")
+        if updates.get("eval_mode") and updates["eval_mode"] not in EVAL_MODES:
+            raise HTTPException(400, "unknown eval mode")
+        updates["track"] = "1" if form.get("track") else "0"
+        conn.execute(f"UPDATE models SET {', '.join(k + '=?' for k in updates)} WHERE id=?", [*updates.values(), model_id])
+        db.write_manifest(conn, settings.root)
+        return back(f"/model/{model_id}")
+
+    @app.post("/model/{model_id}/download")
+    def download_latest(model_id: int, revision: str = Form("")):
+        m = model_or_404(model_id)
+        if m["status"] == "discovered":
+            conn.execute("UPDATE models SET status='approved', track=1 WHERE id=?", (model_id,))
+        queue("download", model_id, revision.strip())
+        return back("/jobs")
+
+    @app.post("/model/{model_id}/dismiss")
+    def dismiss(model_id: int):
+        m = model_or_404(model_id)
+        if m["status"] != "discovered":
+            raise HTTPException(400, "only discovered entries can be dismissed")
+        db.kv_set(conn, f"dismissed:{m['key']}", db.now())
+        conn.execute("DELETE FROM events WHERE model_id=?", (model_id,))
+        conn.execute("DELETE FROM models WHERE id=?", (model_id,))
+        return back("/discovered")
+
+    @app.post("/revision/{rev_id}/verify")
+    def verify(rev_id: int):
+        rev = conn.execute("SELECT * FROM revisions WHERE id=?", (rev_id,)).fetchone()
+        if rev is None:
+            raise HTTPException(404)
+        queue("verify", rev["model_id"], revision_id=rev_id)
+        return back("/jobs")
+
+    @app.post("/revision/{rev_id}/pin")
+    def pin(rev_id: int):
+        rev = conn.execute("SELECT * FROM revisions WHERE id=?", (rev_id,)).fetchone()
+        if rev is None:
+            raise HTTPException(404)
+        conn.execute("UPDATE revisions SET pinned=1-pinned WHERE id=?", (rev_id,))
+        db.write_manifest(conn, settings.root)
+        return back(f"/model/{rev['model_id']}")
+
+    @app.post("/alias")
+    def set_alias(name: str = Form(...), profile: str = Form("default"), revision_id: int = Form(...)):
+        rev = conn.execute("SELECT * FROM revisions WHERE id=? AND status='present'", (revision_id,)).fetchone()
+        name, profile = name.strip().lower(), (profile.strip().lower() or "default")
+        if rev is None or not name:
+            raise HTTPException(400, "alias needs a name and a present revision")
+        conn.execute("INSERT INTO aliases(name, profile, revision_id, updated_at) VALUES (?,?,?,?) "
+                     "ON CONFLICT(name, profile) DO UPDATE SET revision_id=excluded.revision_id, updated_at=excluded.updated_at",
+                     (name, profile, revision_id, db.now()))
+        db.event(conn, "alias", f"{name} [{profile}] -> {rev['path']}", rev["model_id"])
+        db.write_manifest(conn, settings.root)
+        return back(f"/model/{rev['model_id']}")
+
+    @app.post("/alias/delete")
+    def delete_alias(name: str = Form(...), profile: str = Form(...)):
+        conn.execute("DELETE FROM aliases WHERE name=? AND profile=?", (name, profile))
+        db.write_manifest(conn, settings.root)
+        return back("/aliases")
+
+    @app.get("/aliases", response_class=HTMLResponse)
+    def aliases_page(request: Request):
+        rows = conn.execute("SELECT a.*, r.path, r.revision, m.id AS model_id, m.name AS model_name FROM aliases a "
+                            "JOIN revisions r ON r.id=a.revision_id JOIN models m ON m.id=r.model_id "
+                            "ORDER BY a.name, a.profile").fetchall()
+        return render(request, "aliases.html", rows=rows)
+
+    @app.get("/discovered", response_class=HTMLResponse)
+    def discovered_page(request: Request):
+        rows = conn.execute("SELECT * FROM models WHERE status='discovered' ORDER BY created_at DESC").fetchall()
+        return render(request, "discovered.html", rows=rows)
+
+    @app.get("/jobs", response_class=HTMLResponse)
+    def jobs_page(request: Request):
+        rows = conn.execute("SELECT j.*, m.name AS model_name FROM jobs j LEFT JOIN models m ON m.id=j.model_id "
+                            "ORDER BY j.id DESC LIMIT 100").fetchall()
+        progress = {}
+        for j in rows:
+            if j["status"] == "running" and j["staging"] and Path(j["staging"]).exists():
+                progress[j["id"]] = fetch.tree_size(Path(j["staging"]))
+        active = any(j["status"] in ("queued", "running") for j in rows)
+        return render(request, "jobs.html", rows=rows, progress=progress, active=active)
+
+    @app.post("/jobs/{job_id}/retry")
+    def retry(job_id: int):
+        conn.execute("UPDATE jobs SET status='queued', message='', updated_at=? WHERE id=? AND status='failed'",
+                     (db.now(), job_id))
+        return back("/jobs")
+
+    @app.get("/updates", response_class=HTMLResponse)
+    def updates_page(request: Request):
+        events = conn.execute("SELECT e.*, m.name AS model_name FROM events e LEFT JOIN models m ON m.id=e.model_id "
+                              "ORDER BY e.id DESC LIMIT 300").fetchall()
+        conn.execute("UPDATE events SET seen=1 WHERE seen=0")
+        flagged = conn.execute("SELECT * FROM models WHERE upstream_state IN "
+                               "('update-available','removed','gated','disabled','check-failed') ORDER BY name").fetchall()
+        summary = json.loads(db.kv_get(conn, "last_watch_summary") or "{}")
+        return render(request, "updates.html", events=events, flagged=flagged,
+                      last=db.kv_get(conn, "last_watch"), summary=summary, authors=settings.watch_authors)
+
+    @app.post("/updates/run")
+    def run_watch():
+        worker.watch_now.set()
+        return back("/updates")
+
+    @app.get("/storage", response_class=HTMLResponse)
+    def storage_page(request: Request, error: str = ""):
+        return render(request, "storage.html", usage=prune.usage(conn, settings),
+                      cands=prune.candidates(conn, settings.keep_revisions), keep=settings.keep_revisions, error=error)
+
+    @app.post("/storage/delete/{rev_id}")
+    def storage_delete(rev_id: int, confirm: str = Form("")):
+        try:
+            prune.delete_revision(settings, conn, rev_id, confirm.strip())
+        except fetch.FetchError as exc:
+            return back(f"/storage?error={quote(str(exc))}")
+        db.write_manifest(conn, settings.root)
+        return back("/storage")
+
+    @app.get("/files/{rev_id}/{relpath:path}")
+    def get_file(rev_id: int, relpath: str):
+        rev = conn.execute("SELECT * FROM revisions WHERE id=? AND status!='deleted'", (rev_id,)).fetchone()
+        if rev is None:
+            raise HTTPException(404)
+        base = (settings.root / rev["path"]).resolve()
+        target = (base / relpath).resolve()
+        if base not in target.parents or not target.is_file():
+            raise HTTPException(404)
+        conn.execute("UPDATE models SET last_used=? WHERE id=?", (db.now(), rev["model_id"]))
+        return FileResponse(target, filename=target.name)
+
+    @app.get("/card/{rev_id}", response_class=HTMLResponse)
+    def card(request: Request, rev_id: int, file: str = "README.md"):
+        rev = conn.execute("SELECT r.*, m.name FROM revisions r JOIN models m ON m.id=r.model_id WHERE r.id=?",
+                           (rev_id,)).fetchone()
+        if rev is None:
+            raise HTTPException(404)
+        base = (settings.root / rev["path"]).resolve()
+        target = (base / file).resolve()
+        if base not in target.parents or not target.is_file():
+            raise HTTPException(404)
+        text = target.read_text(encoding="utf-8", errors="replace")[:200_000]
+        return render(request, "card.html", rev=rev, file=file, text=text)  # shown escaped, never rendered as HTML
+
+    @app.get("/api/export")
+    def api_export():
+        return JSONResponse(db.export(conn))
+
+    return app

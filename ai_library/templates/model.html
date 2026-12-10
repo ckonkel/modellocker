@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}{{ m.name }} · AI library{% endblock %}
+{% block body %}
+<h1>{{ m.name }} <span class="pill s-{{ m.status }}">{{ m.status }}</span> <span class="pill u-{{ m.upstream_state }}">upstream: {{ m.upstream_state }}</span></h1>
+<div class="fitbox fit-{{ fit.level }}"><span class="fit">{{ fit.mark }}</span> <span>{{ fit.tip.splitlines()[0] }}</span>
+  {% if fit.tip.splitlines()|length > 1 %}<ul>{% for line in fit.tip.splitlines()[1:] %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}</div>
+{% if m.notes %}<p class="lead">{{ m.notes }}</p>{% endif %}
+{% if bench.mode == 'off' %}<p class="muted small">Evals are off for this model{% if bench.inherited %} (library default){% endif %}.</p>
+{% elif bench.rows or bench.note %}<section class="bench-box"><h3>{{ 'Local evals' if bench.local else 'Published scores' }}
+  <span class="muted small">eval mode: {{ bench.mode }}{% if bench.inherited %} (library default){% endif %}</span></h3>
+{% if bench.note %}<p class="note">{{ bench.note|capitalize }}.</p>{% endif %}
+{% if bench.rows %}
+<table class="compact"><thead><tr><th>Benchmark</th><th>Score</th><th>Source</th><th>Applies to</th></tr></thead><tbody>
+{% for r in bench.rows %}<tr><td>{{ r.name }}</td><td><b>{{ r.value }}</b></td>
+<td>{% if r.url %}<a href="{{ r.url }}" target="_blank" rel="noreferrer noopener">{{ r.source or 'source' }} ↗</a>{% else %}{{ r.source }}{% endif %}{% if r.self_reported %} <span class="muted">(self-reported)</span>{% endif %}</td>
+<td>{{ r.basis or 'this model' }}</td></tr>{% endfor %}
+</tbody></table>
+<p class="muted small">Scores are for the upstream model at full precision, not the quantized file stored here.</p>{% endif %}</section>{% endif %}
+<p class="sub">
+  {% if m.source == 'hf' %}<a href="https://huggingface.co/{{ m.repo_id }}" rel="noreferrer noopener" target="_blank">huggingface.co/{{ m.repo_id }}</a>
+  {% else %}<a href="https://civitai.com/models/{{ m.repo_id }}" rel="noreferrer noopener" target="_blank">civitai.com/models/{{ m.repo_id }}</a>{% endif %}
+  · {{ m.category }}{% if m.license %} · license: {{ m.license }}{% endif %}
+  {% if m.last_checked %} · checked {{ m.last_checked[:10] }}{% endif %}
+</p>
+
+<form method="post" action="/model/{{ m.id }}/download" class="inline">
+  <input name="revision" placeholder="latest (or a commit / version id)">
+  <button>{% if revs %}Download newest revision{% else %}Download{% endif %}</button>
+</form>
+{% if m.status == 'discovered' %}
+<form method="post" action="/model/{{ m.id }}/dismiss" class="inline"><button class="ghost">Dismiss</button></form>
+{% endif %}
+
+<h2>Revisions</h2>
+{% if not revs %}<p class="empty">Not downloaded yet.</p>{% endif %}
+{% for r in revs %}
+<div class="card {% if r.status != 'present' %}dim{% endif %}">
+  <div class="card-head">
+    <code>{{ r.revision[:12] }}</code>
+    <span>{{ r.size|human }}</span>
+    <span>{{ r.downloaded_at[:10] }}</span>
+    <span class="pill r-{{ r.status }}">{{ r.status }}</span>
+    {% if r.quarantined %}<span class="pill warn">quarantined (pickle)</span>{% endif %}
+    {% if r.pinned %}<span class="pill">pinned</span>{% endif %}
+    {% if r.last_verified %}<span class="sub">verified {{ r.last_verified[:10] }}</span>{% endif %}
+  </div>
+  {% if r.status != 'deleted' %}
+  <div class="sub">Path on the share: <code>{{ r.path }}</code></div>
+  <table class="files">
+    {% for f in files[r.id] %}
+    <tr>
+      <td><a href="/files/{{ r.id }}/{{ f.relpath }}">{{ f.relpath }}</a>
+        {% if f.relpath.lower().endswith('.md') or f.relpath.lower().startswith('license') or f.relpath.endswith('.json') %}
+          · <a href="/card/{{ r.id }}?file={{ f.relpath|urlencode }}">view</a>{% endif %}</td>
+      <td class="num">{{ f.size|human }}</td>
+      <td class="sub" title="{{ f.sha256 }}">{{ f.upstream_check }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <div class="actions">
+    <form method="post" action="/revision/{{ r.id }}/verify" class="inline"><button class="ghost">Re-verify checksums</button></form>
+    <form method="post" action="/revision/{{ r.id }}/pin" class="inline"><button class="ghost">{{ 'Unpin' if r.pinned else 'Pin (never prune)' }}</button></form>
+    {% if r.status == 'present' %}
+    <form method="post" action="/alias" class="inline">
+      <input type="hidden" name="revision_id" value="{{ r.id }}">
+      <input name="name" placeholder="alias, e.g. best-coding" size="16">
+      <input name="profile" placeholder="profile (default)" size="12">
+      <button class="ghost">Set alias</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endfor %}
+
+{% if aliases %}
+<h2>Aliases</h2>
+<ul>{% for a in aliases %}<li><b>{{ a.name }}</b> [{{ a.profile }}] → <code>{{ a.revision[:12] }}</code></li>{% endfor %}</ul>
+{% endif %}
+
+<h2>Details</h2>
+<form method="post" action="/model/{{ m.id }}/edit" class="grid">
+  {% for field, label in [("name","Name"),("publisher","Publisher"),("base_model","Upstream base model"),("modality","Modality"),
+     ("license","License"),("params","Parameters"),("active_params","Active parameters"),("context_len","Context length"),
+     ("quant","Quantization"),("est_memory","Expected RAM / VRAM"),("engines","Tested engines"),
+     ("retention_reason","Reason for keeping"),("include_patterns","File patterns")] %}
+    <label>{{ label }}<input name="{{ field }}" value="{{ m[field] or '' }}"></label>
+  {% endfor %}
+  <label>Category <select name="category">{% for c in CATEGORIES %}<option {% if c == m.category %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+  <label>Variant <select name="variant">{% for v in VARIANTS %}<option {% if v == m.variant %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label>Status <select name="status">{% for s in STATUSES %}<option {% if s == m.status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <label>Evals <select name="eval_mode"><option value="" {% if not m.eval_mode %}selected{% endif %}>library default ({{ EVAL_DEFAULT }})</option>{% for e in EVAL_MODES %}<option {% if e == m.eval_mode %}selected{% endif %}>{{ e }}</option>{% endfor %}</select></label>
+  <label>Priority <select name="priority">{% for p in ["low","normal","high","critical"] %}<option {% if p == m.priority %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+  <label class="wide">Known limitations<textarea name="limitations" rows="2">{{ m.limitations or '' }}</textarea></label>
+  <label class="wide">Notes<textarea name="notes" rows="3">{{ m.notes or '' }}</textarea></label>
+  <label class="check"><input type="checkbox" name="track" value="1" {% if m.track %}checked{% endif %}> Check upstream weekly</label>
+  <button>Save details</button>
+</form>
+
+{% if jobs %}
+<h2>Recent jobs</h2>
+<ul>{% for j in jobs %}<li>#{{ j.id }} {{ j.kind }} <span class="pill j-{{ j.status }}">{{ j.status }}</span> {{ j.message }}</li>{% endfor %}</ul>
+{% endif %}
+{% if events %}
+<h2>History</h2>
+<ul class="events">{% for e in events %}<li><span class="sub">{{ e.at[:16] }}</span> <b>{{ e.kind }}</b> {{ e.detail }}</li>{% endfor %}</ul>
+{% endif %}
+{% endblock %}
