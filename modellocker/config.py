@@ -35,6 +35,22 @@ def _int(name: str, default: int) -> int:
     return int(raw) if raw else default
 
 
+def _hours(text: str) -> tuple[int, int] | None:
+    """'1-6' -> (1, 6): background work only from 01:00 to 06:00. '' -> any time."""
+    m = re.fullmatch(r"\s*(\d{1,2})\s*-\s*(\d{1,2})\s*", text or "")
+    if not m or text.strip() == "":
+        return None
+    a, b = int(m.group(1)) % 24, int(m.group(2)) % 24
+    return (a, b) if a != b else None
+
+
+def in_window(hours: tuple[int, int] | None, hour: int) -> bool:
+    if hours is None:
+        return True
+    a, b = hours
+    return a <= hour < b if a < b else (hour >= a or hour < b)   # 22-6 wraps midnight
+
+
 def _bool(name: str, default: bool) -> bool:
     raw = os.environ.get(name, "").strip().lower()
     return default if not raw else raw in ("1", "true", "yes", "on")
@@ -120,6 +136,9 @@ class Settings:
     verify_days: int = 90                   # re-hash every archived file this often (0 = never)
     fetch_pictures: bool = True             # publisher logos, stored in <library>/assets
     starter_list: Path | None = STARTER_LIST  # vetted models offered on /starter
+    update_check: bool = True               # look for a newer ModelLocker once a day
+    host_library: str = ""                  # where /library is on the host, for tools running on the same computer
+    maintenance_hours: tuple[int, int] | None = None   # (start, end) local hours for re-hashing, pruning, snapshots
     evals: str = "published"              # default eval mode; a model can override it
     runner_name: str = "your PC"          # the machine models are meant to run on
     runner_vram_gb: float = 12.8
@@ -168,6 +187,9 @@ class Settings:
             watch_interval_hours=_int("MODELLOCKER_WATCH_HOURS", 24 * 7),
             verify_days=_int("MODELLOCKER_VERIFY_DAYS", 90),
             fetch_pictures=_bool("MODELLOCKER_PICTURES", True),
+            update_check=_bool("MODELLOCKER_UPDATE_CHECK", True),
+            host_library=os.environ.get("MODELLOCKER_HOST_LIBRARY", "").strip().rstrip("/"),
+            maintenance_hours=_hours(os.environ.get("MODELLOCKER_MAINTENANCE_HOURS", "")),
             starter_list=Path(os.environ["MODELLOCKER_STARTER_LIST"]) if os.environ.get("MODELLOCKER_STARTER_LIST") else STARTER_LIST,
             evals=_choice("MODELLOCKER_EVALS", EVAL_MODES, "published"),
             runner_name=os.environ.get("MODELLOCKER_RUNNER_NAME", "").strip() or "your PC",

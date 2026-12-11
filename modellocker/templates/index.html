@@ -55,7 +55,7 @@
 {% if discovered %}<p class="note"><a href="/discovered">{{ discovered }} new model{{ 's' if discovered != 1 }} from authors you follow</a> waiting for review.</p>{% endif %}
 
 {% macro avatar(m, size='') -%}{% set lg = logo_of(m) -%}
-<span class="avatar {{ size }}" title="{{ lg.name }}">{% if lg.url %}<img src="{{ lg.url }}" alt="" loading="lazy">{% else %}<span class="mono" style="background: {{ lg.color }}">{{ lg.initials }}</span>{% endif %}</span>
+<span class="avatar {{ size }}" title="{{ lg.name }}">{% if lg.url %}<img src="{{ lg.url }}" alt="" loading="lazy">{% else %}<span class="mono">{{ lg.initials }}</span>{% endif %}</span>
 {%- endmacro %}
 {% macro seal(m) -%}
 {% if m.ncorrupt %}<span class="seal bad" title="A file no longer matches its SHA-256. Open the model to repair it.">{{ icon('shield') }} damaged</span>

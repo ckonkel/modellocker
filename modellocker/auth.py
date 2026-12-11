@@ -24,7 +24,7 @@ from . import db
 
 COOKIE = "ail_session"
 SESSION_DAYS = 30
-OPEN_PATHS = ("/login", "/logout", "/static/", "/healthz", "/machines/report.sh", "/machines/report.ps1")
+OPEN_PATHS = ("/login", "/logout", "/static/", "/healthz", "/llms.txt", "/machines/report.sh", "/machines/report.ps1")
 DOWNLOAD_PATHS = ("/hf/", "/hf", "/v2/", "/v2", "/files/", "/dl/", "/comfyui/")
 ITERATIONS = 310_000
 
@@ -123,7 +123,7 @@ def install(app: FastAPI, conn, settings, render) -> None:
                                 headers={"WWW-Authenticate": 'Bearer realm="modellocker"'})
         if valid_session(conn, request.cookies.get(COOKIE)):
             return await call_next(request)
-        if path.startswith("/api/"):
+        if path.startswith(("/api/", "/v1/")):
             if has_key(request):
                 return await call_next(request)
             return JSONResponse({"error": "sign in or send an API key"}, status_code=401)

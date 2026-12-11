@@ -159,16 +159,12 @@ def test_locked_models_keep_their_version(client):
     # adding it again (say from Explore) does not unlock it
     c.post("/add", data={"source": "org/Model-GGUF", "category": "llm/general"}, headers=H)
     assert conn.execute("SELECT track FROM models WHERE id=?", (mid,)).fetchone()[0] == 0
-    r = c.post(f"/model/{mid}/lock", data={"locked": "0"}, headers=H, follow_redirects=False)
-    assert r.headers["location"].endswith("?lock=wait")                   # too soon after locking: refused
-    assert conn.execute("SELECT track FROM models WHERE id=?", (mid,)).fetchone()[0] == 0
-    assert "Wait a few seconds" in c.get(r.headers["location"]).text
-    conn.execute("UPDATE events SET at='2020-01-01T00:00:00+00:00' WHERE kind IN ('locked','unlocked')")
+    assert 'data-confirm="Unlock' in c.get(f"/model/{mid}").text      # unlocking asks first
     r = c.post(f"/model/{mid}/lock", data={"locked": "0"}, headers=H, follow_redirects=False)
     assert r.headers["location"].endswith("?lock=unlocked")
     assert conn.execute("SELECT track FROM models WHERE id=?", (mid,)).fetchone()[0] == 1
     page = c.get(r.headers["location"]).text
-    assert "data-cooldown" in page and "Update checks are back on" in page and 'role="tooltip"' in page
+    assert "data-confirm" not in page.split('class="inline lock-form"')[1][:20] and "Update checks are back on" in page and 'role="tooltip"' in page
 
 
 def test_lock_when_adding(client):

@@ -173,6 +173,11 @@ CREATE TABLE IF NOT EXISTS backups (       -- off-site copies (S3) of a revision
   at TEXT NOT NULL,
   PRIMARY KEY (revision_id, target)
 );
+CREATE TABLE IF NOT EXISTS source_keys (  -- tokens for model sources, set from the UI, API or CLI; never shown again
+  name TEXT PRIMARY KEY,               -- huggingface | civitai
+  value TEXT NOT NULL,
+  set_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS machines (     -- computers that run the models; each one decides the fit marks for it
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,           -- also the alias profile for this machine
@@ -220,7 +225,9 @@ ADDED_COLUMNS = [("models", "eval_mode", "TEXT DEFAULT ''"),
                  ("models", "location", "TEXT DEFAULT ''"),
                  ("machines", "gpus", "TEXT DEFAULT ''"),        # JSON [{name, vram_gb, bw}]; '' = one card of vram_gb
                  ("machines", "ram_kind", "TEXT DEFAULT ''"),    # '' | ddr4 | ddr5 | ddr5-4 | server (fit.RAM_KINDS)
-                 ("machines", "ram_bw", "REAL DEFAULT 0")]       # GB/s measured or reported; 0 = from ram_kind
+                 ("machines", "ram_bw", "REAL DEFAULT 0"),       # GB/s measured or reported; 0 = from ram_kind
+                 ("machines", "local", "INTEGER DEFAULT 0"),     # ModelLocker runs on this computer too
+                 ("machines", "runner_url", "TEXT DEFAULT ''")]  # its OpenAI-compatible server (llama-swap, Ollama...)
 
 
 def migrate(conn: sqlite3.Connection) -> None:

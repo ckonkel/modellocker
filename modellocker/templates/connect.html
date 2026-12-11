@@ -128,6 +128,79 @@
   </form>
 </div>
 
+<h2 id="harnesses">Harnesses (OpenAI API)</h2>
+<p class="sub">OpenHands, Continue, Open WebUI, aider and anything else that speaks the OpenAI API can use
+  <code>{{ base }}/v1</code>. It lists your archived models and hands each request to the model server on a machine,
+  which loads the model from this archive. {% if not runner_machines %}<b>First give a machine its model server</b> on
+  <a href="/machines">Machines</a> (llama-swap, Ollama, LM Studio or vLLM).{% else %}Model servers:
+  {% for r in runner_machines %}<b>{{ r.name }}</b> <code>{{ r.runner_url }}</code>{{ ', ' if not loop.last }}{% endfor %}.{% endif %}</p>
+<div class="cols2">
+  <section class="panel" data-tabs="harness">
+    <div class="tabs">
+      <button type="button" data-tab="any" class="on">Any client</button>
+      <button type="button" data-tab="openhands">OpenHands</button>
+      <button type="button" data-tab="continue">Continue</button>
+      <button type="button" data-tab="aider">aider</button>
+    </div>
+    <div class="tabpane on" data-pane="any">
+      {{ cmd('OPENAI_BASE_URL=' ~ base ~ '/v1
+OPENAI_API_KEY=<key, or anything if keys are off>') }}
+      <p class="sub">Model names are aliases (<code>best-coding</code>) or repo ids. Add <code>@machine</code> or the header
+        <code>X-ModelLocker-Machine</code> to choose where it runs; otherwise the default machine.</p>
+    </div>
+    <div class="tabpane" data-pane="openhands">
+      {{ cmd('LLM_MODEL=openai/best-coding
+LLM_BASE_URL=' ~ base ~ '/v1
+LLM_API_KEY=<key>') }}
+      <p class="sub">Or in Settings > LLM > Advanced: custom model <code>openai/best-coding</code>, base URL as above.</p>
+    </div>
+    <div class="tabpane" data-pane="continue">
+      {{ cmd('models:
+  - name: best-coding
+    provider: openai
+    model: best-coding
+    apiBase: ' ~ base ~ '/v1
+    apiKey: <key>') }}
+      <p class="sub">In <code>~/.continue/config.yaml</code>.</p>
+    </div>
+    <div class="tabpane" data-pane="aider">
+      {{ cmd('aider --model openai/best-coding --openai-api-base ' ~ base ~ '/v1 --openai-api-key <key>') }}
+    </div>
+  </section>
+  <section class="panel">
+    <h3>Model servers</h3>
+    <p class="sub"><b>Ollama</b>: nothing to set up. ModelLocker has it pull the model from the archive the first time,
+      then forwards requests.</p>
+    <p class="sub"><b>llama-swap</b> (llama.cpp that loads models on demand): ModelLocker writes its config, with every
+      archived GGUF that fits under the same names. On the machine:</p>
+    {{ cmd('curl -o config.yaml "' ~ base ~ '/api/llama-swap.yaml?machine=' ~ (runner_machines[0].name if runner_machines else RUNNER) ~ '"') }}
+    <p class="sub">Models download from the archive on first use; on <a href="https://github.com/spoisseroux/modellocker/blob/main/docs/same-machine.md">the same computer</a>
+      they load in place. <b>LM Studio</b> and <b>vLLM</b> work with the names they already have.</p>
+  </section>
+</div>
+
+<h2 id="sources">Source tokens</h2>
+<p class="sub">Only needed for gated models and sign-in-only downloads. Saved here they're never shown again; an
+  environment variable (<code>HF_TOKEN</code>, <code>CIVITAI_TOKEN</code>) takes precedence. Agents can set them with
+  <code>set_source_key</code>.</p>
+{% if source_msg %}<p class="note">{{ source_msg }}</p>{% endif %}
+<div class="cols2">
+  {% for s in sources %}
+  <form method="post" action="/connect/sources" class="panel stackform">
+    <h3>{{ s.label }} {% if s.configured %}<span class="pill ok">set{% if s.ends_with %} · …{{ s.ends_with }}{% endif %}</span>{% else %}<span class="pill">not set</span>{% endif %}</h3>
+    <p class="sub">{{ s.why }} <a href="{{ s.get_one_at }}" rel="noopener">Get a token</a>.</p>
+    <input type="hidden" name="name" value="{{ s.name }}">
+    {% if s.from == 'environment' %}<p class="sub">Set by <code>{{ s.env }}</code> in the environment.</p>
+    {% else %}<input name="value" type="password" autocomplete="off" placeholder="paste a token" aria-label="{{ s.label }} token">{% endif %}
+    <div class="actions">
+      {% if s.from != 'environment' %}<button name="action" value="save">Save</button>{% endif %}
+      {% if s.configured %}<button class="ghost" name="action" value="test">Test</button>{% endif %}
+      {% if s.from == 'saved' %}<button class="ghost" name="action" value="clear">Remove</button>{% endif %}
+    </div>
+  </form>
+  {% endfor %}
+</div>
+
 <h2>Agent activity</h2>
 {% if log %}
 <table>

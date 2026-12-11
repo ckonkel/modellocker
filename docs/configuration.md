@@ -30,6 +30,9 @@ After changing either file, run `docker compose up -d`.
 | `MODELLOCKER_S3_URL`, `_ENDPOINT`, `_REGION`, `_AUTO` | `.env` | | off-site copies ([storage](storage.md)) |
 | `MODELLOCKER_PRUNE`, `_PRUNE_GRACE_DAYS` | `.env` | off, 7 | scheduled pruning ([keeping current](keeping-current.md)) |
 | `MODELLOCKER_REGISTRY_SNAPSHOTS` | `.env` | 14 | daily registry copies kept, 0 = off ([storage](storage.md#if-the-registry-is-lost)) |
+| `MODELLOCKER_UPDATE_CHECK` | `.env` | 1 | look for a new ModelLocker release once a day, 0 = off ([upgrading](upgrading.md)) |
+| `MODELLOCKER_MAINTENANCE_HOURS` | `.env` | any time | e.g. `2-6`: re-hashing, pruning and snapshots only then ([same machine](same-machine.md)) |
+| `MODELLOCKER_HOST_LIBRARY` | Compose | `MODELLOCKER_MODELS_DIR` | the archive's path on the host, for **This computer** commands |
 | `MODELLOCKER_PASSWORD_HASH` | `modellocker.env` | | enables sign-in; wrap the hash in single quotes ([security](security.md)) |
 | `MODELLOCKER_PASSWORD` | `modellocker.env` | | plain password, hashed at startup; use instead of the hash |
 | `MODELLOCKER_CAP_GB` | `modellocker.env` | 1000 | downloads stop before the archive passes this size |

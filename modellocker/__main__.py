@@ -52,6 +52,35 @@ if len(sys.argv) > 1 and sys.argv[1] == "keys":
         print(f"revoked {agent.revoke_key(conn, a.name_or_prefix)} key(s)")
     sys.exit(0)
 
+if len(sys.argv) > 1 and sys.argv[1] == "source-key":
+    from . import db, sourcekeys
+    ap = argparse.ArgumentParser(prog="python -m modellocker source-key",
+                                 description="Tokens for model sources. The token is read from standard input, never "
+                                             "from the command line, so it stays out of shell history.")
+    ap.add_argument("action", choices=["set", "remove", "list"])
+    ap.add_argument("source", nargs="?", choices=list(sourcekeys.SOURCES))
+    a = ap.parse_args(sys.argv[2:])
+    settings = Settings.from_env()
+    conn = db.connect(settings.db_path)
+    sourcekeys.apply(conn, settings)
+    if a.action == "list":
+        for s in sourcekeys.status(conn, settings):
+            print(f"{s['name']:<12} {'set' if s['configured'] else 'not set':<8} {s['from'] or ''}")
+    elif not a.source:
+        sys.exit("which source? " + ", ".join(sourcekeys.SOURCES))
+    else:
+        token = "" if a.action == "remove" else sys.stdin.readline().strip()
+        if a.action == "set" and not token:
+            sys.exit("no token on standard input, e.g.: printf %s \"$HF_TOKEN\" | ... source-key set huggingface")
+        sourcekeys.save(conn, settings, a.source, token)
+        print(f"{a.source} token {'removed' if a.action == 'remove' else 'saved'}")
+    sys.exit(0)
+if len(sys.argv) > 1 and sys.argv[1] == "status":
+    import json
+    from fastapi.testclient import TestClient
+    print(json.dumps(TestClient(create_app(Settings.from_env(), start_worker=False)).get("/api/status").json(), indent=1))
+    sys.exit(0)
+
 try:
     app = create_app(Settings.from_env())
 except PermissionError as exc:

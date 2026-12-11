@@ -244,6 +244,26 @@ TOOLS += [
          "min_gain": _s("number", "Points a challenger must win by"), "fit": {"type": "string", "enum": ["gpu", "offload", "any"]},
          "soak_hours": _s("number", "Minimum age of a new revision before switching (default 24)")}}},
 ]
+TOOLS += [
+    {"name": "server_status", "scope": "read", "readOnly": True,
+     "description": "This ModelLocker: version, whether a newer release is out and the command to upgrade, storage "
+                    "used and free, queued jobs, which sources have keys configured, and the setup steps still to do.",
+     "inputSchema": {"type": "object", "properties": {"check_now": _s("boolean", "Look for a new release now instead of using the daily check")}}},
+]
+TOOLS += [
+    {"name": "list_sources", "scope": "read", "readOnly": True,
+     "description": "Model sources that take a token (Hugging Face, Civitai): whether one is set, where from, what it "
+                    "unlocks and where to get one. Tokens are never returned.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "set_source_key", "scope": "mutate",
+     "description": "Save a source token (e.g. a Hugging Face read token) so gated and sign-in-only models can be "
+                    "downloaded. An empty value removes the saved token. Environment variables still win.",
+     "inputSchema": {"type": "object", "required": ["source", "token"], "properties": {
+         "source": {"type": "string", "enum": ["huggingface", "civitai"]}, "token": _s("string", "The token; empty to remove")}}},
+    {"name": "test_source_key", "scope": "read", "readOnly": True,
+     "description": "Check that the saved token works (Hugging Face reports the account it belongs to).",
+     "inputSchema": {"type": "object", "required": ["source"], "properties": {"source": {"type": "string", "enum": ["huggingface", "civitai"]}}}},
+]
 BY_NAME = {t["name"]: t for t in TOOLS}
 
 

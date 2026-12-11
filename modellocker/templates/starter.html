@@ -26,7 +26,7 @@
   </div>
   {% for label, rows in groups.items() %}{% set k = rows[0].kind %}
   <section class="starter-group" style="--k: {{ k.color }}">
-    <h2><span class="kind">{{ icon(k.icon) }}{{ label }}</span></h2>
+    <h2>{{ icon(k.icon) }}{{ label }}</h2>
     <div class="starter-list">
     {% for r in rows %}{% set have = r.action != 'queue' %}
       <label class="srow{{ ' have' if have }}">

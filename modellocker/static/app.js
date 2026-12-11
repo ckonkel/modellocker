@@ -23,17 +23,27 @@ document.querySelectorAll("[data-tabs]").forEach((group) => {
   if (btn) btn.click();
 });
 
-// A button that just did something stays disabled for a few seconds, so a double click can't undo it.
-document.querySelectorAll("button[data-cooldown]").forEach((btn) => {
-  const label = btn.querySelector("[data-label]") || btn;
-  const text = label.textContent;
-  let left = parseInt(btn.dataset.cooldown, 10) || 0;
-  const tick = () => {
-    if (left <= 0) { btn.disabled = false; label.textContent = text; return; }
-    btn.disabled = true; label.textContent = `${text} (${left})`; left -= 1; setTimeout(tick, 1000);
-  };
-  tick();
-});
+// Forms that need a yes first: data-confirm (title), data-confirm-body, data-confirm-ok, data-confirm-danger.
+(() => {
+  const dlg = document.getElementById("confirm");
+  if (!dlg) return;
+  document.addEventListener("submit", (e) => {
+    const form = e.target;
+    if (!form.matches("[data-confirm]") || form.dataset.confirmed) return;
+    e.preventDefault();
+    dlg.querySelector("[data-title]").textContent = form.dataset.confirm;
+    dlg.querySelector("[data-body]").textContent = form.dataset.confirmBody || "";
+    const ok = dlg.querySelector("[data-ok]");
+    ok.textContent = form.dataset.confirmOk || "OK";
+    ok.classList.toggle("danger", "confirmDanger" in form.dataset);
+    dlg.onclose = () => {
+      if (dlg.returnValue === "ok") { form.dataset.confirmed = "1"; form.requestSubmit(); }
+    };
+    dlg.returnValue = "";
+    dlg.showModal();
+    ok.focus();
+  }, true);
+})();
 
 // Machine form: picking a known card fills its memory; add and remove GPU rows; shared-memory machines hide them.
 document.querySelectorAll("[data-machine-form]").forEach((form) => {
@@ -86,4 +96,24 @@ document.querySelectorAll("[data-starter]").forEach((form) => {
     update();
   });
   update();
+});
+
+// Appearance: Auto follows the system; Light or Dark is saved in this browser.
+document.querySelectorAll("[data-theme-switch]").forEach((group) => {
+  const root = document.documentElement;
+  const show = () => {
+    const now = root.dataset.theme || "auto";
+    group.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.set === now)));
+  };
+  group.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-set]");
+    if (!b) return;
+    const v = b.dataset.set;
+    if (v === "auto") delete root.dataset.theme; else root.dataset.theme = v;
+    try { v === "auto" ? localStorage.removeItem("ml-theme") : localStorage.setItem("ml-theme", v); } catch (_) {}
+    const dark = v === "dark" || (v === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", dark ? "#1a1b1d" : "#ffffff"));
+    show();
+  });
+  show();
 });

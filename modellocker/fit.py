@@ -20,6 +20,7 @@ from typing import Iterable
 from .fetch import is_weight
 
 OS_RESERVE_GB = 12.0          # leave room for the OS, browser, ComfyUI/Ollama themselves
+SELF_RESERVE_GB = 2.0     # ModelLocker on the same computer: ~0.2 GB idle, up to ~2 GB while downloading
 PER_GPU_RESERVE_GB = 0.3      # each extra card in a split keeps its own context and buffers
 EFFICIENCY = 0.65             # share of theoretical bandwidth real engines reach
 RAM_BW_GUESS = 60.0           # GB/s, dual-channel DDR4/DDR5 desktop, when nothing better is known
@@ -84,6 +85,7 @@ class Runner:
     gpus: tuple[Gpu, ...] = field(default=())
     ram_bw: float = 0.0       # GB/s; 0 = unknown (a typical desktop is assumed)
     unified: bool = False     # the GPU shares system memory (Apple silicon, DGX Spark, Ryzen AI Max)
+    reserve_gb: float = 0.0   # RAM held back on top of the OS: ModelLocker itself, when it runs on this computer
 
     def cards(self) -> tuple[Gpu, ...]:
         if self.gpus:
@@ -92,7 +94,7 @@ class Runner:
 
     @property
     def ram_usable_gb(self) -> float:
-        return max(0.0, self.ram_gb - OS_RESERVE_GB)
+        return max(0.0, self.ram_gb - OS_RESERVE_GB - self.reserve_gb)
 
     @property
     def spill_gb(self) -> float:

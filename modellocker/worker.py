@@ -10,8 +10,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from . import comfy, db, visuals, fetch, ollama, policies, providers, recovery, watch
-from .config import Settings
+from . import comfy, db, visuals, fetch, ollama, policies, providers, recovery, selfupdate, watch
+from .config import Settings, in_window
 
 log = logging.getLogger("modellocker.worker")
 
@@ -232,6 +232,8 @@ class Worker(threading.Thread):
                     text = watch.notify_text(report["summary"])
                     if text and self.notify:
                         self.notify(text)
+                elif not in_window(self.settings.maintenance_hours, datetime.now().hour):
+                    pass                     # heavy background work waits for the maintenance window
                 elif recovery.snapshot_due(conn, self.settings):
                     db.kv_set(conn, "last_registry_snapshot", db.now())   # once a day even if it fails
                     try:
@@ -249,6 +251,8 @@ class Worker(threading.Thread):
                         comfy.refresh_view(self.settings, conn)
                     except Exception:  # noqa: BLE001 - a view is a convenience; log and keep going
                         log.exception("ComfyUI view refresh failed")
+                elif self.settings.update_check and http is not None and selfupdate.due(conn):
+                    selfupdate.check(conn, http)
                 elif self.settings.fetch_pictures and http is not None:
                     visuals.run_one(self.settings, conn, http)   # one logo per pass
             except Exception:

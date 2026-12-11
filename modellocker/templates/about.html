@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}About{% endblock %}
+{% block body %}
+<div class="page-head"><div>
+  <h1>ModelLocker {{ SELF.current }}</h1>
+  <p class="lede">A self-hosted archive for open-weight models. Open source:
+    <a href="https://github.com/spoisseroux/modellocker">github.com/spoisseroux/modellocker</a>.</p>
+</div></div>
+
+<section class="panel about">
+  <h3>Updates to ModelLocker</h3>
+  {% if not SELF.check_enabled %}
+    <p>The daily check is off (<code>MODELLOCKER_UPDATE_CHECK=0</code>). See the
+      <a href="https://github.com/spoisseroux/modellocker/releases">releases</a> for new versions.</p>
+  {% elif SELF.update_available %}
+    <p><b>Version {{ SELF.latest }} is out.</b> You have {{ SELF.current }}.
+      {% if SELF.release_url %}<a href="{{ SELF.release_url }}">Release notes</a>.{% endif %}</p>
+  {% elif SELF.latest %}
+    <p>You have the newest version.</p>
+  {% else %}
+    <p class="sub">{% if SELF.error %}The last check failed ({{ SELF.error }}).{% elif SELF.checked_at %}No release found yet.{% else %}Not checked yet.{% endif %}</p>
+  {% endif %}
+  {% if SELF.check_enabled %}<form method="post" action="/about/check" class="inline">
+    <span class="sub">Checked {{ when(SELF.checked_at) if SELF.checked_at else 'never' }}.</span>
+    <button class="ghost small">Check now</button></form>{% endif %}
+
+  <h4>How to upgrade</h4>
+  <p>ModelLocker doesn't replace itself: that would need control of Docker, which it doesn't have. With the standard
+    install, run this on the server (or run <code>install.sh</code> again):</p>
+  <pre class="cmd"><code class="sel">{{ SELF.upgrade_command }}</code></pre>
+  <p class="sub">The registry migrates itself and keeps a backup of the old one; your models are never touched.
+    Watchtower or your NAS's container updates work too. Details in
+    <a href="{{ SELF.upgrade_docs }}">upgrading</a>. Agents can read all of this from <code>/api/version</code>.</p>
+</section>
+{% endblock %}

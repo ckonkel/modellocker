@@ -68,8 +68,14 @@ and reaching it from other machines (it only listens on localhost until you chan
   hand or with one command on each. Every model shows how it splits across the GPUs and RAM and a rough tokens per
   second, so a 2×3090 box and a laptop each get a straight answer. Aliases can pick a different model per machine
   ([machines](docs/machines.md)).
-- **Work with agents.** A built-in MCP server with scoped API keys lets Claude Code, Codex or any MCP client search
-  the archive, check what fits and get load commands ([agents](docs/agents.md)).
+- **One endpoint for your harnesses.** OpenHands, Continue, Open WebUI or aider point at `/v1` and pick from every
+  archived model; ModelLocker hands each request to llama-swap, Ollama or LM Studio on the machine that fits it, and
+  writes the llama-swap config for you ([harnesses](docs/harnesses.md)).
+- **Agent-first.** A built-in MCP server with scoped API keys lets Claude Code, Codex or any MCP client search the
+  archive, download, check what fits and get load commands. An agent can install, configure and run the whole thing
+  without the web UI ([agents](docs/agents.md)).
+- **On a NAS or on the GPU box.** Running on the same computer as the models, tools load files in place with no
+  second copy, and heavy checks wait for a maintenance window ([same machine](docs/same-machine.md)).
 - **Keep current, or keep as is.** Weekly upstream checks, a lock for models that should never change, a review of
   what changed before you update, aliases that upgrade to the best-scoring model that fits, and scheduled pruning
   with a dry run first ([keeping current](docs/keeping-current.md)).
@@ -109,6 +115,7 @@ The registry migrates itself on start and keeps a copy of the old one first. Not
 [Install](docs/install.md) · [Connect tools](docs/connect.md) · [Agents (MCP)](docs/agents.md) ·
 [Machines](docs/machines.md) · [Sources](docs/sources.md) · [Import](docs/import.md) · [Keeping current](docs/keeping-current.md) ·
 [Storage and backups](docs/storage.md) · [Security](docs/security.md) · [Configuration](docs/configuration.md) ·
+[Harnesses (OpenAI API)](docs/harnesses.md) · [Same machine](docs/same-machine.md) ·
 [Upgrading](docs/upgrading.md) · [Development](docs/development.md)
 
 ## Contributing

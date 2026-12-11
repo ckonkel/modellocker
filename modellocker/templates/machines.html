@@ -28,6 +28,7 @@
       <h3>{{ mc.name }}</h3>
       {% if mc.is_default %}<span class="pill ok">default</span>{% endif %}
       {% if mc.name == RUNNER %}<span class="pill viewing">{{ icon('eye') }} viewing</span>{% endif %}
+      {% if mc.local %}<span class="pill" title="ModelLocker runs on this computer: tools here read the archive directly">this server</span>{% endif %}
     </div>
     <div class="hwrow">{{ gpu_chips(info.cards, mc.unified) }}
       <span class="hw ram">{{ icon('memory') }}{{ mc.ram_gb|round(1) }} GB RAM <b>{{ info.ram_label }}</b></span></div>
@@ -51,7 +52,7 @@
       {% if mc.name != RUNNER %}<a class="btn ghost small" href="/machines/use?name={{ mc.name|urlencode }}&next=/">Show fit for it</a>{% endif %}
       {% if not mc.is_default %}<form method="post" action="/machines/default" class="inline"><input type="hidden" name="name" value="{{ mc.name }}"><button class="ghost small">Make default</button></form>{% endif %}
       <a class="btn ghost small" href="/machines?edit={{ mc.name|urlencode }}#edit">Edit</a>
-      {% if rows|length > 1 %}<form method="post" action="/machines/delete" class="inline" onsubmit="return confirm('Remove {{ mc.name }}?')"><input type="hidden" name="name" value="{{ mc.name }}"><button class="ghost small">Remove</button></form>{% endif %}
+      {% if rows|length > 1 %}<form method="post" action="/machines/delete" class="inline" data-confirm="Remove {{ mc.name }}?" data-confirm-body="Its fit marks and per-machine aliases go with it. Models stay in the library." data-confirm-ok="Remove" data-confirm-danger><input type="hidden" name="name" value="{{ mc.name }}"><button class="ghost small">Remove</button></form>{% endif %}
     </div>
   </section>
 {% endfor %}
@@ -108,6 +109,13 @@
           {% for k, (label, bw) in ram_kinds.items() %}<option value="{{ k }}" {{ 'selected' if e and e.ram_kind == k }}>{{ label }}{% if k %} (~{{ bw|int }} GB/s){% endif %}</option>{% endfor %}
         </select></label>
       </div>
+      <label class="check"><input type="checkbox" name="local" value="1" {{ 'checked' if e and e.local }}> ModelLocker runs on this computer too</label>
+      <p class="sub">Then tools here load models straight from the archive folder, with no second copy. See
+        <a href="https://github.com/spoisseroux/modellocker/blob/main/docs/same-machine.md">same machine</a>.</p>
+      <label>Model server <span class="sub">(optional)</span>
+        <input name="runner_url" value="{{ e.runner_url if e else '' }}" placeholder="http://{{ e.name if e else 'gaming-pc' }}:8080  (llama-swap, Ollama, LM Studio, vLLM)"></label>
+      <p class="sub">An OpenAI-compatible server on this computer. With one set, harnesses can use
+        <code>/v1</code> on ModelLocker and pick any archived model that fits here.</p>
       <p class="sub">The name is also how aliases target this machine: <code>best-coding@{{ e.name if e else 'laptop' }}</code>.
         {% if e %}Renaming moves its aliases with it.{% endif %}</p>
       <div class="actions"><button>{{ 'Save' if e else 'Add machine' }}</button>

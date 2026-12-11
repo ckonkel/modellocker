@@ -6,6 +6,23 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## 0.3.0
 
+- **One endpoint for harnesses.** `/v1` is OpenAI-compatible: `GET /v1/models` lists aliases and archived models,
+  and chat, completion and embedding requests are forwarded (streamed) to the model server on a machine
+  (llama-swap, Ollama, LM Studio, vLLM). Ollama servers pull from the archive on first use.
+  `/api/llama-swap.yaml?machine=` writes a llama-swap config for every archived GGUF that fits
+  ([docs](docs/harnesses.md)).
+- **Same computer.** Mark the machine ModelLocker runs on: model pages get a **This computer** tab that loads files
+  in place, its fit holds RAM back for ModelLocker, and `MODELLOCKER_MAINTENANCE_HOURS` keeps re-hashing, pruning
+  and snapshots to a window ([docs](docs/same-machine.md)).
+- **Agent-first setup.** Hugging Face and Civitai tokens can be saved on Connect, over MCP (`set_source_key`,
+  `test_source_key`, `list_sources`) or with `python -m modellocker source-key set`. `server_status`,
+  `GET /api/status` and `python -m modellocker status` report what's left to set up. `/llms.txt` points agents at
+  everything ([docs](docs/agents.md#set-it-up-with-an-agent-no-browser-needed)).
+- **Update check.** ModelLocker looks for a new release once a day and says so in the sidebar and on the new
+  **About** page, with the upgrade command. `MODELLOCKER_UPDATE_CHECK=0` turns it off.
+- **Light, dark or automatic**, from a switch at the bottom of the sidebar. Calmer styling: no coloured strips
+  or rainbow accents.
+- Unlocking a model asks for confirmation instead of a countdown.
 - **Machines.** List the computers that run your models, by hand or with one command on each
   (`curl …/machines/report.sh | sh`, or `irm …/machines/report.ps1 | iex` on Windows). Fit marks are per machine,
   with a picker in the sidebar, and each model page shows the fit on every machine. Alias profiles are now

@@ -35,6 +35,9 @@ services:
       MODELLOCKER_PRUNE: ${MODELLOCKER_PRUNE:-off}          # off | report | auto
       MODELLOCKER_PRUNE_GRACE_DAYS: ${MODELLOCKER_PRUNE_GRACE_DAYS:-7}
       MODELLOCKER_REGISTRY_SNAPSHOTS: ${MODELLOCKER_REGISTRY_SNAPSHOTS:-14}   # daily registry copies next to the models
+      MODELLOCKER_HOST_LIBRARY: ${MODELLOCKER_MODELS_DIR:-}  # where the archive is on this computer, for tools running here
+      MODELLOCKER_MAINTENANCE_HOURS: ${MODELLOCKER_MAINTENANCE_HOURS:-}   # e.g. 2-6: re-hashing and pruning only then
+      MODELLOCKER_UPDATE_CHECK: ${MODELLOCKER_UPDATE_CHECK:-1}            # look for a new ModelLocker release once a day
       # hf-xet sizes its download buffers from the host's RAM, not this container's memory limit.
       # These caps keep large downloads inside mem_limit below.
       HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"

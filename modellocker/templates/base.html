@@ -8,6 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1b1d" media="(prefers-color-scheme: dark)">
+<script>try { const t = localStorage.getItem("ml-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (_) {}</script>
 <title>{% block title %}Library{% endblock %} · ModelLocker</title>
 <link rel="preload" href="/static/inter-regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css">
@@ -49,6 +50,13 @@
       <noscript><button class="ghost small">Show</button></noscript>
       <div class="sub">{{ RUNNER_SPEC }}</div>
     </form>
+    {% if SELF.update_available %}<a class="update-note" href="/about">{{ icon('updates') }} ModelLocker {{ SELF.latest }} is out</a>{% endif %}
+    <div class="theme" role="group" aria-label="Appearance" data-theme-switch>
+      <button type="button" data-set="auto" title="Follow the system">{{ icon('auto') }}Auto</button>
+      <button type="button" data-set="light" title="Light" aria-label="Light">{{ icon('sun') }}</button>
+      <button type="button" data-set="dark" title="Dark" aria-label="Dark">{{ icon('moon') }}</button>
+    </div>
+    <a class="ver" href="/about">ModelLocker {{ SELF.current }}</a>
     {% if AUTH_ON %}<form method="post" action="/logout"><button class="ghost small">{{ icon('lock') }} Sign out</button></form>{% endif %}
   </div>
 </aside>
@@ -56,5 +64,11 @@
 {% block body %}{% endblock %}
 </main>
 </div>
+<dialog id="confirm" class="confirm">
+  <form method="dialog">
+    <h3 data-title></h3><p data-body></p>
+    <div class="row"><button class="ghost" value="cancel">Cancel</button><button value="ok" data-ok>OK</button></div>
+  </form>
+</dialog>
 </body>
 </html>

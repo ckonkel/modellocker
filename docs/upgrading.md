@@ -17,6 +17,17 @@ To go back, restore `data.bak-*` and pin the previous version in `.env`, for exa
 Images are tagged `:latest`, `:<major>.<minor>` (patch updates only) and `:<version>`. Pin `:<major>.<minor>` if
 you only want fixes.
 
+## Knowing when there's a new version
+
+ModelLocker checks GitHub for a new release once a day. When there is one, the sidebar says so and **About** (click
+the version at the bottom of the sidebar) shows what changed and the command to upgrade. Agents see it in
+`server_status`. Only the version number is fetched: nothing about your library is sent. Turn it off with
+`MODELLOCKER_UPDATE_CHECK=0`.
+
+ModelLocker doesn't upgrade itself: that would need access to the Docker socket, which is the same as root on the
+host. To upgrade on a schedule, use what you already have: Watchtower, Diun, or your NAS's app updater all work
+with the `:<major>.<minor>` tag below.
+
 ## Before each upgrade
 
 Read that version's section in the [changelog](../CHANGELOG.md). When `compose.yaml` or `.env.example` change, take

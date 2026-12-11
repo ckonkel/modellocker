@@ -8,7 +8,7 @@
   <div>
     <div class="crumbs"><a href="/">Library</a> / <a href="/?category={{ m.category.split('/')[0] }}">{{ m.category.split('/')[0] }}</a>{% if '/' in m.category %} / <a href="/?category={{ m.category }}">{{ m.category.split('/', 1)[1] }}</a>{% endif %}</div>
     {% set lg = logo_of(m) %}{% set k = kind_of(m.category) %}
-    <div class="who-head"><span class="avatar lg" title="{{ lg.name }}">{% if lg.url %}<img src="{{ lg.url }}" alt="">{% else %}<span class="mono" style="background: {{ lg.color }}">{{ lg.initials }}</span>{% endif %}</span>
+    <div class="who-head"><span class="avatar lg" title="{{ lg.name }}">{% if lg.url %}<img src="{{ lg.url }}" alt="">{% else %}<span class="mono">{{ lg.initials }}</span>{% endif %}</span>
     <h1>{{ m.name }}</h1></div>
     <div class="src">{% if up %}<a href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ source_label(m.source, m.repo_id) }} ↗</a>{% else %}{{ source_label(m.source, m.repo_id) }}{% endif %}
       {% if m.license %} · {{ m.license }}{% endif %}</div>
@@ -27,18 +27,18 @@
   </div>
   <div class="actions">
     {% if m.status != 'discovered' %}
-    <form method="post" action="/model/{{ m.id }}/lock" class="inline lock-form">
+    <form method="post" action="/model/{{ m.id }}/lock" class="inline lock-form"{% if not m.track %}
+      data-confirm="Unlock {{ m.name }}?" data-confirm-body="ModelLocker will check it for updates again and list new versions under Updates. Nothing downloads by itself." data-confirm-ok="Unlock"{% endif %}>
       <input type="hidden" name="locked" value="{{ '0' if not m.track else '1' }}">
       <span class="tip-wrap">
-        <button class="ghost" aria-describedby="lock-tip" {% if lock_note in ('locked', 'unlocked') %}data-cooldown="{{ lock_cooldown }}"{% endif %}>{{ icon('lock') }} <span data-label>{{ 'Unlock' if not m.track else 'Lock version' }}</span></button>
+        <button class="ghost" aria-describedby="lock-tip">{{ icon('lock') }} <span data-label>{{ 'Unlock' if not m.track else 'Lock version' }}</span></button>
         <span class="tip" role="tooltip" id="lock-tip">{% if m.track %}<b>Lock this version.</b> ModelLocker stops checking
           for updates to this model and never offers one, so what you have stays exactly as it is. Nothing is deleted,
           and you can unlock it any time.{% else %}<b>Unlock.</b> ModelLocker checks this model for updates again
           and lists new versions under Updates. Nothing downloads by itself.{% endif %}</span>
       </span>
       {% if lock_note == 'locked' %}<span class="lock-note">Locked. It stays at this version.</span>
-      {% elif lock_note == 'unlocked' %}<span class="lock-note">Unlocked. Update checks are back on.</span>
-      {% elif lock_note == 'wait' %}<span class="lock-note warn">Just changed. Wait a few seconds before switching back.</span>{% endif %}
+      {% elif lock_note == 'unlocked' %}<span class="lock-note">Unlocked. Update checks are back on.</span>{% endif %}
     </form>{% endif %}
     {% if not m.track %}
     {% elif m.upstream_state == 'update-available' %}<a class="btn" href="/model/{{ m.id }}/changes">Review update</a>
@@ -57,8 +57,8 @@
   {% if use %}
   <section class="panel" data-tabs="use">
     <h3 class="use-head"><span>Use it</span> <span class="sub">every command pulls from this archive, never the internet</span></h3>
-    {% set order = ['ollama', 'llama.cpp', 'huggingface_hub', 'vllm', 'transformers', 'lm-studio', 'curl'] %}
-    {% set names = {'ollama': 'Ollama', 'llama.cpp': 'llama.cpp', 'huggingface_hub': 'Hugging Face tools', 'vllm': 'vLLM',
+    {% set order = ['local', 'ollama', 'llama.cpp', 'huggingface_hub', 'vllm', 'transformers', 'lm-studio', 'curl'] %}
+    {% set names = {'local': 'This computer', 'ollama': 'Ollama', 'llama.cpp': 'llama.cpp', 'huggingface_hub': 'Hugging Face tools', 'vllm': 'vLLM',
                     'transformers': 'Transformers', 'lm-studio': 'LM Studio', 'curl': 'Download'} %}
     <div class="tabs">
       {% for k in order if k in use.use %}<button type="button" data-tab="{{ k }}" class="{{ 'on' if loop.first }}">{{ names[k] }}</button>{% endfor %}

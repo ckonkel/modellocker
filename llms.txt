@@ -1,0 +1,23 @@
+# ModelLocker
+
+> A self-hosted archive of open-weight AI models. One container (usually on a NAS) downloads models from Hugging Face, Civitai, ModelScope, the Ollama library or URLs, pins and SHA-256-verifies every file, makes it read-only, and serves it on the local network to Ollama, llama.cpp, Hugging Face tools, ComfyUI, OpenAI-compatible harnesses and agents (MCP).
+
+Everything in the web UI can be done by an agent: MCP at /mcp, JSON at /api/status, and a CLI inside the container (`python -m modellocker status|keys|source-key`).
+
+## Set up and run it
+- [Agents: install, configure and run without the UI](https://github.com/spoisseroux/modellocker/blob/main/docs/agents.md): install.sh, API keys, source tokens, server_status and setup_todo, every MCP tool by scope
+- [Install](https://github.com/spoisseroux/modellocker/blob/main/docs/install.md): Docker Compose, folders, TrueNAS, Unraid, Synology
+- [Configuration](https://github.com/spoisseroux/modellocker/blob/main/docs/configuration.md): every MODELLOCKER_* setting
+- [Upgrading](https://github.com/spoisseroux/modellocker/blob/main/docs/upgrading.md): update check, upgrade command, version notes
+
+## Use the models
+- [Harnesses](https://github.com/spoisseroux/modellocker/blob/main/docs/harnesses.md): /v1 OpenAI endpoint routed to llama-swap, Ollama, LM Studio or vLLM on a machine; generated llama-swap config
+- [Connect tools](https://github.com/spoisseroux/modellocker/blob/main/docs/connect.md): ollama pull, HF_ENDPOINT, llama.cpp, LM Studio, ComfyUI, alias URLs
+- [Machines](https://github.com/spoisseroux/modellocker/blob/main/docs/machines.md): GPUs, RAM, fit and speed estimates, report scripts
+- [Same machine](https://github.com/spoisseroux/modellocker/blob/main/docs/same-machine.md): running models on the computer ModelLocker runs on
+
+## Optional
+- [Sources](https://github.com/spoisseroux/modellocker/blob/main/docs/sources.md)
+- [Keeping current](https://github.com/spoisseroux/modellocker/blob/main/docs/keeping-current.md)
+- [Storage and backups](https://github.com/spoisseroux/modellocker/blob/main/docs/storage.md)
+- [Security](https://github.com/spoisseroux/modellocker/blob/main/docs/security.md)

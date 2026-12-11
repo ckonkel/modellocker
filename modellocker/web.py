@@ -5,6 +5,7 @@ import json
 from datetime import datetime, timedelta, timezone
 import logging
 import re
+import shlex
 from pathlib import PurePosixPath
 from pathlib import Path
 from typing import Any, Callable
@@ -25,6 +26,8 @@ from . import benchmarks as benchmod
 from . import evals as evalmod
 from . import ollama as ollamamod
 from . import serve
+from . import selfupdate
+from . import sourcekeys
 from . import hfapi
 from . import agent as agentmod
 from . import registry as registrymod
@@ -125,13 +128,15 @@ def default_notify(settings: Settings) -> Callable[[str], None] | None:
 
 
 def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Callable | None = None,
-               download: Callable | None = None, http_factory: Callable | None = None) -> FastAPI:
+               download: Callable | None = None, http_factory: Callable | None = None,
+               gateway_client: Callable | None = None) -> FastAPI:
     settings.ensure_dirs()
     recovery.before_upgrade(settings)          # a copy of the registry before this version migrates it
     conn = ThreadConn(settings.db_path)
     db.kv_set(conn, "app_version", __version__)
     machinesmod.ensure(conn, settings)
     visualsmod.ensure(conn)
+    sourcekeys.apply(conn, settings)
     app = FastAPI(title="ModelLocker", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
@@ -180,7 +185,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         if request.method == "POST":
             origin = request.headers.get("origin") or request.headers.get("referer") or ""
             host = request.headers.get("host", "")
-            machine = request.url.path == "/mcp" or request.url.path.startswith("/api/")
+            machine = request.url.path == "/mcp" or request.url.path.startswith(("/api/", "/v1/"))
             if (origin or not machine) and urlparse(origin).netloc != host:
                 return PlainTextResponse("cross-origin request refused", status_code=403)
         return await call_next(request)
@@ -195,7 +200,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         ctx.setdefault("MACHINES", machinesmod.all_machines(conn))
         return templates.TemplateResponse(request, name, {"unseen": unseen, "running_jobs": running, "discovered_count": found,
                                                           "side_usage": prune.usage(conn, settings),
-                                                          "side": collmod.sidebar(conn), **ctx})
+                                                          "side": collmod.sidebar(conn),
+                                                          "SELF": selfupdate.status(conn, settings.update_check), **ctx})
 
     from . import auth as authmod
     authmod.install(app, conn, settings, render)
@@ -252,6 +258,26 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
 
     def back(url: str) -> RedirectResponse:
         return RedirectResponse(url, status_code=303)
+
+    @app.get("/llms.txt", response_class=PlainTextResponse)
+    def llms_txt(request: Request):
+        b = base_url(request)
+        docs = "https://github.com/spoisseroux/modellocker/blob/main/docs"
+        lines = [f"# ModelLocker {__version__} at {b}", "",
+                 "> A self-hosted archive of open-weight AI models: downloads, verifies and serves them on this network.",
+                 "", "## For agents",
+                 f"- MCP (Streamable HTTP): {b}/mcp  (Authorization: Bearer ak_...; scopes read, queue, mutate)",
+                 f"- Status and what's left to set up: GET {b}/api/status  (or the server_status tool)",
+                 f"- OpenAI-compatible endpoint for harnesses: {b}/v1  (GET /v1/models)",
+                 f"- llama-swap config for a machine: GET {b}/api/llama-swap.yaml?machine=NAME",
+                 f"- Load command for a model in each tool: GET {b}/api/use?model=NAME",
+                 "- CLI in the container: python -m modellocker status | keys create NAME --scopes read,queue | "
+                 "source-key set huggingface (token on stdin)",
+                 "", "## Docs",
+                 f"- [Agents: set up and run without the UI]({docs}/agents.md)",
+                 f"- [Harnesses]({docs}/harnesses.md)", f"- [Connect tools]({docs}/connect.md)",
+                 f"- [Machines]({docs}/machines.md)", f"- [Configuration]({docs}/configuration.md)", ""]
+        return chr(10).join(lines)
 
     @app.get("/healthz")
     def healthz():
@@ -424,7 +450,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                 "WHERE cm.model_id=? ORDER BY c.name", (model_id,)).fetchall()
         backed = {b["revision_id"]: b["target"] for b in conn.execute(
             "SELECT b.* FROM backups b JOIN revisions r ON r.id=b.revision_id WHERE r.model_id=?", (model_id,))}
-        return render(request, "model.html", lock_note=lock, lock_cooldown=LOCK_COOLDOWN, fit=fit, fit_all=fit_all, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
+        return render(request, "model.html", lock_note=lock, fit=fit, fit_all=fit_all, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
                       size=size, backed=backed, in_colls=in_colls,
                       ollama_targets=settings.ollama_targets, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs)
 
@@ -455,8 +481,6 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         db.write_manifest(conn, settings.root)
         return back(f"/model/{model_id}")
 
-    LOCK_COOLDOWN = 5   # seconds between lock and unlock, so a double click does not undo itself
-
     @app.post("/model/{model_id}/lock")
     def lock_model(model_id: int, locked: str = Form("1")):
         """Locked: keep this version as it is. No upstream checks, nothing offered as an update."""
@@ -464,10 +488,6 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         want = locked == "1"
         if want == (not m["track"]):                                     # already that way: a repeated click
             return back(f"/model/{model_id}")
-        last = conn.execute("SELECT at FROM events WHERE model_id=? AND kind IN ('locked','unlocked') "
-                            "ORDER BY id DESC LIMIT 1", (model_id,)).fetchone()
-        if last and (datetime.now(timezone.utc) - datetime.fromisoformat(last["at"])).total_seconds() < LOCK_COOLDOWN:
-            return back(f"/model/{model_id}?lock=wait")
         set_lock(m, want)
         return back(f"/model/{model_id}?lock={'locked' if want else 'unlocked'}")
 
@@ -667,11 +687,38 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             use["vllm"] = {"command": f"HF_ENDPOINT={hf} vllm serve {repo}{rev_flag}", "notes": ""}
             use["transformers"] = {"command": f"HF_ENDPOINT={hf} python -c \"from transformers import AutoModelForCausalLM; "
                                               f"AutoModelForCausalLM.from_pretrained('{repo}')\"", "notes": ""}
+        here = here_paths(rev)
+        if here and main:
+            p = lambda rel: shlex.quote(f"{here}/{rel}")  # noqa: E731
+            if gguf:
+                cmds = [f"llama-server -m {p(main)}" + (f" --mmproj {p(proj)}" if proj else "")]
+                notes = ("Straight from the archive folder: no download, no second copy. llama-swap and LM Studio "
+                         f"(link the file into ~/.lmstudio/models/) can use the same path. Ollama copies the weights into its "
+                         f"own store: printf 'FROM %s\\n' {p(main)} > Modelfile && ollama create {m['name'].lower()} -f Modelfile")
+            elif main.endswith(".safetensors") and category.startswith("llm"):
+                cmds = [f"HF_HUB_OFFLINE=1 vllm serve {shlex.quote(here)}"]
+                notes = "The revision folder is a complete Hugging Face snapshot; transformers loads it the same way."
+            else:
+                cmds = [p(main)]
+                notes = ("The file on this computer. ComfyUI can use every image and video model in place: see "
+                         "Connect > ComfyUI.") if category.startswith(("image", "video")) else "The file on this computer."
+            use["local"] = {"command": cmds[0], "notes": notes}
         return {"model": m["name"], "repo": repo, "revision": rev["revision"], "category": category, "main_file": main,
                 "projector": proj, "url": url, "hf_endpoint": hf, "use": use}
 
+    def here_paths(rev) -> str:
+        """The revision's folder as the host sees it, when ModelLocker shares the computer with the tools."""
+        if not settings.host_library or not re.match(r"^(/|[A-Za-z]:[\\/])", settings.host_library):
+            return ""                      # unset, or relative (./library): no usable path to show
+        d = settings.rev_dir(rev)
+        try:
+            rel = d.relative_to(settings.root)
+        except ValueError:
+            return ""                      # another storage location: its host path isn't known
+        return f"{settings.host_library}/{rel.as_posix()}"
+
     @app.get("/connect", response_class=HTMLResponse)
-    def connect_page(request: Request, new_key: str = "", new_key_name: str = ""):
+    def connect_page(request: Request, new_key: str = "", new_key_name: str = "", source_msg: str = ""):
         base = base_url(request)
         keys = conn.execute("SELECT * FROM api_keys ORDER BY revoked_at IS NOT NULL, id DESC").fetchall()
         log = conn.execute("SELECT l.*, k.name AS key FROM api_log l LEFT JOIN api_keys k ON k.id=l.key_id "
@@ -684,7 +731,47 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                       insecure=" --insecure" if base.startswith("http://") else "", keys=keys, log=log,
                       recipes=sorted(learned.values(), key=lambda r: r["architecture"]), anon=settings.anon_scopes,
                       ollama_targets=list(settings.ollama_targets), new_key=new_key, new_key_name=new_key_name,
-                      comfy=comfy_context(base))
+                      comfy=comfy_context(base), sources=sourcekeys.status(conn, settings), source_msg=source_msg,
+                      runner_machines=[r for r in machinesmod.all_machines(conn) if r["runner_url"]])
+
+    @app.post("/connect/sources")
+    def save_source(name: str = Form(...), value: str = Form(""), action: str = Form("save")):
+        try:
+            if action == "test":
+                http = http_factory()
+                r = sourcekeys.test(settings, http, name) if http is not None else {"ok": None, "detail": "offline"}
+                msg = r["detail"]
+            else:
+                sourcekeys.save(conn, settings, name, "" if action == "clear" else value)
+                msg = f"{sourcekeys.SOURCES[name]['label']} token {'removed' if action == 'clear' else 'saved'}"
+        except Exception as exc:  # noqa: BLE001 - shown to the user
+            msg = str(exc)
+        return back("/connect?source_msg=" + quote(msg) + "#sources")
+
+    def server_status() -> dict:
+        usage = prune.usage(conn, settings)
+        jobs = {r["status"]: r["n"] for r in conn.execute("SELECT status, COUNT(*) n FROM jobs GROUP BY status")}
+        n_models = conn.execute("SELECT COUNT(*) FROM models WHERE status!='discovered'").fetchone()[0]
+        machines = machinesmod.all_machines(conn)
+        keys = conn.execute("SELECT COUNT(*) FROM api_keys WHERE revoked_at IS NULL").fetchone()[0]
+        todo = []
+        if all(r["source"] == "settings" for r in machines):
+            todo.append("Describe the computers that run models (list_machines; the Machines page or /machines/report.sh)")
+        if not n_models:
+            todo.append("Add models (search_huggingface + add_model, or the starter list at /starter)")
+        if not settings.hf_token:
+            todo.append("Optional: a Hugging Face token for gated models (set_source_key)")
+        if not settings.password_hash:
+            todo.append("Optional: sign-in for the web UI (MODELLOCKER_PASSWORD_HASH) if others can reach it")
+        return {"version": selfupdate.status(conn, settings.update_check), "models": n_models,
+                "storage": {"used_gb": round((usage["used"] or 0) / 1e9, 1), "cap_gb": round((usage["cap"] or 0) / 1e9, 1)},
+                "jobs": jobs, "machines": [r["name"] for r in machines], "api_keys": keys,
+                "sources": sourcekeys.status(conn, settings), "sign_in": bool(settings.password_hash),
+                "setup_todo": todo}
+
+    @app.get("/api/status")
+    def api_status():
+        return server_status()
 
     def comfy_context(base: str) -> dict:
         items = comfymod.entries(conn)
@@ -740,7 +827,19 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         info = api_factory().model_info(repo, token=settings.hf_token)
         return getattr(info, "pipeline_tag", "") or "", list(getattr(info, "tags", None) or [])
 
+    def agent_status(a, b):
+        if a.get("check_now") and settings.update_check:
+            http = http_factory()
+            if http is not None:
+                selfupdate.check(conn, http)
+        return server_status()
+
     agent_extra: dict[str, Callable] = {
+        "server_status": agent_status,
+        "list_sources": lambda a, b: sourcekeys.status(conn, settings),
+        "set_source_key": lambda a, b: (sourcekeys.save(conn, settings, str(a.get("source") or ""), str(a.get("token") or "")),
+                                        [s for s in sourcekeys.status(conn, settings) if s["name"] == a.get("source")][0])[1],
+        "test_source_key": lambda a, b: sourcekeys.test(settings, http_factory(), str(a.get("source") or "")),
         "search_huggingface": lambda a, b: [h.__dict__ for h in exploremod.search(
             conn, api_factory(), str(a.get("query") or ""), str(a.get("sort") or "trending"), bool(a.get("gguf_only")),
             limit=25, token=settings.hf_token)],
@@ -810,6 +909,13 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         prune.delete_revision(settings, conn, rev_id, confirm.strip())
         db.write_manifest(conn, settings.root)
 
+    from . import gateway
+
+    def gateway_ok(request: Request) -> bool:
+        got = agentmod.authenticate(conn, request.headers.get("authorization"), settings.anon_scopes)
+        return bool(got and "read" in got[1])
+
+    app.include_router(gateway.router(conn, settings, base_url, gateway_ok, gateway_client))
     app.include_router(agentmod.router(agentmod.Ctx(
         conn=conn, settings=settings, queue=queue, use_info=use_info, fit=model_fit,
         scores=lambda m, fit: model_bench(m, fit, benchmod.by_key(conn).get(m["key"])),
@@ -905,7 +1011,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                 gpus = [{"name": (names[0] if names else "") or "Apple silicon", "vram_gb": round(ram * 0.75, 1)}]
             machinesmod.save(conn, str(form.get("name") or ""), 0, form.get("ram_gb") or 0, unified=unified,
                              rename_from=str(form.get("rename_from") or ""), gpus=gpus,
-                             ram_kind=str(form.get("ram_kind") or ""))
+                             ram_kind=str(form.get("ram_kind") or ""), local=bool(form.get("local")),
+                             runner_url=str(form.get("runner_url") or ""))
         except ValueError as exc:
             return back(f"/machines?error={quote(str(exc))}")
         db.write_manifest(conn, settings.root)
@@ -945,6 +1052,21 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     @app.get("/machines/report.ps1", response_class=PlainTextResponse)
     def machines_report_ps1(request: Request):
         return PlainTextResponse(machinesmod.script("ps1", base_url(request)))
+
+    @app.get("/about", response_class=HTMLResponse)
+    def about_page(request: Request):
+        return render(request, "about.html")
+
+    @app.post("/about/check")
+    def about_check():
+        http = http_factory()
+        if http is not None:
+            selfupdate.check(conn, http)
+        return back("/about")
+
+    @app.get("/api/version")
+    def api_version():
+        return selfupdate.status(conn, settings.update_check)
 
     @app.get("/api/machines")
     def api_machines():

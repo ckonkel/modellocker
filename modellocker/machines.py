@@ -109,8 +109,9 @@ def runner(row) -> fitmod.Runner:
         bw = float(row["ram_bw"])
     elif "ram_kind" in keys and row["ram_kind"] in fitmod.RAM_KINDS:
         bw = fitmod.RAM_KINDS[row["ram_kind"]][1]
+    local = "local" in keys and bool(row["local"])
     return fitmod.Runner(row["name"], float(row["vram_gb"] or 0), float(row["ram_gb"] or 0), cards, bw,
-                         bool(row["unified"]))
+                         bool(row["unified"]), fitmod.SELF_RESERVE_GB if local else 0.0)
 
 
 def for_profile(conn, profile: str):
@@ -152,7 +153,8 @@ def clean_gpus(gpus) -> list[dict]:
 
 
 def save(conn, name: str, vram_gb, ram_gb, gpu: str = "", source: str = "manual", unified: bool = False,
-         rename_from: str = "", gpus=None, ram_kind: str | None = None, ram_bw=None) -> str:
+         rename_from: str = "", gpus=None, ram_kind: str | None = None, ram_bw=None,
+         local: bool | None = None, runner_url: str | None = None) -> str:
     """Add or update a machine. `gpus` (a list of cards) wins over vram_gb/gpu. Returns its name."""
     name = clean_name(name)
     cards = clean_gpus(gpus) if gpus is not None else []
@@ -188,7 +190,27 @@ def save(conn, name: str, vram_gb, ram_gb, gpu: str = "", source: str = "manual"
         conn.execute("UPDATE machines SET ram_kind=? WHERE name=?", (ram_kind, name))
     if bw is not None:
         conn.execute("UPDATE machines SET ram_bw=? WHERE name=?", (bw, name))
+    if local is not None:
+        if local:                       # one computer can be the server itself
+            conn.execute("UPDATE machines SET local=0")
+        conn.execute("UPDATE machines SET local=? WHERE name=?", (1 if local else 0, name))
+    if runner_url is not None:
+        conn.execute("UPDATE machines SET runner_url=? WHERE name=?", (clean_url(runner_url), name))
     return name
+
+
+def clean_url(url: str) -> str:
+    """A model server's base URL: http(s)://host[:port][/path], trailing slash and /v1 dropped."""
+    url = (url or "").strip().rstrip("/")
+    if not url:
+        return ""
+    if not url.startswith(("http://", "https://")) or " " in url or len(url) > 300:
+        raise ValueError("the model server needs a URL like http://gaming-pc:8080")
+    return url[:-3] if url.endswith("/v1") else url
+
+
+def local_machine(conn):
+    return conn.execute("SELECT * FROM machines WHERE local=1").fetchone()
 
 
 def set_default(conn, name: str) -> None:
@@ -225,7 +247,9 @@ def report(conn, data: dict) -> dict:
         kind = None
     name = save(conn, str(data.get("name") or ""), data.get("vram_gb", 0), data.get("ram_gb", 0),
                 str(data.get("gpu") or ""), source="reported", unified=bool(data.get("unified")), gpus=gpus,
-                ram_kind=kind, ram_bw=data.get("ram_bw") or None)
+                ram_kind=kind, ram_bw=data.get("ram_bw") or None,
+                local=True if data.get("local") else None,
+                runner_url=str(data["runner_url"]) if data.get("runner_url") else None)
     row = by_name(conn, name)
     db.event(conn, "machine", f"{name} reported {row['vram_gb']:g} GB GPU memory, {row['ram_gb']:g} GB RAM"
              + (f" ({row['gpu']})" if row["gpu"] else ""))
