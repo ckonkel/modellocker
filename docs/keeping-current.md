@@ -2,9 +2,9 @@
 
 ## Upstream checks
 
-Every `AI_LIBRARY_WATCH_HOURS` (default weekly) the archive checks each tracked model for a new revision, removal,
-gating or a license change, and lists new releases from `AI_LIBRARY_WATCH_AUTHORS` under **Discovered**. Nothing
-downloads by itself. `AI_LIBRARY_NOTIFY_URL` receives a short summary.
+Every `MODELLOCKER_WATCH_HOURS` (default weekly) the archive checks each tracked model for a new revision, removal,
+gating or a license change, and lists new releases from `MODELLOCKER_WATCH_AUTHORS` under **Discovered**. Nothing
+downloads by itself. `MODELLOCKER_NOTIFY_URL` receives a short summary.
 
 ## Review before updating
 
@@ -27,12 +27,12 @@ drops the policy to *tell me* so it does not flip straight back. A new revision 
 
 ## Pruning
 
-Revisions beyond the newest `AI_LIBRARY_KEEP_REVISIONS` per model are suggested on **Storage**, except pinned,
+Revisions beyond the newest `MODELLOCKER_KEEP_REVISIONS` per model are suggested on **Storage**, except pinned,
 aliased and critical ones, and anything whose model vanished or was gated upstream.
 
-`AI_LIBRARY_PRUNE`:
+`MODELLOCKER_PRUNE`:
 - `off` (default): suggestions only; deleting needs you to type the revision id.
-- `report`: once a day, a plan with a delete-after date for each suggestion (`AI_LIBRARY_PRUNE_GRACE_DAYS`, default
+- `report`: once a day, a plan with a delete-after date for each suggestion (`MODELLOCKER_PRUNE_GRACE_DAYS`, default
   7), recorded as an event. Nothing is deleted.
 - `auto`: the same plan, and revisions are deleted once their date passes. Pin one (**Keep**) to save it.
 

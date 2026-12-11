@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from ai_library import db, explore, fit
-from ai_library.config import Settings
-from ai_library.web import create_app
+from modellocker import db, explore, fit
+from modellocker.config import Settings
+from modellocker.web import create_app
 from tests.test_agent import tiny_gguf
 
 GB = 10**9
@@ -103,7 +103,7 @@ def test_explore_pages_and_add_pins_commit(tmp_path):
 
 
 def test_agent_finds_inspects_and_adds_a_quant(tmp_path):
-    from ai_library import agent
+    from modellocker import agent
     from tests.test_agent import rpc
     s = Settings(root=tmp_path / "lib", db_path=tmp_path / "d" / "r.sqlite3", runner_name="pc", anon_scopes=["read"])
     app = create_app(s, start_worker=False, api_factory=Api, download=None,

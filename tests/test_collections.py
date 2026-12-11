@@ -1,8 +1,8 @@
 from fastapi.testclient import TestClient
 
-from ai_library import agent, db
-from ai_library.config import Settings
-from ai_library.web import create_app
+from modellocker import agent, db
+from modellocker.config import Settings
+from modellocker.web import create_app
 from tests.test_agent import rpc
 
 H = {"origin": "http://lib.test"}

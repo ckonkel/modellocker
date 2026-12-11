@@ -13,7 +13,7 @@ from typing import Any, Callable
 from . import db, fetch, ollama, policies, providers, recovery, watch
 from .config import Settings
 
-log = logging.getLogger("ai_library.worker")
+log = logging.getLogger("modellocker.worker")
 
 
 # Jobs that move files around the LAN run in their own lane, so they never wait behind a long download.
@@ -111,7 +111,7 @@ def run_ollama_push(settings: Settings, conn, job, http: Any) -> str:
     p = json.loads(job["params"] or "{}")
     url = settings.ollama_targets.get(p.get("target", ""))
     if not url:
-        raise fetch.FetchError(f"Ollama target {p.get('target')!r} is not configured (AI_LIBRARY_OLLAMA)")
+        raise fetch.FetchError(f"Ollama target {p.get('target')!r} is not configured (MODELLOCKER_OLLAMA)")
     rev = conn.execute("SELECT * FROM revisions WHERE id=? AND status='present'", (job["revision_id"],)).fetchone()
     if rev is None:
         raise fetch.FetchError("revision is not present")
@@ -145,7 +145,7 @@ def run_ollama_push(settings: Settings, conn, job, http: Any) -> str:
 
 
 def queue_backups(conn) -> int:
-    """Off-site copies for every present revision that has none and no backup job waiting (AI_LIBRARY_S3_AUTO)."""
+    """Off-site copies for every present revision that has none and no backup job waiting (MODELLOCKER_S3_AUTO)."""
     rows = conn.execute("SELECT r.id, r.model_id FROM revisions r WHERE r.status='present' AND NOT EXISTS "
                         "(SELECT 1 FROM backups b WHERE b.revision_id=r.id) AND NOT EXISTS (SELECT 1 FROM jobs j WHERE "
                         "j.kind='backup' AND j.revision_id=r.id AND j.status IN ('queued','running','failed'))").fetchall()
@@ -159,7 +159,7 @@ MAX_PARALLEL = 4
 
 
 def parallel(conn, settings: Settings) -> int:
-    """How many download jobs run at once: set on the Activity page, else AI_LIBRARY_PARALLEL_DOWNLOADS."""
+    """How many download jobs run at once: set on the Activity page, else MODELLOCKER_PARALLEL_DOWNLOADS."""
     raw = db.kv_get(conn, "parallel_downloads")
     n = int(raw) if raw and raw.isdigit() else settings.parallel_downloads
     return max(1, min(MAX_PARALLEL, n))
@@ -181,7 +181,7 @@ def watch_due(conn, hours: int) -> bool:
 class Worker(threading.Thread):
     def __init__(self, settings: Settings, api_factory: Callable, download: Callable, http_factory: Callable,
                  notify: Callable[[str], None] | None = None, push_lane: bool = False, index: int = 0):
-        super().__init__(daemon=True, name="ai-library-push" if push_lane else f"ai-library-worker-{index}")
+        super().__init__(daemon=True, name="modellocker-push" if push_lane else f"modellocker-worker-{index}")
         self.push_lane = push_lane
         self.index = index
         self.settings = settings

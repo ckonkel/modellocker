@@ -5,9 +5,9 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from ai_library import db, ollama, serve, worker
-from ai_library.config import Settings
-from ai_library.web import create_app
+from modellocker import db, ollama, serve, worker
+from modellocker.config import Settings
+from modellocker.web import create_app
 
 GB = 10**9
 

@@ -1,7 +1,7 @@
 # Load models on other machines
 
 Every model's page has a **Use it** panel with the exact command for each tool. All of them pull from your
-archive, never from the internet. Below, `nas:8770` stands for your `AI_LIBRARY_PUBLIC_URL`.
+archive, never from the internet. Below, `nas:8770` stands for your `MODELLOCKER_PUBLIC_URL`.
 
 ## Ollama
 
@@ -16,7 +16,7 @@ archive includes what `ollama create` would have chosen: chat renderer or templa
 come from a recipe per architecture. A few are built in, and the archive learns a new one each time it pushes a
 model to an Ollama server (below). Without a recipe a model still runs with Ollama's default template.
 
-**Push to Ollama.** List servers in `AI_LIBRARY_OLLAMA` (`desktop=http://192.168.1.20:11434`; Ollama must listen on
+**Push to Ollama.** List servers in `MODELLOCKER_OLLAMA` (`desktop=http://192.168.1.20:11434`; Ollama must listen on
 the network). A model page then offers *Send to Ollama*: the archive checks which blobs the server already has,
 uploads the rest and creates the model, vision projector included. Split GGUFs are not supported by Ollama.
 

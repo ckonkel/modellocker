@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1 HF_H
 WORKDIR /app
 
 COPY pyproject.toml requirements.lock /app/
-COPY ai_library /app/ai_library
+COPY modellocker /app/modellocker
 COPY tests /app/tests
 COPY seed /app/seed
 COPY tools /app/tools
@@ -14,4 +14,4 @@ RUN pip install --no-cache-dir -c requirements.lock ".[test,s3]"
 USER 1000:1000
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).read()"]
-ENTRYPOINT ["python", "-m", "ai_library"]
+ENTRYPOINT ["python", "-m", "modellocker"]

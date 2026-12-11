@@ -63,15 +63,15 @@
       <button type="button" data-tab="json">Other clients</button>
     </div>
     <div class="tabpane on" data-pane="claude">
-      {{ cmd('claude mcp add --transport http ai-library ' ~ base ~ '/mcp') }}
+      {{ cmd('claude mcp add --transport http modellocker ' ~ base ~ '/mcp') }}
       <p class="sub">With a key: add <code>--header "Authorization: Bearer &lt;key&gt;"</code>.</p>
     </div>
     <div class="tabpane" data-pane="codex">
-      {{ cmd('[mcp_servers.ai-library]\nurl = "' ~ base ~ '/mcp"\n# bearer_token_env_var = "AI_LIBRARY_KEY"') }}
+      {{ cmd('[mcp_servers.modellocker]\nurl = "' ~ base ~ '/mcp"\n# bearer_token_env_var = "MODELLOCKER_KEY"') }}
       <p class="sub">In <code>~/.codex/config.toml</code>.</p>
     </div>
     <div class="tabpane" data-pane="json">
-      {{ cmd('{"mcpServers": {"ai-library": {"type": "http", "url": "' ~ base ~ '/mcp",\n  "headers": {"Authorization": "Bearer <key>"}}}}') }}
+      {{ cmd('{"mcpServers": {"modellocker": {"type": "http", "url": "' ~ base ~ '/mcp",\n  "headers": {"Authorization": "Bearer <key>"}}}}') }}
     </div>
     <p class="sub">Without a key agents can: <b>{{ anon|join(', ') or 'nothing (keys required)' }}</b>.
       <b>read</b> searches and gets load commands, <b>queue</b> starts downloads and pushes, <b>mutate</b> moves aliases and deletes revisions.</p>

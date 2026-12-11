@@ -1,7 +1,7 @@
 .git
 .github
 .env
-ai-library.env
+modellocker.env
 library
 data
 docs

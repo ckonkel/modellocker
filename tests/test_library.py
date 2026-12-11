@@ -11,9 +11,9 @@ import pytest
 from fastapi.testclient import TestClient
 from huggingface_hub import errors as hf_errors
 
-from ai_library import db, fetch, prune, sources, watch, worker
-from ai_library.config import Settings
-from ai_library.web import create_app
+from modellocker import db, fetch, prune, sources, watch, worker
+from modellocker.config import Settings
+from modellocker.web import create_app
 
 
 # ---------- fakes ----------
@@ -215,7 +215,7 @@ def test_hf_download_commits_immutable_snapshot(env):
     assert (d / "model-Q4_K_M.gguf").read_bytes() == GGUF_REPO["model-Q4_K_M.gguf"]
     assert not (d / "model-Q8_0.gguf").exists()
     assert not (d / ".cache").exists()
-    assert json.loads((d / "ai-library-manifest.json").read_text())["revision"] == "a" * 40
+    assert json.loads((d / "modellocker-manifest.json").read_text())["revision"] == "a" * 40
     checks = {f["relpath"]: f["upstream_check"] for f in conn.execute("SELECT * FROM files WHERE revision_id=?", (rev["id"],))}
     assert checks["model-Q4_K_M.gguf"] == "lfs-sha256" and checks["README.md"] == "git-blob"
     m = conn.execute("SELECT * FROM models WHERE id=?", (mid,)).fetchone()
@@ -358,7 +358,7 @@ def test_watch_flags_updates_and_removals(env):
     api.missing.add("org/Model-GGUF")
     watch.run_all(s, conn, api, None)
     assert conn.execute("SELECT upstream_state FROM models WHERE id=?", (mid,)).fetchone()[0] == "removed"
-    assert watch.notify_text({"removed": ["hf:org/Model-GGUF"], "ok": ["x"]}).startswith("AI library weekly check")
+    assert watch.notify_text({"removed": ["hf:org/Model-GGUF"], "ok": ["x"]}).startswith("Modellocker weekly check")
     assert watch.notify_text({"ok": ["x"]}) is None
 
 
@@ -508,7 +508,7 @@ def test_guarded_download_passes_through_success(tmp_path):
 
 
 def test_review_update_and_reuse_unchanged_weights(env):
-    from ai_library import review
+    from modellocker import review
     s, conn, api = env
     api.repos["org/Model-GGUF"] = FakeRepo(dict(GGUF_REPO))
     mid = add_model(conn, patterns="*Q4_K_M*")
@@ -571,7 +571,7 @@ def test_pause_resume_cancel_and_parallel_guard(env):
 
 
 def test_plain_errors():
-    from ai_library.errors import explain
+    from modellocker.errors import explain
     assert "gated" in explain("GatedRepoError: 401 Client Error")
     assert "full" in explain("OSError: [Errno 28] No space left on device")
     assert "smaller quant" in explain("Ollama: model requires more system memory (12 GiB) than is available")

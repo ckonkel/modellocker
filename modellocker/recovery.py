@@ -5,7 +5,7 @@ The registry (SQLite, on local disk) is the one thing that is not next to the mo
 * snapshot(): a consistent copy of the registry, written to <library>/registry-backups/ every day and before an
   upgrade migrates the database, and sent to S3 when that is configured. The session secret is left out of the
   copy, so a stolen snapshot can't sign anyone in. Restoring one = stop the app, copy it over the registry file.
-* rebuild(): when there is no snapshot. Every revision folder carries ai-library-manifest.json, so the registry
+* rebuild(): when there is no snapshot. Every revision folder carries modellocker-manifest.json, so the registry
   can be re-made from the models themselves, in place (nothing is copied). Aliases, collections, alias policies,
   benchmarks and model details come back from manifests/library.json when it is there.
 """
@@ -23,7 +23,7 @@ from . import __version__, db
 from .config import Settings
 from .fetch import sha256_file
 
-log = logging.getLogger("ai_library.recovery")
+log = logging.getLogger("modellocker.recovery")
 
 SNAPSHOT_DIR = "registry-backups"
 KEEP_BEFORE_UPGRADE = 5
@@ -152,7 +152,11 @@ def _found(settings: Settings):
             top = root / base
             if not top.is_dir():
                 continue
-            for mf in sorted(top.rglob("ai-library-manifest.json")):
+            found = sorted(top.rglob("modellocker-manifest.json"))
+            have = {m.parent for m in found}
+            # Libraries written before the rename carry ai-library-manifest.json.
+            found += sorted(m for m in top.rglob("ai-library-manifest.json") if m.parent not in have)
+            for mf in found:
                 try:
                     man = json.loads(mf.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
@@ -178,7 +182,7 @@ def rebuild(settings: Settings, conn, verify: bool = False, dry_run: bool = Fals
     for loc, rel, man in _found(settings):
         report["found"] += 1
         if not man or not man.get("model") or not man.get("revision"):
-            report["problems"].append(f"{rel}: unreadable ai-library-manifest.json")
+            report["problems"].append(f"{rel}: unreadable modellocker-manifest.json")
             continue
         key, revision = man["model"], str(man["revision"])
         model = conn.execute("SELECT * FROM models WHERE key=?", (key,)).fetchone()
@@ -276,7 +280,7 @@ def _restore_extras(conn, saved: dict, saved_models: dict, new_keys: set[str], r
 
 def main(argv: list[str]) -> int:
     import argparse
-    ap = argparse.ArgumentParser(prog="python -m ai_library", description="Registry snapshots and rebuild")
+    ap = argparse.ArgumentParser(prog="python -m modellocker", description="Registry snapshots and rebuild")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("rebuild", help="re-register revision folders the registry doesn't know (in place)")
     r.add_argument("--verify", action="store_true", help="re-hash every file (slow) instead of checking sizes")

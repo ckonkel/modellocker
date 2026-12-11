@@ -3,7 +3,7 @@
 {% block body %}
 <h1>Updates</h1>
 <p>Last upstream check: {{ last[:16] if last else 'never' }}.
-  Watched authors: {{ authors|join(', ') if authors else 'none set (AI_LIBRARY_WATCH_AUTHORS)' }}.</p>
+  Watched authors: {{ authors|join(', ') if authors else 'none set (MODELLOCKER_WATCH_AUTHORS)' }}.</p>
 <form method="post" action="/updates/run" class="inline"><button>Check now</button></form>
 <p class="hint">The check only reports, unless an alias policy says otherwise. Review each update to see which files
   changed before downloading it; models that disappear or become gated upstream keep every local copy.</p>

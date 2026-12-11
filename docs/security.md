@@ -3,13 +3,13 @@
 ## Sign-in
 
 ```sh
-docker run --rm -it ghcr.io/OWNER/ai-library hash-password
+docker run --rm -it ghcr.io/spoisseroux/modellocker hash-password
 ```
 
-Put the result in `ai-library.env` in single quotes: `AI_LIBRARY_PASSWORD_HASH='pbkdf2_sha256$...'`. The web UI
+Put the result in `modellocker.env` in single quotes: `MODELLOCKER_PASSWORD_HASH='pbkdf2_sha256$...'`. The web UI
 then needs the password (signed session cookie, rate-limited login, *Sign out everywhere*). Tools and agents use
 API keys from the Connect page. Pulls (Ollama, `/hf`, file URLs) stay open on your network unless you set
-`AI_LIBRARY_DOWNLOADS=key`; then they need a key too (`Authorization: Bearer ...`).
+`MODELLOCKER_DOWNLOADS=key`; then they need a key too (`Authorization: Bearer ...`).
 
 Without a password, keep the app on localhost or a private network (Tailscale works well), or put a reverse proxy
 with authentication in front.

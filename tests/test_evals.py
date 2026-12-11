@@ -2,8 +2,8 @@ import sqlite3
 
 import pytest
 
-from ai_library import benchmarks, db, evals
-from ai_library.config import Settings
+from modellocker import benchmarks, db, evals
+from modellocker.config import Settings
 from test_benchmarks import DATA, setup
 
 
@@ -21,10 +21,10 @@ def test_resolve_modes():
 
 
 def test_bad_default_is_refused(monkeypatch):
-    monkeypatch.setenv("AI_LIBRARY_EVALS", "sometimes")
+    monkeypatch.setenv("MODELLOCKER_EVALS", "sometimes")
     with pytest.raises(ValueError):
         Settings.from_env()
-    monkeypatch.setenv("AI_LIBRARY_EVALS", "OFF")
+    monkeypatch.setenv("MODELLOCKER_EVALS", "OFF")
     assert Settings.from_env().evals == "off"
 
 
@@ -42,7 +42,7 @@ def test_old_database_gets_eval_mode_column(tmp_path):
 
 def test_eval_mode_in_ui(tmp_path):
     from fastapi.testclient import TestClient
-    from ai_library.web import create_app
+    from modellocker.web import create_app
     s, conn = setup(tmp_path)
     benchmarks.apply(conn, s.root, DATA)
     c = TestClient(create_app(s, start_worker=False, api_factory=lambda: None, download=None,

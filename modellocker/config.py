@@ -46,7 +46,7 @@ def _scopes(raw: str) -> list[str]:
     out = [s.strip().lower() for s in raw.split(",") if s.strip()]
     bad = [s for s in out if s not in ("read", "queue", "mutate")]
     if bad:
-        raise ValueError(f"AI_LIBRARY_ANON_SCOPES: unknown scope(s) {bad}; use read, queue, mutate")
+        raise ValueError(f"MODELLOCKER_ANON_SCOPES: unknown scope(s) {bad}; use read, queue, mutate")
     return out
 
 
@@ -65,16 +65,16 @@ def _locations(raw: str) -> dict[str, Path]:
         name, sep, path = item.partition("=")
         name = name.strip().lower()
         if not sep or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,30}", name) or name == "main" or not path.strip():
-            raise ValueError(f"AI_LIBRARY_LOCATIONS: use name=/path pairs (got {item!r}); 'main' is the archive root")
+            raise ValueError(f"MODELLOCKER_LOCATIONS: use name=/path pairs (got {item!r}); 'main' is the archive root")
         out[name] = Path(path.strip())
     return out
 
 
 def _password_hash() -> str | None:
-    h = os.environ.get("AI_LIBRARY_PASSWORD_HASH", "").strip()
+    h = os.environ.get("MODELLOCKER_PASSWORD_HASH", "").strip()
     if h:
         return h
-    pw = os.environ.get("AI_LIBRARY_PASSWORD", "")
+    pw = os.environ.get("MODELLOCKER_PASSWORD", "")
     if not pw:
         return None
     global _HASHED
@@ -93,7 +93,7 @@ class Settings:
     db_path: Path
     cap_bytes: int = 1000 * 10**9
     keep_revisions: int = 2
-    prune_mode: str = "off"              # off | report | auto (AI_LIBRARY_PRUNE)
+    prune_mode: str = "off"              # off | report | auto (MODELLOCKER_PRUNE)
     prune_grace_days: int = 7
     registry_snapshots: int = 14         # daily registry copies kept in <library>/registry-backups (0 = off)
     hf_token: str | None = None
@@ -134,39 +134,39 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        authors = [a.strip() for a in os.environ.get("AI_LIBRARY_WATCH_AUTHORS", "").split(",") if a.strip()]
+        authors = [a.strip() for a in os.environ.get("MODELLOCKER_WATCH_AUTHORS", "").split(",") if a.strip()]
         return cls(
-            root=Path(os.environ.get("AI_LIBRARY_ROOT", "/library")),
-            db_path=Path(os.environ.get("AI_LIBRARY_DB", "/data/registry.sqlite3")),
-            cap_bytes=_int("AI_LIBRARY_CAP_GB", 1000) * 10**9,
-            keep_revisions=_int("AI_LIBRARY_KEEP_REVISIONS", 2),
-            prune_mode=(os.environ.get("AI_LIBRARY_PRUNE", "off").strip().lower() or "off"),
-            prune_grace_days=_int("AI_LIBRARY_PRUNE_GRACE_DAYS", 7),
-            registry_snapshots=_int("AI_LIBRARY_REGISTRY_SNAPSHOTS", 14),
+            root=Path(os.environ.get("MODELLOCKER_ROOT", "/library")),
+            db_path=Path(os.environ.get("MODELLOCKER_DB", "/data/registry.sqlite3")),
+            cap_bytes=_int("MODELLOCKER_CAP_GB", 1000) * 10**9,
+            keep_revisions=_int("MODELLOCKER_KEEP_REVISIONS", 2),
+            prune_mode=(os.environ.get("MODELLOCKER_PRUNE", "off").strip().lower() or "off"),
+            prune_grace_days=_int("MODELLOCKER_PRUNE_GRACE_DAYS", 7),
+            registry_snapshots=_int("MODELLOCKER_REGISTRY_SNAPSHOTS", 14),
             hf_token=os.environ.get("HF_TOKEN") or None,
             civitai_token=os.environ.get("CIVITAI_TOKEN") or None,
-            notify_url=os.environ.get("AI_LIBRARY_NOTIFY_URL") or None,
+            notify_url=os.environ.get("MODELLOCKER_NOTIFY_URL") or None,
             watch_authors=authors,
-            watch_interval_hours=_int("AI_LIBRARY_WATCH_HOURS", 24 * 7),
-            public_host=os.environ.get("AI_LIBRARY_PUBLIC_HOST") or None,
-            evals=_choice("AI_LIBRARY_EVALS", EVAL_MODES, "published"),
-            runner_name=os.environ.get("AI_LIBRARY_RUNNER_NAME", "").strip() or "your PC",
-            runner_vram_gb=_float("AI_LIBRARY_RUNNER_VRAM_GB", 12.8),
-            runner_ram_gb=_float("AI_LIBRARY_RUNNER_RAM_GB", 64.0),
-            ollama_targets=_ollama(os.environ.get("AI_LIBRARY_OLLAMA", "")),
-            public_url=(os.environ.get("AI_LIBRARY_PUBLIC_URL") or "").rstrip("/") or None,
-            anon_scopes=_scopes(os.environ.get("AI_LIBRARY_ANON_SCOPES",
+            watch_interval_hours=_int("MODELLOCKER_WATCH_HOURS", 24 * 7),
+            public_host=os.environ.get("MODELLOCKER_PUBLIC_HOST") or None,
+            evals=_choice("MODELLOCKER_EVALS", EVAL_MODES, "published"),
+            runner_name=os.environ.get("MODELLOCKER_RUNNER_NAME", "").strip() or "your PC",
+            runner_vram_gb=_float("MODELLOCKER_RUNNER_VRAM_GB", 12.8),
+            runner_ram_gb=_float("MODELLOCKER_RUNNER_RAM_GB", 64.0),
+            ollama_targets=_ollama(os.environ.get("MODELLOCKER_OLLAMA", "")),
+            public_url=(os.environ.get("MODELLOCKER_PUBLIC_URL") or "").rstrip("/") or None,
+            anon_scopes=_scopes(os.environ.get("MODELLOCKER_ANON_SCOPES",
                                                "" if _password_hash() else "read")),
             password_hash=_password_hash(),
-            downloads=_choice("AI_LIBRARY_DOWNLOADS", ["open", "key"], "open"),
-            locations=_locations(os.environ.get("AI_LIBRARY_LOCATIONS", "")),
-            default_location=os.environ.get("AI_LIBRARY_DEFAULT_LOCATION", "").strip() or "main",
-            s3_url=os.environ.get("AI_LIBRARY_S3_URL", "").strip() or None,
-            s3_endpoint=os.environ.get("AI_LIBRARY_S3_ENDPOINT", "").strip() or None,
-            s3_region=os.environ.get("AI_LIBRARY_S3_REGION", "").strip() or None,
-            s3_auto=os.environ.get("AI_LIBRARY_S3_AUTO", "").strip().lower() in ("1", "true", "yes", "on"),
-            parallel_downloads=_int("AI_LIBRARY_PARALLEL_DOWNLOADS", 1),
-            import_dirs=[Path(p.strip()) for p in os.environ.get("AI_LIBRARY_IMPORT_DIRS", "").split(",") if p.strip()],
+            downloads=_choice("MODELLOCKER_DOWNLOADS", ["open", "key"], "open"),
+            locations=_locations(os.environ.get("MODELLOCKER_LOCATIONS", "")),
+            default_location=os.environ.get("MODELLOCKER_DEFAULT_LOCATION", "").strip() or "main",
+            s3_url=os.environ.get("MODELLOCKER_S3_URL", "").strip() or None,
+            s3_endpoint=os.environ.get("MODELLOCKER_S3_ENDPOINT", "").strip() or None,
+            s3_region=os.environ.get("MODELLOCKER_S3_REGION", "").strip() or None,
+            s3_auto=os.environ.get("MODELLOCKER_S3_AUTO", "").strip().lower() in ("1", "true", "yes", "on"),
+            parallel_downloads=_int("MODELLOCKER_PARALLEL_DOWNLOADS", 1),
+            import_dirs=[Path(p.strip()) for p in os.environ.get("MODELLOCKER_IMPORT_DIRS", "").split(",") if p.strip()],
         )
 
     def ensure_dirs(self) -> None:

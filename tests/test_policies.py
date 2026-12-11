@@ -5,9 +5,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from ai_library import db, policies
-from ai_library.config import Settings
-from ai_library.web import create_app
+from modellocker import db, policies
+from modellocker.config import Settings
+from modellocker.web import create_app
 
 H = {"origin": "http://lib.test"}
 NOW = datetime(2026, 12, 10, 12, tzinfo=timezone.utc)

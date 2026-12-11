@@ -1,13 +1,15 @@
 # Changelog
 
 All notable changes. Versions follow [semantic versioning](https://semver.org); the container image is tagged
-`ghcr.io/OWNER/ai-library:<version>`, `:<major>.<minor>` and `:latest`. Upgrade notes are in
+`ghcr.io/spoisseroux/modellocker:<version>`, `:<major>.<minor>` and `:latest`. Upgrade notes are in
 [docs/upgrading.md](docs/upgrading.md).
 
 ## 0.2.1
 
+- **Renamed to Modellocker** (was ai-library): the package, command, image, settings (`MODELLOCKER_*`) and
+  per-revision manifest (`modellocker-manifest.json`). Import and `rebuild` still read the old `ai-library-manifest.json`.
 - **The registry can be recovered.** Daily snapshots of the registry go next to the models (and to S3 when it is
-  set up), a copy is kept before an upgrade migrates it, and `python -m ai_library rebuild` re-registers every
+  set up), a copy is kept before an upgrade migrates it, and `python -m modellocker rebuild` re-registers every
   revision folder from its manifest, in place, with aliases, collections and policies from `library.json`
   ([storage](docs/storage.md#if-the-registry-is-lost)).
 - **`/healthz` fails (503) when a download or push thread has died**, so Docker marks the container unhealthy.
@@ -33,7 +35,7 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 - **Alias upgrade policies:** an alias can follow the newest verified revision of its model, or the best-scoring
   model in a category (by a benchmark you choose) that fits your GPU. Notify-only or automatic, with a soak time and
   one-click rollback.
-- **Scheduled pruning** (`AI_LIBRARY_PRUNE=report|auto`): a daily plan of old revisions with a delete-after date;
+- **Scheduled pruning** (`MODELLOCKER_PRUNE=report|auto`): a daily plan of old revisions with a delete-after date;
   `report` is a dry run, `auto` deletes after the grace period unless you pin the revision.
 
 ### Downloads
@@ -42,7 +44,7 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 - Errors in plain language, with what to do next (gated repo, wrong token, disk full, rate limited...).
 
 ### Storage
-- **Several storage locations** (`AI_LIBRARY_LOCATIONS`): choose per model where new revisions go, and move
+- **Several storage locations** (`MODELLOCKER_LOCATIONS`): choose per model where new revisions go, and move
   revisions between locations. Every file is re-hashed at the destination before the old copy is removed.
 - **Off-site copies on S3-compatible storage** (AWS, R2, B2, Wasabi, MinIO): back up revisions by hand or
   automatically, and restore a damaged or deleted revision from its model page.
@@ -52,8 +54,8 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 - **Collections:** hand-picked sets of models with notes. Agents can list them and add to them over MCP.
 
 ### Security
-- **Optional sign-in** (`AI_LIBRARY_PASSWORD_HASH`): one password, signed session cookie, rate-limited login,
-  "sign out everywhere". Tools keep working with API keys; `AI_LIBRARY_DOWNLOADS=key` requires a key for pulls too.
+- **Optional sign-in** (`MODELLOCKER_PASSWORD_HASH`): one password, signed session cookie, rate-limited login,
+  "sign out everywhere". Tools keep working with API keys; `MODELLOCKER_DOWNLOADS=key` requires a key for pulls too.
 
 ### Install
 - Multi-arch images (amd64, arm64) on GHCR, built and released from tags.

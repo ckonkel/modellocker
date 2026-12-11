@@ -1,5 +1,5 @@
 .env
-ai-library.env
+modellocker.env
 library/
 data/
 __pycache__/

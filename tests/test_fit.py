@@ -1,4 +1,4 @@
-from ai_library import fit
+from modellocker import fit
 
 GB = 10**9
 

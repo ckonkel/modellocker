@@ -3,9 +3,9 @@
 Scopes:  read   - search, details, how to load, aliases, jobs, updates
          queue  - start downloads, verifications, pushes to Ollama
          mutate - move aliases, delete revisions (deletes need confirm = the revision's commit id)
-Requests without a key get AI_LIBRARY_ANON_SCOPES (default "read"; set it empty to require keys).
+Requests without a key get MODELLOCKER_ANON_SCOPES (default "read"; set it empty to require keys).
 
-    docker exec ai-library python -m ai_library keys create claude-code --scopes read,queue
+    docker exec modellocker python -m modellocker keys create claude-code --scopes read,queue
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from . import db
 SCOPES = ("read", "queue", "mutate")
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
-    "AI library: a self-hosted archive of open-weight models. Every model here is verified (SHA-256) and served "
+    "Modellocker: a self-hosted archive of open-weight models. Every model here is verified (SHA-256) and served "
     "on the local network. Typical flow: search_library (optionally fits_only) -> model_details -> how_to_use, "
     "then run the returned command in the harness. Aliases such as best-coding are stable names that always "
     "point at the current pick; prefer them. Downloads and pushes are queued jobs: poll job_status.")
@@ -171,7 +171,7 @@ TOOLS += [
 TOOLS += [
     {"name": "scan_imports", "scope": "read", "readOnly": True,
      "description": "List models found in the configured import folders (Hugging Face caches, Ollama model stores, "
-                    "other ai-library archives, plain GGUF/safetensors folders) and whether each is already archived.",
+                    "other modellocker archives, plain GGUF/safetensors folders) and whether each is already archived.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "import_models", "scope": "queue",
      "description": "Import candidates from scan_imports by id: files are hashed, checked against the source's "
@@ -419,7 +419,7 @@ def router(ctx: Ctx, base_url: Callable[[Request], str], version: str = "1") -> 
             want = params.get("protocolVersion")
             return ok({"protocolVersion": want if want in PROTOCOLS else PROTOCOLS[0],
                        "capabilities": {"tools": {"listChanged": False}},
-                       "serverInfo": {"name": "ai-library", "version": version}, "instructions": INSTRUCTIONS})
+                       "serverInfo": {"name": "modellocker", "version": version}, "instructions": INSTRUCTIONS})
         if method == "ping":
             return ok({})
         if method == "tools/list":
@@ -451,7 +451,7 @@ def router(ctx: Ctx, base_url: Callable[[Request], str], version: str = "1") -> 
         auth = authenticate(ctx.conn, request.headers.get("authorization"), ctx.settings.anon_scopes)
         if auth is None:
             return JSONResponse({"error": "invalid API key"}, status_code=401,
-                                headers={"WWW-Authenticate": 'Bearer realm="ai-library"'})
+                                headers={"WWW-Authenticate": 'Bearer realm="modellocker"'})
         key_id, scopes = auth
         try:
             body = await request.json()

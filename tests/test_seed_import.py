@@ -1,5 +1,5 @@
-from ai_library import db, seed_import
-from ai_library.config import Settings
+from modellocker import db, seed_import
+from modellocker.config import Settings
 
 ENTRIES = [
     {"source": "civitai:123456:654321", "tier": "image", "category": "image/checkpoints",
@@ -56,7 +56,7 @@ def test_already_downloaded_revision_is_skipped(tmp_path):
 
 def test_descriptions_links_and_fit_render(tmp_path):
     from fastapi.testclient import TestClient
-    from ai_library.web import create_app
+    from modellocker.web import create_app
     s, conn = setup(tmp_path)
     seed_import.apply(conn, s.root, seed_import.plan(conn, ENTRIES))
     whys = {"keep me"}

@@ -8,7 +8,7 @@ Alias policy (per alias + profile)
           category  the best-scoring model in a category, by one benchmark, that fits the GPU machine
   A candidate must be at least `soak_hours` old (time to spot a bad upload) and fully hash-checked.
 
-Scheduled prune (AI_LIBRARY_PRUNE = off | report | auto)
+Scheduled prune (MODELLOCKER_PRUNE = off | report | auto)
   Once a day the prune suggestions become a plan; each planned revision gets a delete-after date
   `grace_days` out. `report` only records the plan and an event; `auto` deletes once the date passes
   and the revision is still a suggestion (pinning it, aliasing it, or a newer suggestion list removes it).

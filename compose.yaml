@@ -1,49 +1,49 @@
-# AI library: one container, two folders. Settings live in .env (copy .env.example), secrets in ai-library.env.
+# Modellocker: one container, two folders. Settings live in .env (copy .env.example), secrets in modellocker.env.
 #   Install:  see README (four commands) or install.sh
-#   From source:  docker build -t ai-library:local . && AI_LIBRARY_IMAGE=ai-library:local docker compose up -d
+#   From source:  docker build -t modellocker:local . && MODELLOCKER_IMAGE=modellocker:local docker compose up -d
 # Then open http://localhost:8770
-name: ai-library
+name: modellocker
 
 services:
-  ai-library:
-    image: ${AI_LIBRARY_IMAGE:-ghcr.io/OWNER/ai-library:latest}
+  modellocker:
+    image: ${MODELLOCKER_IMAGE:-ghcr.io/spoisseroux/modellocker:latest}
     user: "${PUID:-1000}:${PGID:-1000}"        # must own the folders below
     restart: unless-stopped
     env_file:
-      - path: ${AI_LIBRARY_ENV_FILE:-./ai-library.env}
+      - path: ${MODELLOCKER_ENV_FILE:-./modellocker.env}
         required: false
     environment:
-      AI_LIBRARY_ROOT: /library
-      AI_LIBRARY_DB: /data/registry.sqlite3
-      AI_LIBRARY_RUNNER_NAME: ${AI_LIBRARY_RUNNER_NAME:-my-pc}
-      AI_LIBRARY_RUNNER_VRAM_GB: ${AI_LIBRARY_RUNNER_VRAM_GB:-12}
-      AI_LIBRARY_RUNNER_RAM_GB: ${AI_LIBRARY_RUNNER_RAM_GB:-64}
-      AI_LIBRARY_EVALS: ${AI_LIBRARY_EVALS:-published}
-      AI_LIBRARY_OLLAMA: ${AI_LIBRARY_OLLAMA:-}           # Ollama servers you can push models to
-      AI_LIBRARY_PUBLIC_URL: ${AI_LIBRARY_PUBLIC_URL:-}   # how other machines reach this app (for copyable URLs)
-      AI_LIBRARY_ANON_SCOPES: ${AI_LIBRARY_ANON_SCOPES:-}  # agent (MCP) scopes without an API key (default: read, none with a password)
-      AI_LIBRARY_DOWNLOADS: ${AI_LIBRARY_DOWNLOADS:-open}  # open | key: whether pulls (hf, ollama, files) need an API key
-      AI_LIBRARY_PARALLEL_DOWNLOADS: ${AI_LIBRARY_PARALLEL_DOWNLOADS:-1}
-      AI_LIBRARY_IMPORT_DIRS: ${AI_LIBRARY_IMPORT_DIRS:-/import}
-      AI_LIBRARY_LOCATIONS: ${AI_LIBRARY_LOCATIONS:-}     # extra storage, e.g. fast=/fast (mount it below)
-      AI_LIBRARY_DEFAULT_LOCATION: ${AI_LIBRARY_DEFAULT_LOCATION:-}
-      AI_LIBRARY_S3_URL: ${AI_LIBRARY_S3_URL:-}           # off-site copies, e.g. s3://bucket/ai-library
-      AI_LIBRARY_S3_ENDPOINT: ${AI_LIBRARY_S3_ENDPOINT:-} # for R2, B2, Wasabi, MinIO
-      AI_LIBRARY_S3_AUTO: ${AI_LIBRARY_S3_AUTO:-0}
-      AI_LIBRARY_PRUNE: ${AI_LIBRARY_PRUNE:-off}          # off | report | auto
-      AI_LIBRARY_PRUNE_GRACE_DAYS: ${AI_LIBRARY_PRUNE_GRACE_DAYS:-7}
-      AI_LIBRARY_REGISTRY_SNAPSHOTS: ${AI_LIBRARY_REGISTRY_SNAPSHOTS:-14}   # daily registry copies next to the models
+      MODELLOCKER_ROOT: /library
+      MODELLOCKER_DB: /data/registry.sqlite3
+      MODELLOCKER_RUNNER_NAME: ${MODELLOCKER_RUNNER_NAME:-my-pc}
+      MODELLOCKER_RUNNER_VRAM_GB: ${MODELLOCKER_RUNNER_VRAM_GB:-12}
+      MODELLOCKER_RUNNER_RAM_GB: ${MODELLOCKER_RUNNER_RAM_GB:-64}
+      MODELLOCKER_EVALS: ${MODELLOCKER_EVALS:-published}
+      MODELLOCKER_OLLAMA: ${MODELLOCKER_OLLAMA:-}           # Ollama servers you can push models to
+      MODELLOCKER_PUBLIC_URL: ${MODELLOCKER_PUBLIC_URL:-}   # how other machines reach this app (for copyable URLs)
+      MODELLOCKER_ANON_SCOPES: ${MODELLOCKER_ANON_SCOPES:-}  # agent (MCP) scopes without an API key (default: read, none with a password)
+      MODELLOCKER_DOWNLOADS: ${MODELLOCKER_DOWNLOADS:-open}  # open | key: whether pulls (hf, ollama, files) need an API key
+      MODELLOCKER_PARALLEL_DOWNLOADS: ${MODELLOCKER_PARALLEL_DOWNLOADS:-1}
+      MODELLOCKER_IMPORT_DIRS: ${MODELLOCKER_IMPORT_DIRS:-/import}
+      MODELLOCKER_LOCATIONS: ${MODELLOCKER_LOCATIONS:-}     # extra storage, e.g. fast=/fast (mount it below)
+      MODELLOCKER_DEFAULT_LOCATION: ${MODELLOCKER_DEFAULT_LOCATION:-}
+      MODELLOCKER_S3_URL: ${MODELLOCKER_S3_URL:-}           # off-site copies, e.g. s3://bucket/modellocker
+      MODELLOCKER_S3_ENDPOINT: ${MODELLOCKER_S3_ENDPOINT:-} # for R2, B2, Wasabi, MinIO
+      MODELLOCKER_S3_AUTO: ${MODELLOCKER_S3_AUTO:-0}
+      MODELLOCKER_PRUNE: ${MODELLOCKER_PRUNE:-off}          # off | report | auto
+      MODELLOCKER_PRUNE_GRACE_DAYS: ${MODELLOCKER_PRUNE_GRACE_DAYS:-7}
+      MODELLOCKER_REGISTRY_SNAPSHOTS: ${MODELLOCKER_REGISTRY_SNAPSHOTS:-14}   # daily registry copies next to the models
       # hf-xet sizes its download buffers from the host's RAM, not this container's limit, and got the
       # container OOM-killed mid-download (each restart left a new partial file). Cap it explicitly.
       HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"
       HF_XET_CLIENT_AC_MAX_DOWNLOAD_CONCURRENCY: "8"
     ports:
-      - "${AI_LIBRARY_BIND:-127.0.0.1}:${AI_LIBRARY_PORT:-8770}:8080"   # localhost only by default
+      - "${MODELLOCKER_BIND:-127.0.0.1}:${MODELLOCKER_PORT:-8770}:8080"   # localhost only by default
     volumes:
-      - ${AI_LIBRARY_MODELS_DIR:-./library}:/library     # the archive: big disk or NAS mount (NFS/SMB is fine)
-      - ${AI_LIBRARY_DATA_DIR:-./data}:/data             # SQLite registry: local disk only, never a network share
-      - ${AI_LIBRARY_IMPORT_DIR:-./import}:/import:ro    # models you already have, for Import (copied, never changed)
-      # - /fast/models:/fast                             # extra location (AI_LIBRARY_LOCATIONS=fast=/fast)
+      - ${MODELLOCKER_MODELS_DIR:-./library}:/library     # the archive: big disk or NAS mount (NFS/SMB is fine)
+      - ${MODELLOCKER_DATA_DIR:-./data}:/data             # SQLite registry: local disk only, never a network share
+      - ${MODELLOCKER_IMPORT_DIR:-./import}:/import:ro    # models you already have, for Import (copied, never changed)
+      # - /fast/models:/fast                             # extra location (MODELLOCKER_LOCATIONS=fast=/fast)
     read_only: true
     tmpfs:
       - /tmp:size=256m,mode=1777
@@ -51,8 +51,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: ${AI_LIBRARY_MEM_LIMIT:-3g}            # downloads need ~1.5-2 GB with the caps above
-    memswap_limit: ${AI_LIBRARY_MEM_LIMIT:-3g}
+    mem_limit: ${MODELLOCKER_MEM_LIMIT:-3g}            # downloads need ~1.5-2 GB with the caps above
+    memswap_limit: ${MODELLOCKER_MEM_LIMIT:-3g}
     pids_limit: 128
     logging:
       driver: json-file

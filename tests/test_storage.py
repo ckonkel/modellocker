@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from ai_library import db, prune, storage, worker
-from ai_library.config import Settings
-from ai_library.web import create_app
+from modellocker import db, prune, storage, worker
+from modellocker.config import Settings
+from modellocker.web import create_app
 from tests.test_library import FakeApi, FakeRepo, GGUF_REPO, add_model, queue
 
 H = {"origin": "http://lib.test"}

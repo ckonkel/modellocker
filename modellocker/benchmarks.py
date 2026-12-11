@@ -1,7 +1,7 @@
 """Published benchmark scores (leaderboards, model cards), shown next to each model with a link to the source.
 
-python -m ai_library.benchmarks seed/benchmarks.json            # dry run
-python -m ai_library.benchmarks seed/benchmarks.json --apply    # replace the scores of every model in the file
+python -m modellocker.benchmarks seed/benchmarks.json            # dry run
+python -m modellocker.benchmarks seed/benchmarks.json --apply    # replace the scores of every model in the file
 
 File shape: {"hf:org/repo": [{"name", "value", "source", "url", "self_reported", "basis"}, ...], ...}
 These describe the upstream model at full precision, not the quantized file in the library.

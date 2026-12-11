@@ -1,12 +1,12 @@
-"""Optional sign-in. Off unless AI_LIBRARY_PASSWORD (or AI_LIBRARY_PASSWORD_HASH) is set.
+"""Optional sign-in. Off unless MODELLOCKER_PASSWORD (or MODELLOCKER_PASSWORD_HASH) is set.
 
 With a password set:
   * every page needs a signed session cookie (sign in at /login);
   * the JSON API (/api/...) takes the session or an API key (Authorization: Bearer ak_...);
   * downloads (/hf, /v2, /files, /dl) stay open by default so Ollama and llama.cpp keep working on the LAN;
-    AI_LIBRARY_DOWNLOADS=key makes them need an API key too (HF_TOKEN=ak_... for huggingface_hub and llama.cpp;
+    MODELLOCKER_DOWNLOADS=key makes them need an API key too (HF_TOKEN=ak_... for huggingface_hub and llama.cpp;
     Ollama can't send one, so it can only pull from an open archive);
-  * MCP keeps its own rule: AI_LIBRARY_ANON_SCOPES (default with a password: none).
+  * MCP keeps its own rule: MODELLOCKER_ANON_SCOPES (default with a password: none).
 """
 from __future__ import annotations
 
@@ -120,7 +120,7 @@ def install(app: FastAPI, conn, settings, render) -> None:
                 return await call_next(request)
             return JSONResponse({"error": "this archive needs an API key: set HF_TOKEN=ak_... or send "
                                           "Authorization: Bearer ak_..."}, status_code=401,
-                                headers={"WWW-Authenticate": 'Bearer realm="ai-library"'})
+                                headers={"WWW-Authenticate": 'Bearer realm="modellocker"'})
         if valid_session(conn, request.cookies.get(COOKIE)):
             return await call_next(request)
         if path.startswith("/api/"):

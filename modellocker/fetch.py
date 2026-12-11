@@ -227,7 +227,7 @@ def commit_snapshot(settings: Settings, conn: sqlite3.Connection, model: sqlite3
         "revision": revision, "license": license_text, "quarantined": quarantine,
         "downloaded_at": db.now(), "files": files, **manifest_extra,
     }
-    (staging / "ai-library-manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    (staging / "modellocker-manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     dest.parent.mkdir(parents=True, exist_ok=True)
     move_tree(staging, dest)
     make_readonly(dest)

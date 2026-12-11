@@ -17,7 +17,7 @@ if len(sys.argv) > 1 and sys.argv[1] == "hash-password":
     if pw != getpass.getpass("Again: ") or len(pw) < 8:
         sys.exit("passwords differ or are shorter than 8 characters")
     print(hash_password(pw))
-    print("Put this in AI_LIBRARY_PASSWORD_HASH (quote it in .env: it contains $ signs).", file=sys.stderr)
+    print("Put this in MODELLOCKER_PASSWORD_HASH (quote it in .env: it contains $ signs).", file=sys.stderr)
     sys.exit(0)
 if len(sys.argv) > 1 and sys.argv[1] == "demo":
     from . import demo
@@ -27,7 +27,7 @@ if len(sys.argv) > 1 and sys.argv[1] in ("rebuild", "snapshot"):
     sys.exit(recovery.main(sys.argv[1:]))
 if len(sys.argv) > 1 and sys.argv[1] == "keys":
     from . import agent, db
-    ap = argparse.ArgumentParser(prog="python -m ai_library keys", description="API keys for agents (MCP, /api)")
+    ap = argparse.ArgumentParser(prog="python -m modellocker keys", description="API keys for agents (MCP, /api)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("create")
     c.add_argument("name")
@@ -50,5 +50,5 @@ if len(sys.argv) > 1 and sys.argv[1] == "keys":
     sys.exit(0)
 
 app = create_app(Settings.from_env())
-uvicorn.run(app, host=os.environ.get("AI_LIBRARY_HOST", "0.0.0.0"), port=int(os.environ.get("AI_LIBRARY_PORT", "8080")),
+uvicorn.run(app, host=os.environ.get("MODELLOCKER_HOST", "0.0.0.0"), port=int(os.environ.get("MODELLOCKER_PORT", "8080")),
             proxy_headers=True, forwarded_allow_ips="*")

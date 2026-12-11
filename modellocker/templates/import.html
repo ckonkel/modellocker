@@ -4,7 +4,7 @@
 <div class="page-head">
   <div>
     <h1>Import models you already have</h1>
-    <p class="lede">Hugging Face caches, Ollama model folders, another ai-library archive, or plain folders of GGUF and
+    <p class="lede">Hugging Face caches, Ollama model folders, another modellocker archive, or plain folders of GGUF and
       safetensors files. Each file is hashed and checked against the hash its source recorded, then copied into the archive.
       Your originals are never changed.</p>
   </div>
@@ -13,13 +13,13 @@
 {% if not dirs %}
 <div class="panel">
   <h3>No import folders yet</h3>
-  <p>Mount the folders read-only into the container and list them in <code>AI_LIBRARY_IMPORT_DIRS</code>, for example:</p>
+  <p>Mount the folders read-only into the container and list them in <code>MODELLOCKER_IMPORT_DIRS</code>, for example:</p>
   <div class="cmd"><code>volumes:
   - ~/.cache/huggingface/hub:/import/hf-cache:ro
   - ~/.ollama/models:/import/ollama:ro
   - /mnt/models:/import/models:ro
 environment:
-  AI_LIBRARY_IMPORT_DIRS: /import/hf-cache,/import/ollama,/import/models</code><button type="button" data-copy>Copy</button></div>
+  MODELLOCKER_IMPORT_DIRS: /import/hf-cache,/import/ollama,/import/models</code><button type="button" data-copy>Copy</button></div>
 </div>
 {% else %}
 <p class="sub">Folders: {% for d in dirs %}<code>{{ d }}</code>{{ ', ' if not loop.last }}{% endfor %}</p>

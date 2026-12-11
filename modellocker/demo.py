@@ -1,6 +1,6 @@
 """Fill an EMPTY registry with realistic demo data, for screenshots and for trying the UI.
 
-    docker compose run --rm ai-library demo
+    docker compose run --rm modellocker demo
 
 Nothing is downloaded: every model of the starter list gets one revision whose files are sparse placeholders
 of the real size (they take no disk space and are not valid weights). Use a throwaway data folder.
@@ -44,7 +44,7 @@ def run(settings: Settings, verified: Path | None = None) -> str:
     settings.ensure_dirs()
     conn = db.connect(settings.db_path)
     if conn.execute("SELECT COUNT(*) FROM models").fetchone()[0]:
-        raise SystemExit("demo data only goes into an empty registry: point AI_LIBRARY_DB at a new file")
+        raise SystemExit("demo data only goes into an empty registry: point MODELLOCKER_DB at a new file")
     verified = verified or _seed("starter-list.verified.json")
     if verified is None:
         raise SystemExit("no seed list found (seed/starter-list.verified.json)")
@@ -126,7 +126,7 @@ def run(settings: Settings, verified: Path | None = None) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     settings = Settings.from_env()
-    if os.environ.get("AI_LIBRARY_DEMO_OK") != "1" and not (argv and "--yes" in argv):
+    if os.environ.get("MODELLOCKER_DEMO_OK") != "1" and not (argv and "--yes" in argv):
         print("This fills an empty registry with demo data (no real weights). Re-run with --yes.")
         return 1
     print(run(settings))

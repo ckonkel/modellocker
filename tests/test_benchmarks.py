@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from ai_library import benchmarks, db, seed_import
-from ai_library.config import Settings
+from modellocker import benchmarks, db, seed_import
+from modellocker.config import Settings
 
 ENTRIES = [
     {"source": "ornith-ai/Ornith-1.5-9B-GGUF", "tier": "llm-5070", "category": "llm/coding", "revision": "c" * 40,
@@ -55,7 +55,7 @@ def test_rejects_non_http_links(tmp_path):
 
 def test_scores_render_in_table_and_model_page(tmp_path):
     from fastapi.testclient import TestClient
-    from ai_library.web import create_app
+    from modellocker.web import create_app
     s, conn = setup(tmp_path)
     benchmarks.apply(conn, s.root, DATA)
     c = TestClient(create_app(s, start_worker=False, api_factory=lambda: None, download=None,

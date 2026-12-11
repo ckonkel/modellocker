@@ -19,8 +19,8 @@ jobs:
       - run: pytest -q
       - name: Tag matches the package version
         run: |
-          v=$(python -c "import ai_library; print(ai_library.__version__)")
-          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but ai_library.__version__ is $v"; exit 1; }
+          v=$(python -c "import modellocker; print(modellocker.__version__)")
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but modellocker.__version__ is $v"; exit 1; }
   image:
     needs: test
     runs-on: ubuntu-latest

@@ -22,7 +22,7 @@ import httpx  # noqa: E402
 from huggingface_hub import HfApi  # noqa: E402
 from huggingface_hub.errors import GatedRepoError, RepositoryNotFoundError  # noqa: E402
 
-from ai_library.fetch import CIVITAI_API, PICKLE_EXT, _card_license, is_weight, select_files  # noqa: E402
+from modellocker.fetch import CIVITAI_API, PICKLE_EXT, _card_license, is_weight, select_files  # noqa: E402
 
 
 def check_hf(api: HfApi, e: dict) -> dict:
@@ -95,7 +95,7 @@ def main() -> None:
     args = ap.parse_args()
     entries = json.loads(Path(args.list).read_text(encoding="utf-8"))
     api = HfApi(token=os.environ.get("HF_TOKEN") or False)
-    http = httpx.Client(timeout=30, follow_redirects=True, headers={"User-Agent": "ai-library-verify"})
+    http = httpx.Client(timeout=30, follow_redirects=True, headers={"User-Agent": "modellocker-verify"})
     results, by_cat, total = [], defaultdict(int), 0
     for e in entries:
         r = check_civitai(http, e) if e["source"].startswith("civitai:") else check_hf(api, e)

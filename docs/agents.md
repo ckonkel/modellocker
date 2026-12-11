@@ -3,7 +3,7 @@
 `http://nas:8770/mcp` is an MCP server (Streamable HTTP):
 
 ```sh
-claude mcp add --transport http ai-library http://nas:8770/mcp --header "Authorization: Bearer $AI_LIBRARY_KEY"
+claude mcp add --transport http modellocker http://nas:8770/mcp --header "Authorization: Bearer $MODELLOCKER_KEY"
 ```
 
 | Scope | Tools |
@@ -15,12 +15,12 @@ claude mcp add --transport http ai-library http://nas:8770/mcp --header "Authori
 Create keys on the **Connect** page, or:
 
 ```sh
-docker compose exec ai-library python -m ai_library keys create claude-code --scopes read,queue
-docker compose exec ai-library python -m ai_library keys list
-docker compose exec ai-library python -m ai_library keys revoke claude-code
+docker compose exec modellocker python -m modellocker keys create claude-code --scopes read,queue
+docker compose exec modellocker python -m modellocker keys list
+docker compose exec modellocker python -m modellocker keys revoke claude-code
 ```
 
-Keys are shown once and stored hashed. Without a key, agents get `AI_LIBRARY_ANON_SCOPES` (default `read`,
+Keys are shown once and stored hashed. Without a key, agents get `MODELLOCKER_ANON_SCOPES` (default `read`,
 nothing once a password is set). Every call, allowed or refused, is logged on the Connect page. Browsers on other
 sites cannot call `/mcp`: cross-origin requests are refused.
 

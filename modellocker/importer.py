@@ -1,8 +1,8 @@
 """Bring models you already have into the archive: a Hugging Face cache, an Ollama models folder, another
-ai-library archive, or plain folders of GGUF/safetensors files.
+modellocker archive, or plain folders of GGUF/safetensors files.
 
 Scanning only reads directory listings. Importing hashes every file, checks it against whatever the source
-recorded (HF cache and Ollama blobs are named by their SHA-256; an ai-library manifest lists them), and copies
+recorded (HF cache and Ollama blobs are named by their SHA-256; an modellocker manifest lists them), and copies
 (or hard-links) it into the archive. The originals are never modified or deleted.
 """
 from __future__ import annotations
@@ -153,10 +153,15 @@ def _ollama_store(root: Path) -> list[Candidate]:
     return out
 
 
+MANIFEST_NAMES = ("modellocker-manifest.json", "ai-library-manifest.json")
+
+
 def _archive_dir(d: Path) -> Candidate | None:
-    """A revision directory from another ai-library (has ai-library-manifest.json)."""
+    """A revision directory from another Modellocker (has modellocker-manifest.json, or the pre-rename
+    ai-library-manifest.json)."""
+    mf = next((d / n for n in MANIFEST_NAMES if (d / n).is_file()), d / MANIFEST_NAMES[0])
     try:
-        man = json.loads((d / "ai-library-manifest.json").read_text(encoding="utf-8"))
+        man = json.loads(mf.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     files = []
@@ -171,7 +176,7 @@ def _archive_dir(d: Path) -> Candidate | None:
     repo = str(man.get("repo_id", d.name))
     cat = next((c for c in CATEGORIES if f"/{c}/" in d.as_posix() + "/"), guess_category([f["rel"] for f in files], None))
     return Candidate(_cid(str(d)), str(d), repo.split("/")[-1], source, repo, str(man.get("revision", d.name)), cat,
-                     sum(f["size"] for f in files), files, note="ai-library archive")
+                     sum(f["size"] for f in files), files, note="modellocker archive")
 
 
 def _plain(paths: list[Path], base: Path, name: str, single: bool = False) -> Candidate:
@@ -189,7 +194,7 @@ def scan_dir(root: Path, depth: int = 0) -> list[Candidate]:
         return _hf_cache(root)
     if (root / "manifests").is_dir() and (root / "blobs").is_dir():
         return _ollama_store(root)
-    if (root / "ai-library-manifest.json").is_file():
+    if any((root / n).is_file() for n in MANIFEST_NAMES):
         c = _archive_dir(root)
         return [c] if c else []
     try:

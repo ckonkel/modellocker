@@ -39,7 +39,7 @@ HERE = Path(__file__).parent
 EDITABLE = ["name", "category", "publisher", "base_model", "variant", "modality", "license", "params",
             "active_params", "context_len", "quant", "est_memory", "engines", "limitations", "priority",
             "status", "retention_reason", "notes", "include_patterns", "eval_mode", "location"]
-log = logging.getLogger("ai_library.web")
+log = logging.getLogger("modellocker.web")
 
 
 def human(n: int | float | None) -> str:
@@ -84,7 +84,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     recovery.before_upgrade(settings)          # a copy of the registry before this version migrates it
     conn = ThreadConn(settings.db_path)
     db.kv_set(conn, "app_version", __version__)
-    app = FastAPI(title="AI library", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Modellocker", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["human"] = human
@@ -101,7 +101,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         api_factory = HfApi
         download = hf_hub_download
     if http_factory is None:
-        http_factory = lambda: httpx.Client(headers={"User-Agent": "ai-library/1.0"})  # noqa: E731
+        http_factory = lambda: httpx.Client(headers={"User-Agent": "modellocker/1.0"})  # noqa: E731
 
     from .worker import MAX_PARALLEL, parallel, requeue_interrupted
     workers = [Worker(settings, api_factory, download, http_factory, default_notify(settings) if i == 0 else None, index=i)
@@ -689,7 +689,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                 raise ValueError(f"unknown location; configured: {', '.join(settings.all_locations())}")
             params = {"location": loc}
         if kind == "backup" and not settings.s3_url:
-            raise ValueError("S3 is not configured (AI_LIBRARY_S3_URL)")
+            raise ValueError("S3 is not configured (MODELLOCKER_S3_URL)")
         try:
             return {"job_id": rev_job(int(args["revision_id"]), kind, params)}
         except HTTPException as exc:

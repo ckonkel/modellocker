@@ -4,10 +4,10 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
-from ai_library import __version__, collections as coll, db, recovery
-from ai_library.config import Settings
-from ai_library.web import create_app
-from ai_library.worker import Worker
+from modellocker import __version__, collections as coll, db, recovery
+from modellocker.config import Settings
+from modellocker.web import create_app
+from modellocker.worker import Worker
 from tests.test_library import GGUF_REPO, FakeRepo, add_model, env, queue, run_next  # noqa: F401 - env is a fixture
 
 
@@ -55,6 +55,22 @@ def test_rebuild_from_the_models_after_losing_the_registry(env):
     # running it again changes nothing
     again = recovery.rebuild(s, conn, say=lambda _m: None)
     assert again["known"] == 1 and again["added_revisions"] == 0
+
+
+def test_rebuild_reads_manifests_written_before_the_rename(env):
+    s, conn, api = env
+    archive(s, conn, api)
+    rev = conn.execute("SELECT * FROM revisions").fetchone()
+    d = s.rev_dir(rev)
+    d.chmod(0o755)   # revision folders are read-only
+    (d / "modellocker-manifest.json").rename(d / "ai-library-manifest.json")
+    d.chmod(0o555)
+    conn.close()
+    for side in ("", "-wal", "-shm"):
+        s.db_path.with_name(s.db_path.name + side).unlink(missing_ok=True)
+    conn = db.connect(s.db_path)
+    rep = recovery.rebuild(s, conn, verify=True, say=lambda _m: None)
+    assert rep["added_revisions"] == 1 and not rep["problems"], rep
 
 
 def test_rebuild_marks_damaged_revisions(env):

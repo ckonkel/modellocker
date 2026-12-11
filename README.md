@@ -1,4 +1,4 @@
-# ai-library
+# Modellocker
 
 **Your own archive of open-weight AI models.** Every file is pinned to a commit and checked against the publisher's
 SHA-256. It shows what runs on your GPU and how each model scores, and serves the models to Ollama, llama.cpp,
@@ -12,13 +12,13 @@ upstream. It runs as one small container next to your NAS.
 ## Install
 
 ```sh
-mkdir -p ai-library/library ai-library/data && cd ai-library
-curl -fsSLO https://raw.githubusercontent.com/OWNER/ai-library/main/compose.yaml
-curl -fsSL https://raw.githubusercontent.com/OWNER/ai-library/main/.env.example -o .env
+mkdir -p modellocker/library modellocker/data && cd modellocker
+curl -fsSLO https://raw.githubusercontent.com/spoisseroux/modellocker/main/compose.yaml
+curl -fsSL https://raw.githubusercontent.com/spoisseroux/modellocker/main/.env.example -o .env
 PUID=$(id -u) PGID=$(id -g) docker compose up -d
 ```
 
-Open http://localhost:8770. Or run `curl -fsSL https://raw.githubusercontent.com/OWNER/ai-library/main/install.sh | sh`,
+Open http://localhost:8770. Or run `curl -fsSL https://raw.githubusercontent.com/spoisseroux/modellocker/main/install.sh | sh`,
 which does the same and keeps your settings on upgrade. Templates for **Unraid, TrueNAS and Synology** are in
 [deploy/](deploy/). See [docs/install.md](docs/install.md).
 

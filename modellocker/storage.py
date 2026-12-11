@@ -73,7 +73,7 @@ def move_revision(settings: Settings, conn, rev_id: int, location: str) -> str:
             make_writable(tmp)
             shutil.rmtree(tmp)
             raise FetchError(f"{f['relpath']}: copy does not match its SHA-256; the original stays where it is")
-    manifest = src / "ai-library-manifest.json"
+    manifest = src / "modellocker-manifest.json"
     if manifest.exists():
         shutil.copyfile(manifest, tmp / manifest.name)
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -93,10 +93,10 @@ class S3Store:
 
     def __init__(self, settings: Settings):
         if not settings.s3_url:
-            raise FetchError("S3 is not configured (AI_LIBRARY_S3_URL)")
+            raise FetchError("S3 is not configured (MODELLOCKER_S3_URL)")
         u = urlparse(settings.s3_url)
         if u.scheme != "s3" or not u.netloc:
-            raise FetchError("AI_LIBRARY_S3_URL must look like s3://bucket/prefix")
+            raise FetchError("MODELLOCKER_S3_URL must look like s3://bucket/prefix")
         try:
             import boto3
         except ImportError as exc:  # pragma: no cover
@@ -150,7 +150,7 @@ def backup_revision(settings: Settings, conn, rev_id: int) -> str:
                 "files": [{"relpath": f["relpath"], "size": f["size"], "sha256": f["sha256"]} for f in _files(conn, rev_id)]}
     tmp = settings.root / "staging" / f"backup-{rev_id}.json"
     tmp.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    store.upload(tmp, f"{rev['path']}/ai-library-manifest.json", sha256_file(tmp))
+    store.upload(tmp, f"{rev['path']}/modellocker-manifest.json", sha256_file(tmp))
     tmp.unlink()
     conn.execute("INSERT INTO backups(revision_id, target, bytes, at) VALUES (?,?,?,?) ON CONFLICT(revision_id, target) "
                  "DO UPDATE SET bytes=excluded.bytes, at=excluded.at", (rev_id, store.target(rev["path"]), rev["size"], db.now()))

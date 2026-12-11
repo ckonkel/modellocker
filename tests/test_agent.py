@@ -5,7 +5,7 @@ import struct
 
 import httpx
 
-from ai_library import agent, db, gguf, registry
+from modellocker import agent, db, gguf, registry
 from test_network import lib  # noqa: F401  (fixture)
 
 
@@ -110,7 +110,7 @@ def rpc(c, method, params=None, key=None, mid=1, **kw):
 def test_mcp_tools_and_scopes(lib):  # noqa: F811
     c, conn = lib["c"], lib["conn"]
     init = rpc(c, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t"}}).json()
-    assert init["result"]["serverInfo"]["name"] == "ai-library" and init["result"]["protocolVersion"] == "2025-06-18"
+    assert init["result"]["serverInfo"]["name"] == "modellocker" and init["result"]["protocolVersion"] == "2025-06-18"
     assert c.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}).status_code == 202
     names = {t["name"] for t in rpc(c, "tools/list").json()["result"]["tools"]}
     assert {"search_library", "how_to_use", "download_model", "delete_revision"} <= names
@@ -172,7 +172,7 @@ def test_anon_scopes_can_require_keys(lib):  # noqa: F811
 
 
 def test_push_learns_recipe(lib):  # noqa: F811
-    from ai_library import worker
+    from modellocker import worker
     conn, fake = lib["conn"], lib["fake"]
     _swap_main(lib, tiny_gguf(arch="qwen35"))
 

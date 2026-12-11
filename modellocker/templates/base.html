@@ -6,7 +6,7 @@
 <meta charset="utf-8">
 <link rel="icon" type="image/png" href="/static/favicon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Library{% endblock %} · AI library</title>
+<title>{% block title %}Library{% endblock %} · Modellocker</title>
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/app.js" defer></script>
 {% block head %}{% endblock %}
@@ -14,7 +14,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <a class="brand" href="/"><span class="logo">ai</span> AI library</a>
+  <a class="brand" href="/"><span class="logo">ml</span> Modellocker</a>
   <a class="btn" href="/add">{{ icon('add') }} Add model</a>
   <nav>
     <a href="/" class="{{ 'on' if path == '/' or path.startswith('/model') }}">{{ icon('library') }} Library</a>

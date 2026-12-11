@@ -1,7 +1,7 @@
 """Queue the verified seed list: add each entry at its pinned revision and queue its download.
 
-python -m ai_library.seed_import seed/starter-list.verified.json            # dry run, prints the plan
-python -m ai_library.seed_import seed/starter-list.verified.json --apply    # writes to the registry
+python -m modellocker.seed_import seed/starter-list.verified.json            # dry run, prints the plan
+python -m modellocker.seed_import seed/starter-list.verified.json --apply    # writes to the registry
 
 Entries already downloaded at the same revision, or already queued, are skipped. Gated repos are skipped
 unless --include-gated (accept their terms on huggingface.co with the token's account first).

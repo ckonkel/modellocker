@@ -5,7 +5,7 @@ import re
 
 RULES: list[tuple[str, str]] = [
     (r"would exceed the .* cap",
-     "The archive's size cap would be exceeded. Free space on the Storage page or raise AI_LIBRARY_CAP_GB."),
+     "The archive's size cap would be exceeded. Free space on the Storage page or raise MODELLOCKER_CAP_GB."),
     (r"No space left on device|ENOSPC|Errno 28",
      "The disk holding the archive is full. Free space, then Retry: finished files are kept."),
     (r"Read-only file system|Errno 30",
@@ -36,7 +36,7 @@ RULES: list[tuple[str, str]] = [
     (r"no weight files match",
      "None of the repo's weight files match the chosen files. Open the model, edit 'Files to keep', or pick a quant in Explore."),
     (r"Ollama target .* is not configured",
-     "That Ollama server isn't configured. Add it to AI_LIBRARY_OLLAMA (name=http://host:11434)."),
+     "That Ollama server isn't configured. Add it to MODELLOCKER_OLLAMA (name=http://host:11434)."),
     (r"model requires more system memory|out of memory|CUDA error: out of memory|\bOOM\b|\bKilled\b|signal 9|MemoryError",
      "Out of memory. Pick a smaller quant (Explore shows which ones fit), or close other GPU programs."),
     (r"Ollama needs a single-file GGUF",

@@ -3,9 +3,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from ai_library import demo
-from ai_library.config import Settings
-from ai_library.web import create_app
+from modellocker import demo
+from modellocker.config import Settings
+from modellocker.web import create_app
 
 
 def test_demo_fills_empty_registry(tmp_path):

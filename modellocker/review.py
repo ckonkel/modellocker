@@ -44,7 +44,7 @@ def diff_hf(settings: Settings, conn, m, api: Any, revision: str = "") -> dict:
             same = have["size"] == s.size
         rows.append(_row(name, "same" if same else "changed", have["size"], s.size))
     for name, have in sorted(local.items()):
-        if name not in chosen and name != "ai-library-manifest.json":
+        if name not in chosen and name != "modellocker-manifest.json":
             rows.append(_row(name, "removed", have["size"], None))
     others = sorted({fit_key(s.rfilename) for s in siblings if is_weight(s.rfilename) and s.rfilename not in chosen
                      and s.rfilename not in local})
