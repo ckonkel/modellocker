@@ -1,29 +1,46 @@
 # Configuration
 
-`.env` holds compose settings; `modellocker.env` holds secrets and app settings (both are read by the container).
+Settings live in two files next to `compose.yaml`:
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `MODELLOCKER_MODELS_DIR`, `MODELLOCKER_DATA_DIR` | `./library`, `./data` | archive folder; registry folder (local disk) |
-| `MODELLOCKER_IMPORT_DIR` / `MODELLOCKER_IMPORT_DIRS` | `./import` / `/import` | folders offered on Import |
-| `PUID`, `PGID` | 1000 | user the container runs as |
-| `MODELLOCKER_BIND`, `MODELLOCKER_PORT` | `127.0.0.1`, 8770 | listen address |
-| `MODELLOCKER_PUBLIC_URL` | | base URL other machines use, for copyable commands |
-| `MODELLOCKER_RUNNER_NAME`, `_VRAM_GB`, `_RAM_GB` | my-pc, 12, 64 | the machine models run on, for fit marks |
-| `MODELLOCKER_EVALS` | published | `published`, `local` or `off` (per-model override) |
-| `MODELLOCKER_OLLAMA` | | Ollama servers to push to, `name=url,...` |
-| `MODELLOCKER_PASSWORD_HASH` | | enables sign-in ([security](security.md)) |
-| `MODELLOCKER_DOWNLOADS` | open | `key` = pulls need an API key |
-| `MODELLOCKER_ANON_SCOPES` | read (none with a password) | what agents may do without a key |
-| `MODELLOCKER_PARALLEL_DOWNLOADS` | 1 | downloads at once, 1 to 4 (also on Jobs) |
-| `MODELLOCKER_CAP_GB` | 1000 | archive size cap |
-| `MODELLOCKER_KEEP_REVISIONS` | 2 | revisions kept per model before pruning is suggested |
-| `MODELLOCKER_PRUNE`, `_GRACE_DAYS` | off, 7 | scheduled pruning ([keeping current](keeping-current.md)) |
-| `MODELLOCKER_REGISTRY_SNAPSHOTS` | 14 | daily registry copies kept ([storage](storage.md#if-the-registry-is-lost)) |
-| `MODELLOCKER_LOCATIONS`, `MODELLOCKER_DEFAULT_LOCATION` | | extra storage ([storage](storage.md)) |
-| `MODELLOCKER_S3_URL`, `_ENDPOINT`, `_REGION`, `_AUTO` | | off-site copies |
-| `MODELLOCKER_WATCH_HOURS` | 168 | upstream check interval |
-| `MODELLOCKER_WATCH_AUTHORS` | | Hugging Face orgs whose new releases show under Discovered |
-| `MODELLOCKER_NOTIFY_URL` | | webhook for the check summary (`{"text": ...}`) |
-| `HF_TOKEN`, `CIVITAI_TOKEN` | | for gated repos and some Civitai files |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | | for S3 |
+- **`.env`**: Compose reads it to fill in `compose.yaml` (folders, port, image), and passes on the settings that
+  `compose.yaml` lists under `environment:`. Settings marked `.env` below belong here. If you put them in
+  `modellocker.env` instead, `compose.yaml` overrides them with the value from `.env`.
+- **`modellocker.env`**: passed to the app as is. Keep it `chmod 600`: it holds tokens and the password hash.
+
+After changing either file, run `docker compose up -d`.
+
+| Setting | File | Default | Meaning |
+|---|---|---|---|
+| `MODELLOCKER_MODELS_DIR` | `.env` | `./library` | the archive folder (big disk or NAS mount) |
+| `MODELLOCKER_DATA_DIR` | `.env` | `./data` | the SQLite registry; local disk only, never a network share |
+| `MODELLOCKER_IMPORT_DIR` | `.env` | `./import` | folder offered on the Import page, mounted read-only |
+| `PUID`, `PGID` | `.env` | 1000 | user the container runs as; must own the folders above |
+| `MODELLOCKER_BIND`, `MODELLOCKER_PORT` | `.env` | `127.0.0.1`, 8770 | address and port on the host |
+| `MODELLOCKER_IMAGE` | `.env` | `ghcr.io/spoisseroux/modellocker:latest` | pin a version, e.g. `:0.2` |
+| `MODELLOCKER_ENV_FILE` | `.env` | `./modellocker.env` | where the secrets file is |
+| `MODELLOCKER_MEM_LIMIT` | `.env` | `3g` | container memory limit |
+| `MODELLOCKER_PUBLIC_URL` | `.env` | | base URL other machines use, for copyable commands |
+| `MODELLOCKER_RUNNER_NAME`, `_VRAM_GB`, `_RAM_GB` | `.env` | my-pc, 12, 64 | the machine you run models on, for the fit marks |
+| `MODELLOCKER_EVALS` | `.env` | published | `published`, `local` or `off` (each model can override it) |
+| `MODELLOCKER_OLLAMA` | `.env` | | Ollama servers you can push to, `name=url,...` |
+| `MODELLOCKER_DOWNLOADS` | `.env` | open | `key`: pulls by tools need an API key |
+| `MODELLOCKER_ANON_SCOPES` | `.env` | empty | what agents may do without a key: `read`, `queue`, `mutate`, or `none`. Empty means `read`, or nothing once a password is set |
+| `MODELLOCKER_PARALLEL_DOWNLOADS` | `.env` | 1 | downloads at once, 1 to 4 (also on the Activity page) |
+| `MODELLOCKER_LOCATIONS`, `_DEFAULT_LOCATION` | `.env` | | extra storage ([storage](storage.md)) |
+| `MODELLOCKER_S3_URL`, `_ENDPOINT`, `_REGION`, `_AUTO` | `.env` | | off-site copies ([storage](storage.md)) |
+| `MODELLOCKER_PRUNE`, `_PRUNE_GRACE_DAYS` | `.env` | off, 7 | scheduled pruning ([keeping current](keeping-current.md)) |
+| `MODELLOCKER_REGISTRY_SNAPSHOTS` | `.env` | 14 | daily registry copies kept, 0 = off ([storage](storage.md#if-the-registry-is-lost)) |
+| `MODELLOCKER_PASSWORD_HASH` | `modellocker.env` | | enables sign-in; wrap the hash in single quotes ([security](security.md)) |
+| `MODELLOCKER_PASSWORD` | `modellocker.env` | | plain password, hashed at startup; use instead of the hash |
+| `MODELLOCKER_CAP_GB` | `modellocker.env` | 1000 | downloads stop before the archive passes this size |
+| `MODELLOCKER_KEEP_REVISIONS` | `modellocker.env` | 2 | revisions kept per model before pruning is suggested |
+| `MODELLOCKER_WATCH_HOURS` | `modellocker.env` | 168 | how often to check upstream for changes |
+| `MODELLOCKER_WATCH_AUTHORS` | `modellocker.env` | | Hugging Face orgs whose new releases show under Discovered |
+| `MODELLOCKER_NOTIFY_URL` | `modellocker.env` | | incoming webhook for the weekly summary (Slack, Discord, Mattermost) |
+| `HF_TOKEN`, `CIVITAI_TOKEN` | `modellocker.env` | | for gated repos and some Civitai files |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | `modellocker.env` | | keys for `MODELLOCKER_S3_URL` |
+
+Running without Compose (for example `pip install .` and `python -m modellocker`) reads every setting from the
+environment. Set `MODELLOCKER_ROOT` (the archive, default `/library`), `MODELLOCKER_DB` (default
+`/data/registry.sqlite3`), and optionally `MODELLOCKER_IMPORT_DIRS`, `MODELLOCKER_LISTEN_HOST` (default `0.0.0.0`)
+and `MODELLOCKER_LISTEN_PORT` (default 8080).

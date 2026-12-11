@@ -14,6 +14,15 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
   ([storage](docs/storage.md#if-the-registry-is-lost)).
 - **`/healthz` fails (503) when a download or push thread has died**, so Docker marks the container unhealthy.
 - **Pinned dependencies:** the image is built from `requirements.lock`, and `pyproject.toml` caps major versions.
+- An empty `MODELLOCKER_ANON_SCOPES` now means the default (`read`, or nothing once a password is set), and `none`
+  turns anonymous agent access off. Before, the empty value that `compose.yaml` passes meant no access at all.
+- The port the app listens on inside the container is `MODELLOCKER_LISTEN_PORT` (was `MODELLOCKER_PORT`, which
+  clashed with the host port setting in `.env`).
+- The weekly summary webhook also works with Discord. `MODELLOCKER_S3_REGION` is passed through `compose.yaml`.
+- The Compose container is named `modellocker`, so `docker exec modellocker ...` works.
+- NAS templates: sign-in guidance (the port is open to the network), an optional import folder, and download
+  memory caps matching `compose.yaml`.
+- `SECURITY.md`, `CONTRIBUTING.md`, issue templates, and a new logo.
 
 ## 0.2.0
 
@@ -63,6 +72,6 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## 0.1.0
 
-First public version: archive Hugging Face and Civitai models pinned to a commit and checked against the
+First version: archive Hugging Face and Civitai models pinned to a commit and checked against the
 publisher's SHA-256; watch for updates; serve models to Ollama (registry API), llama.cpp, Hugging Face tools
 (`HF_ENDPOINT`) and agents (MCP with scoped API keys); fits-your-GPU marks and published benchmark scores.

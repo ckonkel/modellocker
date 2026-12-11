@@ -6,6 +6,7 @@ name: modellocker
 
 services:
   modellocker:
+    container_name: modellocker
     image: ${MODELLOCKER_IMAGE:-ghcr.io/spoisseroux/modellocker:latest}
     user: "${PUID:-1000}:${PGID:-1000}"        # must own the folders below
     restart: unless-stopped
@@ -21,7 +22,7 @@ services:
       MODELLOCKER_EVALS: ${MODELLOCKER_EVALS:-published}
       MODELLOCKER_OLLAMA: ${MODELLOCKER_OLLAMA:-}           # Ollama servers you can push models to
       MODELLOCKER_PUBLIC_URL: ${MODELLOCKER_PUBLIC_URL:-}   # how other machines reach this app (for copyable URLs)
-      MODELLOCKER_ANON_SCOPES: ${MODELLOCKER_ANON_SCOPES:-}  # agent (MCP) scopes without an API key (default: read, none with a password)
+      MODELLOCKER_ANON_SCOPES: ${MODELLOCKER_ANON_SCOPES:-}  # agent (MCP) scopes without a key; empty = read, or none once a password is set
       MODELLOCKER_DOWNLOADS: ${MODELLOCKER_DOWNLOADS:-open}  # open | key: whether pulls (hf, ollama, files) need an API key
       MODELLOCKER_PARALLEL_DOWNLOADS: ${MODELLOCKER_PARALLEL_DOWNLOADS:-1}
       MODELLOCKER_IMPORT_DIRS: ${MODELLOCKER_IMPORT_DIRS:-/import}
@@ -29,12 +30,13 @@ services:
       MODELLOCKER_DEFAULT_LOCATION: ${MODELLOCKER_DEFAULT_LOCATION:-}
       MODELLOCKER_S3_URL: ${MODELLOCKER_S3_URL:-}           # off-site copies, e.g. s3://bucket/modellocker
       MODELLOCKER_S3_ENDPOINT: ${MODELLOCKER_S3_ENDPOINT:-} # for R2, B2, Wasabi, MinIO
+      MODELLOCKER_S3_REGION: ${MODELLOCKER_S3_REGION:-}
       MODELLOCKER_S3_AUTO: ${MODELLOCKER_S3_AUTO:-0}
       MODELLOCKER_PRUNE: ${MODELLOCKER_PRUNE:-off}          # off | report | auto
       MODELLOCKER_PRUNE_GRACE_DAYS: ${MODELLOCKER_PRUNE_GRACE_DAYS:-7}
       MODELLOCKER_REGISTRY_SNAPSHOTS: ${MODELLOCKER_REGISTRY_SNAPSHOTS:-14}   # daily registry copies next to the models
-      # hf-xet sizes its download buffers from the host's RAM, not this container's limit, and got the
-      # container OOM-killed mid-download (each restart left a new partial file). Cap it explicitly.
+      # hf-xet sizes its download buffers from the host's RAM, not this container's memory limit.
+      # These caps keep large downloads inside mem_limit below.
       HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"
       HF_XET_CLIENT_AC_MAX_DOWNLOAD_CONCURRENCY: "8"
     ports:

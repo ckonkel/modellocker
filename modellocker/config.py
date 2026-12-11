@@ -50,6 +50,14 @@ def _scopes(raw: str) -> list[str]:
     return out
 
 
+def _anon_scopes(has_password: bool) -> list[str]:
+    """Empty means the default (read, or nothing once a password is set); "none" turns anonymous access off."""
+    raw = os.environ.get("MODELLOCKER_ANON_SCOPES", "").strip()
+    if not raw:
+        return [] if has_password else ["read"]
+    return [] if raw.lower() == "none" else _scopes(raw)
+
+
 def _choice(name: str, allowed: list[str], default: str) -> str:
     raw = os.environ.get(name, "").strip().lower() or default
     if raw not in allowed:
@@ -101,7 +109,6 @@ class Settings:
     notify_url: str | None = None
     watch_authors: list[str] = field(default_factory=list)
     watch_interval_hours: int = 24 * 7
-    public_host: str | None = None
     evals: str = "published"              # default eval mode; a model can override it
     runner_name: str = "your PC"          # the machine models are meant to run on
     runner_vram_gb: float = 12.8
@@ -148,15 +155,13 @@ class Settings:
             notify_url=os.environ.get("MODELLOCKER_NOTIFY_URL") or None,
             watch_authors=authors,
             watch_interval_hours=_int("MODELLOCKER_WATCH_HOURS", 24 * 7),
-            public_host=os.environ.get("MODELLOCKER_PUBLIC_HOST") or None,
             evals=_choice("MODELLOCKER_EVALS", EVAL_MODES, "published"),
             runner_name=os.environ.get("MODELLOCKER_RUNNER_NAME", "").strip() or "your PC",
-            runner_vram_gb=_float("MODELLOCKER_RUNNER_VRAM_GB", 12.8),
+            runner_vram_gb=_float("MODELLOCKER_RUNNER_VRAM_GB", 12),
             runner_ram_gb=_float("MODELLOCKER_RUNNER_RAM_GB", 64.0),
             ollama_targets=_ollama(os.environ.get("MODELLOCKER_OLLAMA", "")),
             public_url=(os.environ.get("MODELLOCKER_PUBLIC_URL") or "").rstrip("/") or None,
-            anon_scopes=_scopes(os.environ.get("MODELLOCKER_ANON_SCOPES",
-                                               "" if _password_hash() else "read")),
+            anon_scopes=_anon_scopes(bool(_password_hash())),
             password_hash=_password_hash(),
             downloads=_choice("MODELLOCKER_DOWNLOADS", ["open", "key"], "open"),
             locations=_locations(os.environ.get("MODELLOCKER_LOCATIONS", "")),

@@ -171,7 +171,7 @@ TOOLS += [
 TOOLS += [
     {"name": "scan_imports", "scope": "read", "readOnly": True,
      "description": "List models found in the configured import folders (Hugging Face caches, Ollama model stores, "
-                    "other modellocker archives, plain GGUF/safetensors folders) and whether each is already archived.",
+                    "other Modellocker archives, plain GGUF/safetensors folders) and whether each is already archived.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "import_models", "scope": "queue",
      "description": "Import candidates from scan_imports by id: files are hashed, checked against the source's "

@@ -73,8 +73,9 @@
     <div class="tabpane" data-pane="json">
       {{ cmd('{"mcpServers": {"modellocker": {"type": "http", "url": "' ~ base ~ '/mcp",\n  "headers": {"Authorization": "Bearer <key>"}}}}') }}
     </div>
-    <p class="sub">Without a key agents can: <b>{{ anon|join(', ') or 'nothing (keys required)' }}</b>.
-      <b>read</b> searches and gets load commands, <b>queue</b> starts downloads and pushes, <b>mutate</b> moves aliases and deletes revisions.</p>
+    <p class="sub">Agents without a key get: <b>{{ anon|join(', ') or 'nothing, a key is required' }}</b>.</p>
+    <p class="sub">Scopes: <b>read</b> searches and gets load commands; <b>queue</b> starts downloads and pushes;
+      <b>mutate</b> moves aliases and deletes revisions. A key can have any mix.</p>
   </section>
 </div>
 

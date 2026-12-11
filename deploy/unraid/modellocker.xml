@@ -22,7 +22,7 @@
   <Config Name="Import folder" Target="/import" Default="/mnt/user/models-to-import" Mode="ro" Description="Models you already have; offered on the Import page and copied in." Type="Path" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="GPU machine VRAM (GB)" Target="MODELLOCKER_RUNNER_VRAM_GB" Default="12" Description="VRAM of the machine you run models on, for the fits-your-GPU marks." Type="Variable" Display="always" Required="false" Mask="false">12</Config>
   <Config Name="GPU machine RAM (GB)" Target="MODELLOCKER_RUNNER_RAM_GB" Default="64" Description="System RAM of that machine." Type="Variable" Display="always" Required="false" Mask="false">64</Config>
-  <Config Name="Password hash" Target="MODELLOCKER_PASSWORD_HASH" Default="" Description="Optional sign-in. Generate with: docker run --rm -it ghcr.io/spoisseroux/modellocker hash-password" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Password hash" Target="MODELLOCKER_PASSWORD_HASH" Default="" Description="Sign-in (recommended: the port is open to your network). Generate with: docker run --rm -it ghcr.io/spoisseroux/modellocker hash-password" Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Hugging Face token" Target="HF_TOKEN" Default="" Description="Optional read token for gated repos." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Civitai token" Target="CIVITAI_TOKEN" Default="" Description="Optional." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="Size cap (GB)" Target="MODELLOCKER_CAP_GB" Default="1000" Description="Downloads stop before the archive passes this size." Type="Variable" Display="advanced" Required="false" Mask="false">1000</Config>
@@ -36,4 +36,5 @@
   <Config Name="Database" Target="MODELLOCKER_DB" Default="/data/registry.sqlite3" Type="Variable" Display="hidden" Required="true" Mask="false">/data/registry.sqlite3</Config>
   <Config Name="Import dirs" Target="MODELLOCKER_IMPORT_DIRS" Default="/import" Type="Variable" Display="hidden" Required="false" Mask="false">/import</Config>
   <Config Name="xet buffer" Target="HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT" Default="1073741824" Type="Variable" Display="hidden" Required="false" Mask="false">1073741824</Config>
+  <Config Name="xet concurrency" Target="HF_XET_CLIENT_AC_MAX_DOWNLOAD_CONCURRENCY" Default="8" Type="Variable" Display="hidden" Required="false" Mask="false">8</Config>
 </Container>

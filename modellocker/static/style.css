@@ -31,8 +31,7 @@ h3 { font-size: .92rem; margin: 0 0 .5rem; font-weight: 620; }
   padding: 1.1rem .9rem; border-right: 1px solid var(--line); background: var(--surface); }
 .brand { display: flex; align-items: center; gap: .55rem; font-weight: 700; color: var(--ink); padding: 0 .4rem; }
 .brand:hover { text-decoration: none; }
-.brand .logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: var(--accent-ink);
-  display: grid; place-items: center; font: 700 13px/1 var(--mono); }
+.brand .logo { width: 26px; height: 26px; flex: none; }
 .side nav { display: flex; flex-direction: column; gap: 2px; }
 .side nav a { display: flex; align-items: center; gap: .6rem; padding: .42rem .6rem; border-radius: 8px; color: var(--muted); }
 .side nav a:hover { background: var(--raise); color: var(--ink); text-decoration: none; }

@@ -72,7 +72,7 @@ def default_notify(settings: Settings) -> Callable[[str], None] | None:
 
     def send(text: str) -> None:
         try:
-            httpx.post(settings.notify_url, json={"text": text}, timeout=15)
+            httpx.post(settings.notify_url, json={"text": text, "content": text}, timeout=15)
         except Exception:
             log.exception("notify failed")
     return send

@@ -17,7 +17,7 @@ if len(sys.argv) > 1 and sys.argv[1] == "hash-password":
     if pw != getpass.getpass("Again: ") or len(pw) < 8:
         sys.exit("passwords differ or are shorter than 8 characters")
     print(hash_password(pw))
-    print("Put this in MODELLOCKER_PASSWORD_HASH (quote it in .env: it contains $ signs).", file=sys.stderr)
+    print("Put this in MODELLOCKER_PASSWORD_HASH (in modellocker.env, wrap it in single quotes; in a compose file, write every $ as $$).", file=sys.stderr)
     sys.exit(0)
 if len(sys.argv) > 1 and sys.argv[1] == "demo":
     from . import demo
@@ -50,5 +50,6 @@ if len(sys.argv) > 1 and sys.argv[1] == "keys":
     sys.exit(0)
 
 app = create_app(Settings.from_env())
-uvicorn.run(app, host=os.environ.get("MODELLOCKER_HOST", "0.0.0.0"), port=int(os.environ.get("MODELLOCKER_PORT", "8080")),
+uvicorn.run(app, host=os.environ.get("MODELLOCKER_LISTEN_HOST", "0.0.0.0"),
+            port=int(os.environ.get("MODELLOCKER_LISTEN_PORT", "8080")),
             proxy_headers=True, forwarded_allow_ips="*")

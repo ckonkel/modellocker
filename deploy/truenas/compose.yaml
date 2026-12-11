@@ -16,15 +16,22 @@ services:
       MODELLOCKER_RUNNER_RAM_GB: "64"
       MODELLOCKER_CAP_GB: "1000"
       MODELLOCKER_PUBLIC_URL: ""          # e.g. http://truenas.local:8770
-      MODELLOCKER_PASSWORD_HASH: ""       # optional sign-in: docker run --rm -it ghcr.io/spoisseroux/modellocker hash-password
+      # Sign-in. The port below is open to your whole network, so set one: either a plain password,
+      # hashed at startup, or a hash from `docker run --rm -it ghcr.io/spoisseroux/modellocker hash-password`
+      # with every $ written as $$ (Compose would otherwise read $ as a variable).
+      MODELLOCKER_PASSWORD: ""
+      MODELLOCKER_PASSWORD_HASH: ""
       HF_TOKEN: ""                       # optional, for gated repos
       MODELLOCKER_PRUNE: "off"            # off | report | auto
-      HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"
+      MODELLOCKER_IMPORT_DIRS: /import
+      HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"   # keeps downloads inside mem_limit
+      HF_XET_CLIENT_AC_MAX_DOWNLOAD_CONCURRENCY: "8"
     ports:
       - "8770:8080"
     volumes:
       - /mnt/tank/modellocker/models:/library
       - /mnt/tank/modellocker/data:/data
+      # - /mnt/tank/models-to-import:/import:ro   # optional: models you already have, for the Import page
     read_only: true
     tmpfs:
       - /tmp:size=256m,mode=1777
