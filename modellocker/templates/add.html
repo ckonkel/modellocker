@@ -1,7 +1,14 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Add model{% endblock %}
 {% block body %}
-<h1>Add a model</h1>
+<div class="page-head"><div><h1>Add a model</h1>
+  <p class="lede">Paste a name or link below, or pick one of the easier ways in.</p></div></div>
+<div class="ways">
+  <a class="way" href="/starter">{{ icon('shield') }}<b>Starter list</b><span>Open models we checked by hand, with fit and speed for your machine</span></a>
+  <a class="way" href="/explore">{{ icon('search') }}<b>Explore Hugging Face</b><span>Search, compare quants by size and fit, pick the files</span></a>
+  <a class="way" href="/import">{{ icon('import') }}<b>Import what you have</b><span>Hugging Face caches, Ollama and folders of GGUF or safetensors</span></a>
+</div>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 <form method="post" action="/add" class="stack">
   <label>Source
@@ -20,7 +27,7 @@
   <p class="hint">Model cards, licenses, configs, tokenizers and chat templates are always kept. For GGUF repos,
     pick one quant (e.g. <code>*Q4_K_M*</code>) or the whole repo will be downloaded.</p>
   <div class="row">
-    <label>Variant <select name="variant">{% for v in VARIANTS %}<option>{{ v }}</option>{% endfor %}</select></label>
+    <label>Variant <select name="variant">{% for v in VARIANTS %}<option value="{{ v }}">{{ v or 'not set' }}</option>{% endfor %}</select></label>
     <label>Priority
       <select name="priority"><option>normal</option><option>high</option><option>critical</option><option>low</option></select>
     </label>

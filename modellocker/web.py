@@ -46,6 +46,28 @@ EDITABLE = ["name", "category", "publisher", "base_model", "variant", "modality"
 log = logging.getLogger("modellocker.web")
 
 
+def when(iso: str | None) -> str:
+    """A readable local-ish time: 'today 07:08', 'yesterday 18:20', 'Dec 3, 07:08', 'Dec 3 2025'."""
+    if not iso:
+        return ""
+    try:
+        t = datetime.fromisoformat(iso)
+    except ValueError:
+        return iso
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    days = (now.date() - t.date()).days
+    hm = t.strftime("%H:%M")
+    if days == 0:
+        return f"today {hm}"
+    if days == 1:
+        return f"yesterday {hm}"
+    if t.year == now.year:
+        return f"{t.strftime('%b')} {t.day}, {hm}"
+    return f"{t.strftime('%b')} {t.day} {t.year}"
+
+
 def ago(iso: str | None) -> str:
     """'today', '3 days ago', '2 months ago' for an ISO time."""
     if not iso:
@@ -120,7 +142,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                  SOURCE_NAMES=sources.NAMES, LOCATIONS=list(settings.all_locations()),
                                  S3_ON=bool(settings.s3_url))
     templates.env.globals.update(kind_of=visualsmod.kind, logo_of=lambda m: visualsmod.logo(conn, m),
-                                 ago=ago,
+                                 ago=ago, when=when,
+                                 machines_configured=lambda: conn.execute(
+                                     "SELECT 1 FROM machines WHERE source!='settings'").fetchone() is not None,
                                  specs_of=lambda m: visualsmod.specs(conn, m))
 
     def runner_for(request: Request | None = None) -> fitmod.Runner:
@@ -944,6 +968,51 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             return JSONResponse({"error": str(exc)}, status_code=400)
         db.write_manifest(conn, settings.root)
         return out
+
+    # --- starter list: a vetted set of open models to begin with ------------------------------------------------
+
+    def starter_entries(request: Request) -> list[dict]:
+        from . import seed_import
+        path = settings.starter_list
+        if not path or not path.is_file():
+            return []
+        try:
+            entries = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            return []
+        runner = runner_for(request)
+        out = []
+        for e, action in seed_import.plan(conn, entries, include_gated=True):
+            name = e["source"].split("/")[-1]
+            f = fitmod.assess(e["category"], [], e.get("size", 0) / 1e9 or None, runner,
+                              fitmod.active_ratio(name=name))
+            out.append({"source": e["source"], "name": name, "publisher": e["source"].split("/")[0] if "/" in e["source"] else "",
+                        "category": e["category"], "why": e.get("why", ""), "gb": e.get("size", 0) / 1e9,
+                        "license": e.get("license") or "", "gated": bool(e.get("gated")), "action": action,
+                        "fit": f, "kind": visualsmod.kind(e["category"])})
+        return out
+
+    @app.get("/starter", response_class=HTMLResponse)
+    def starter_page(request: Request, error: str = ""):
+        rows = starter_entries(request)
+        groups: dict[str, list] = {}
+        for r in rows:
+            groups.setdefault(r["kind"]["label"], []).append(r)
+        return render(request, "starter.html", groups=groups, total=len(rows), error=error,
+                      runner_spec=machinesmod.spec(machinesmod.current(conn, request)))
+
+    @app.post("/starter")
+    async def starter_add(request: Request):
+        from . import seed_import
+        form = await request.form()
+        wanted = set(form.getlist("source"))
+        if not wanted:
+            return back("/starter?error=" + quote("Tick at least one model"))
+        path = settings.starter_list
+        entries = [e for e in json.loads(path.read_text(encoding="utf-8")) if e["source"] in wanted]
+        n = seed_import.apply(conn, settings.root, seed_import.plan(conn, entries, include_gated=True))
+        db.event(conn, "starter", f"queued {n} model{'s' if n != 1 else ''} from the starter list")
+        return back("/jobs")
 
     @app.get("/discovered", response_class=HTMLResponse)
     def discovered_page(request: Request):

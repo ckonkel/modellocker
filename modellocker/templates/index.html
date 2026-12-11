@@ -7,11 +7,14 @@
     <h1>{{ coll.name }}</h1>
     <p class="lede">{{ coll.notes or (total ~ ' models in this collection.') }}</p>
     {% else %}<h1>Library</h1>
-    <p class="lede">{{ total }} models, every file pinned to a commit and checked against the publisher's SHA-256.</p>{% endif %}
+    <p class="lede">{% if total %}{{ total }} model{{ 's' if total != 1 }}, every file pinned to a commit and checked against the publisher's SHA-256.{% else %}Nothing archived yet.{% endif %}</p>{% endif %}
   </div>
   <a class="btn ghost" href="/connect">{{ icon('connect') }} Load models elsewhere</a>
 </div>
 
+{% if total == 0 and not coll and not q and not category and not fit %}
+{% include "_welcome.html" %}
+{% else %}
 <div class="statusbar">
   <div><div class="k">Storage</div><div class="v">{{ usage.used|human }} <small>of {{ usage.cap|human }} cap</small></div>
     <div class="meter"><div style="width: {{ [100, (usage.used / usage.cap * 100) if usage.cap else 0]|min }}%"></div></div></div>
@@ -119,5 +122,6 @@
   </form>
   <form method="post" action="/collections/{{ coll.slug }}/delete" class="inline" style="margin-top:.6rem"><button class="danger small">Delete collection</button> <span class="hint">The models stay in the library.</span></form>
 </details>
+{% endif %}
 {% endif %}
 {% endblock %}

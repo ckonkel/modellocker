@@ -52,7 +52,11 @@ if len(sys.argv) > 1 and sys.argv[1] == "keys":
         print(f"revoked {agent.revoke_key(conn, a.name_or_prefix)} key(s)")
     sys.exit(0)
 
-app = create_app(Settings.from_env())
+try:
+    app = create_app(Settings.from_env())
+except PermissionError as exc:
+    sys.exit(f"ModelLocker can't write to {exc.filename}. Mount a folder there that user {os.getuid() if hasattr(os, 'getuid') else '?'} "
+             f"can write to (compose sets the user from PUID/PGID; chown the folder to match). See docs/install.md.")
 uvicorn.run(app, host=os.environ.get("MODELLOCKER_LISTEN_HOST", "0.0.0.0"),
             port=int(os.environ.get("MODELLOCKER_LISTEN_PORT", "8080")),
             proxy_headers=True, forwarded_allow_ips="*")

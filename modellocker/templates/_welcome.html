@@ -1,0 +1,26 @@
+<section class="welcome">
+  <h2>Welcome to your model archive</h2>
+  <p>Models you add here are downloaded once, checked against the publisher's SHA-256 and kept read-only, so they
+    survive deletions upstream and every computer at home can load them from here. Three steps to get going:</p>
+  <div class="steps">
+    <div class="step{{ ' done' if machines_configured() }}">
+      <h3>Tell it about your computers</h3>
+      <p>Fit marks and speed estimates use <b>{{ RUNNER }}</b> ({{ RUNNER_SPEC }}) until you add your real
+        hardware: every GPU, the RAM, laptops too.</p>
+      <div class="actions"><a class="btn small" href="/machines">Set up machines</a></div>
+    </div>
+    <div class="step">
+      <h3>Add some models</h3>
+      <p>Start from a hand-checked starter list, browse Hugging Face with the right quant for your GPU, or import
+        the models you already have.</p>
+      <div class="actions"><a class="btn small" href="/starter">Starter list</a>
+        <a class="btn ghost small" href="/explore">Explore</a><a class="btn ghost small" href="/import">Import</a></div>
+    </div>
+    <div class="step">
+      <h3>Point your tools at it</h3>
+      <p>Ollama, llama.cpp, LM Studio, ComfyUI and agents pull from the archive over your network, never from the
+        internet.</p>
+      <div class="actions"><a class="btn ghost small" href="/connect">Connect tools</a></div>
+    </div>
+  </div>
+</section>

@@ -19,8 +19,8 @@
       {% elif checked %}<span class="seal" title="Every file matched its SHA-256">{{ icon('shield') }} verified {{ ago(checked|min) }}</span>{% endif %}</div>
     <div class="tags">
       <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with part in RAM', 'no': 'Too big to run', 'unknown': 'Size unknown'}[fit.level] }}{% if fit.speed %} · {{ fit.speed }}{% endif %}</span>
-      <span class="pill s-{{ m.status }}">{{ m.status }}</span>
-      {% if m.track %}<span class="pill u-{{ m.upstream_state }}">upstream: {{ (m.upstream_state or 'unchecked').replace('-', ' ') }}</span>
+      {% if m.status != 'active' %}<span class="pill s-{{ m.status }}">{{ m.status }}</span>{% endif %}
+      {% if m.track %}{% if m.upstream_state not in ('ok', '', None) %}<span class="pill u-{{ m.upstream_state }}">upstream: {{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
       {% else %}<span class="pill locked">{{ icon('lock') }} Locked</span>{% endif %}
       {% for a in aliases %}<span class="tag alias">{{ a.name }}{% if a.profile != 'default' %}@{{ a.profile }}{% endif %}</span>{% endfor %}
     </div>
@@ -110,7 +110,7 @@
     <form method="post" action="/revision/{{ r.id }}/restore" class="inline"><button class="small">Restore from off-site copy</button></form>
     {% endif %}
     {% if r.status != 'deleted' %}
-    <details class="more"><summary>{{ files[r.id]|length }} files</summary>
+    <details class="more"><summary>{{ files[r.id]|length }} file{{ 's' if files[r.id]|length != 1 }}</summary>
     <table class="files">
       {% for f in files[r.id] %}
       <tr>
@@ -147,7 +147,7 @@
 
   {% if events %}
   <h2>History</h2>
-  <ul class="events">{% for e in events[:25] %}<li><span class="when">{{ e.at[:16].replace('T', ' ') }}</span><b>{{ e.kind }}</b> {{ e.detail }}</li>{% endfor %}</ul>
+  <ul class="events">{% for e in events[:25] %}<li><span class="when" title="{{ e.at[:19].replace('T', ' ') }} UTC">{{ when(e.at) }}</span><b>{{ e.kind }}</b> {{ e.detail }}</li>{% endfor %}</ul>
   {% endif %}
 
   <h2>Details</h2>

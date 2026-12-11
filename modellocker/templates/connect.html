@@ -110,7 +110,7 @@
     {% for k in keys %}
     <tr class="{{ 'muted' if k.revoked_at }}">
       <td><b>{{ k.name }}</b></td><td><code>{{ k.prefix }}…</code></td><td>{{ k.scopes.replace(',', ', ') }}</td>
-      <td class="sub">{{ k.last_used[:16].replace('T', ' ') if k.last_used else 'never' }}</td>
+      <td class="sub">{{ when(k.last_used) if k.last_used else 'never' }}</td>
       <td>{% if k.revoked_at %}<span class="pill">revoked</span>{% else %}
         <form method="post" action="/connect/keys/{{ k.id }}/revoke"><button class="ghost small">Revoke</button></form>{% endif %}</td>
     </tr>

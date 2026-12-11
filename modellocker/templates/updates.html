@@ -2,7 +2,7 @@
 {% block title %}Updates{% endblock %}
 {% block body %}
 <h1>Updates</h1>
-<p>Last upstream check: {{ last[:16] if last else 'never' }}.
+<p>Last upstream check: <span title="{{ last[:19].replace('T', ' ') ~ ' UTC' if last }}">{{ when(last) if last else 'never' }}</span>.
   Watched authors: {{ authors|join(', ') if authors else 'none set (MODELLOCKER_WATCH_AUTHORS)' }}.</p>
 <form method="post" action="/updates/run" class="inline"><button>Check now</button></form>
 <p class="hint">The check only reports, unless an alias policy says otherwise. Review each update to see which files
@@ -23,7 +23,7 @@
 {% if not events %}<p class="empty">Nothing yet.</p>{% endif %}
 <ul class="events">
 {% for e in events %}
-  <li class="{% if not e.seen %}new{% endif %}"><span class="sub">{{ e.at[:16] }}</span> <b>{{ e.kind }}</b>
+  <li class="{% if not e.seen %}new{% endif %}"><span class="sub" title="{{ e.at[:19].replace('T', ' ') }} UTC">{{ when(e.at) }}</span> <b>{{ e.kind }}</b>
     {% if e.model_id %}<a href="/model/{{ e.model_id }}">{{ e.detail }}</a>{% else %}{{ e.detail }}{% endif %}</li>
 {% endfor %}
 </ul>

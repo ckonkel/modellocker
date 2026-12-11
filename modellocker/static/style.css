@@ -1,6 +1,12 @@
-/* modellocker: one calm surface, ink-blue accent, monospace for anything you'd copy or compare. */
+/* modellocker: one calm surface, ink-blue accent, monospace for anything you'd copy or compare.
+   Brand: Inter (the wordmark is Inter too), paper #f7f6f2, ink #16171a, accent ink-blue; the logo's spectrum is for
+   the logo and marketing images, and lends its hues to the kinds of model. See docs/brand/README.md. */
+@font-face { font-family: Inter; font-weight: 300 499; font-display: swap; src: url(/static/inter-regular.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 500 574; font-display: swap; src: url(/static/inter-medium.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 575 649; font-display: swap; src: url(/static/inter-semibold.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 650 900; font-display: swap; src: url(/static/inter-bold.woff2) format("woff2"); }
 :root {
-  --bg: #f6f6f3; --surface: #fff; --raise: #fbfbf9; --ink: #18191b; --muted: #676b72; --faint: #9a9da3;
+  --bg: #f7f6f2; --surface: #fff; --raise: #fbfbf8; --ink: #16171a; --muted: #676b72; --faint: #9a9da3;
   --line: #e3e3de; --line-strong: #d2d2cc;
   --accent: #2b55c0; --accent-ink: #fff; --accent-soft: #e9eefb;
   --ok: #1d7347; --ok-soft: #e5f2ea; --warn: #8a5800; --warn-soft: #fbf0d9; --bad: #b3261e; --bad-soft: #fbe8e6;
@@ -17,12 +23,12 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body { font: 14.5px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink);
+body { font: 14.5px/1.55 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-feature-settings: "cv11"; background: var(--bg); color: var(--ink);
   -webkit-font-smoothing: antialiased; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 code, .mono { font-family: var(--mono); font-size: .86em; }
-h1 { font-size: 1.55rem; line-height: 1.25; margin: 0; letter-spacing: -.01em; font-weight: 650; }
+h1 { font-size: 1.6rem; line-height: 1.2; margin: 0; letter-spacing: -.022em; font-weight: 700; }
 h2 { font-size: 1.02rem; margin: 2rem 0 .7rem; font-weight: 620; }
 h3 { font-size: .92rem; margin: 0 0 .5rem; font-weight: 620; }
 
@@ -416,3 +422,50 @@ button.icon-only svg { width: 15px; height: 15px; }
 .fitfile { margin: .55rem 0 0; word-break: break-all; }
 details.fitmore { margin-top: .5rem; font-size: .8rem; }
 details.fitmore summary { cursor: pointer; color: var(--muted); }
+.nowrap { white-space: nowrap; }
+
+/* starter list */
+.starter-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap;
+  padding: .7rem .9rem; margin: 0 0 1rem; background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.starter-bar .grow { flex: 1; }
+.starter-bar .sum { font: 500 .85rem var(--mono); color: var(--muted); }
+.starter-group h2 { margin: 1.4rem 0 .6rem; }
+.starter-group h2 .kind { font-size: .85rem; }
+.starter-list { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.srow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .8rem; align-items: center; padding: .65rem .9rem; cursor: pointer; }
+.srow + .srow { border-top: 1px solid var(--line); }
+.srow:hover { background: var(--raise); }
+.srow:has(input:checked) { background: color-mix(in srgb, var(--k) 7%, var(--surface)); }
+.srow input { width: 17px; height: 17px; accent-color: var(--accent); }
+.srow.have { cursor: default; opacity: .7; }
+.sname b { font-weight: 600; }
+.swhy { display: block; font-size: .82rem; color: var(--muted); }
+.smeta { display: flex; align-items: center; gap: .45rem; justify-content: flex-end; flex-wrap: wrap; }
+.ssize { font: 500 .8rem var(--mono); min-width: 5.2rem; text-align: right; }
+@media (max-width: 600px) { .srow { grid-template-columns: auto minmax(0, 1fr); } .smeta { grid-column: 2; justify-content: flex-start; } }
+
+/* first run */
+.welcome { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 2rem 2rem 1.6rem;
+  position: relative; overflow: hidden; box-shadow: var(--shadow); }
+.welcome::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px;
+  background: linear-gradient(90deg, #ff3d6e, #ff9a1f, #ffd30a, #3ddc84, #22b8ff, #6b5bff, #d64bff); }
+.welcome h2 { font-size: 1.35rem; margin: 0 0 .3rem; letter-spacing: -.015em; font-weight: 700; }
+.welcome > p { color: var(--muted); margin: 0 0 1.4rem; max-width: 46rem; }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; counter-reset: step; }
+.step { border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; background: var(--raise); display: flex; flex-direction: column; gap: .5rem; }
+.step h3 { margin: 0; font-size: .98rem; display: flex; align-items: center; gap: .55rem; }
+.step h3::before { counter-increment: step; content: counter(step); display: inline-grid; place-items: center; width: 22px; height: 22px;
+  border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 .75rem var(--mono); }
+.step p { margin: 0; font-size: .86rem; color: var(--muted); }
+.step .actions { margin-top: auto; display: flex; gap: .4rem; flex-wrap: wrap; padding-top: .3rem; }
+.step.done h3::before { content: "✓"; background: var(--ok); }
+@media (max-width: 900px) { .steps { grid-template-columns: 1fr; } .welcome { padding: 1.4rem 1.2rem; } }
+.ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin: 0 0 1.6rem; max-width: 60rem; }
+.way { display: grid; grid-template-columns: auto 1fr; gap: .1rem .7rem; padding: .9rem 1rem; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 12px; color: var(--ink); box-shadow: var(--shadow); }
+.way:hover { border-color: var(--accent); text-decoration: none; }
+.way svg { grid-row: span 2; width: 22px; height: 22px; color: var(--accent); margin-top: .1rem; }
+.way b { font-weight: 600; }
+.way span { font-size: .8rem; color: var(--muted); }
+@media (max-width: 900px) { .ways { grid-template-columns: 1fr; } }

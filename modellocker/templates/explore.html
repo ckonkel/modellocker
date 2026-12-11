@@ -35,7 +35,7 @@
     <td><span class="tag">{{ h.category }}</span>{% if h.gguf %} <span class="tag">gguf</span>{% endif %}</td>
     <td class="num">{{ '{:,}'.format(h.downloads) }}</td>
     <td class="num">{{ '{:,}'.format(h.likes) }}</td>
-    <td class="muted">{{ h.modified }}</td>
+    <td class="muted nowrap">{{ h.modified }}</td>
     <td>{% if h.in_library %}<a class="pill ok" href="/model/{{ h.in_library }}">in library</a>{% else %}<a class="btn small" href="/explore/{{ h.id }}">Pick files</a>{% endif %}</td>
   </tr>
   {% endfor %}

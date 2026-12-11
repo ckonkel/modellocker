@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Starter list{% endblock %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <div class="crumbs"><a href="/add">Add model</a> / starter list</div>
+    <h1>Start with a good set</h1>
+    <p class="lede">{{ total }} open models we checked by hand: a useful file of each, pinned to the exact revision we
+      verified. Tick what you want; fit and speed are for <b>{{ RUNNER }}</b> ({{ runner_spec }}).</p>
+  </div>
+</div>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if not total %}
+  <p class="empty">The starter list isn't in this install. It ships in the container image as
+    <code>/app/seed/starter-list.verified.json</code>; point <code>MODELLOCKER_STARTER_LIST</code> at a copy.</p>
+{% else %}
+<form method="post" action="/starter" class="starter" data-starter>
+  <div class="starter-bar">
+    <span class="sub">Select:</span>
+    <button type="button" class="ghost small" data-pick="gpu">Everything that runs at full speed</button>
+    <button type="button" class="ghost small" data-pick="none">None</button>
+    <span class="grow"></span>
+    <span class="sum" data-sum>Nothing ticked</span>
+    <button data-go disabled>Download</button>
+  </div>
+  {% for label, rows in groups.items() %}{% set k = rows[0].kind %}
+  <section class="starter-group" style="--k: {{ k.color }}">
+    <h2><span class="kind">{{ icon(k.icon) }}{{ label }}</span></h2>
+    <div class="starter-list">
+    {% for r in rows %}{% set have = r.action != 'queue' %}
+      <label class="srow{{ ' have' if have }}">
+        <input type="checkbox" name="source" value="{{ r.source }}" data-gb="{{ r.gb }}" data-level="{{ r.fit.level }}" {{ 'disabled' if have }}>
+        <span class="sname"><b>{{ r.name }}</b> <span class="muted">{{ r.publisher }}</span>
+          <span class="swhy">{{ r.why }}</span></span>
+        <span class="smeta">
+          {% if have %}<span class="pill ok">{{ 'in library' if 'downloaded' in r.action else 'queued' }}</span>
+          {% else %}<span class="pill fit-badge fit-{{ r.fit.level }}" title="{{ r.fit.tip }}">{{ {'gpu': 'GPU', 'offload': 'With RAM', 'no': 'Too big', 'unknown': '?'}[r.fit.level] }}</span>{% endif %}
+          {% if r.fit.speed %}<span class="speed-tag">{{ r.fit.speed }}</span>{% endif %}
+          {% if r.gated %}<span class="pill" title="Accept the licence on huggingface.co with your token's account first">gated</span>{% endif %}
+          <span class="ssize">{{ '%.1f'|format(r.gb) }} GB</span>
+        </span>
+      </label>
+    {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</form>
+{% endif %}
+{% endblock %}

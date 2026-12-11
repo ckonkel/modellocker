@@ -66,3 +66,24 @@ document.querySelectorAll("[data-machine-form]").forEach((form) => {
     }
   });
 });
+
+// Starter list: running total, quick picks.
+document.querySelectorAll("[data-starter]").forEach((form) => {
+  const boxes = [...form.querySelectorAll("input[name=source]:not(:disabled)")];
+  const sum = form.querySelector("[data-sum]"), go = form.querySelector("[data-go]");
+  const update = () => {
+    const on = boxes.filter((b) => b.checked);
+    const gb = on.reduce((t, b) => t + parseFloat(b.dataset.gb || 0), 0);
+    sum.textContent = on.length ? `${on.length} model${on.length > 1 ? "s" : ""}, ${gb.toFixed(1)} GB` : "Nothing ticked";
+    go.disabled = !on.length;
+    go.textContent = on.length ? `Download ${on.length}` : "Download";
+  };
+  form.addEventListener("change", update);
+  form.addEventListener("click", (e) => {
+    const pick = e.target.closest("[data-pick]");
+    if (!pick) return;
+    boxes.forEach((b) => { b.checked = pick.dataset.pick === "gpu" && b.dataset.level === "gpu"; });
+    update();
+  });
+  update();
+});

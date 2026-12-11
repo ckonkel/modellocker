@@ -18,6 +18,9 @@ STATUSES = [
     "active", "retained", "archived", "prune-candidate",
 ]
 
+_STARTER = [Path(__file__).resolve().parent.parent / "seed" / "starter-list.verified.json",   # a source checkout
+            Path("/app/seed/starter-list.verified.json")]                                    # the container image
+STARTER_LIST = next((p for p in _STARTER if p.is_file()), _STARTER[0])
 VARIANTS = ["", "base", "instruct", "reasoning", "distilled", "low-refusal", "finetune", "quantized"]
 
 # How a model gets scores: "published" = imported from leaderboards / model cards,
@@ -116,6 +119,7 @@ class Settings:
     watch_interval_hours: int = 24 * 7
     verify_days: int = 90                   # re-hash every archived file this often (0 = never)
     fetch_pictures: bool = True             # publisher logos, stored in <library>/assets
+    starter_list: Path | None = STARTER_LIST  # vetted models offered on /starter
     evals: str = "published"              # default eval mode; a model can override it
     runner_name: str = "your PC"          # the machine models are meant to run on
     runner_vram_gb: float = 12.8
@@ -164,6 +168,7 @@ class Settings:
             watch_interval_hours=_int("MODELLOCKER_WATCH_HOURS", 24 * 7),
             verify_days=_int("MODELLOCKER_VERIFY_DAYS", 90),
             fetch_pictures=_bool("MODELLOCKER_PICTURES", True),
+            starter_list=Path(os.environ["MODELLOCKER_STARTER_LIST"]) if os.environ.get("MODELLOCKER_STARTER_LIST") else STARTER_LIST,
             evals=_choice("MODELLOCKER_EVALS", EVAL_MODES, "published"),
             runner_name=os.environ.get("MODELLOCKER_RUNNER_NAME", "").strip() or "your PC",
             runner_vram_gb=_float("MODELLOCKER_RUNNER_VRAM_GB", 12),
