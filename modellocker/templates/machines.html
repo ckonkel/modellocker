@@ -1,30 +1,54 @@
 {% extends "base.html" %}
 {% block title %}Machines{% endblock %}
 {% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy>Copy</button></div>{% endmacro %}
+{% macro gpu_chips(cards, unified) -%}
+  {%- set names = cards|map(attribute='name')|list -%}
+  {%- if cards and names|unique|list|length == 1 and cards|length > 1 -%}
+    <span class="hw gpu">{{ icon('chip') }}{{ cards|length }}× {{ names[0] or 'GPU' }} <b>{{ cards[0].vram_gb|round(1) }} GB each</b></span>
+  {%- else -%}{% for g in cards %}
+    <span class="hw gpu">{{ icon('chip') }}{{ g.name or 'GPU' }} <b>{{ g.vram_gb|round(1) }} GB{{ ' for the GPU' if unified }}</b></span>
+  {%- endfor %}{% endif %}
+  {%- if not cards %}<span class="hw none">{{ icon('chip') }}No GPU: models run on the CPU</span>{% endif %}
+{%- endmacro %}
 {% block body %}
 <div class="page-head">
   <div>
     <h1>Machines</h1>
-    <p class="lede">The computers that run the models. The archive itself can live on a NAS that never runs a model:
-      each machine here pulls models over the network, and its GPU memory and RAM decide the fit marks you see for it.
-      Pick which machine you're looking at in the sidebar.</p>
+    <p class="lede">The computers that run your models. Every model is checked against each one: what fits in GPU
+      memory, what spills into system RAM, and roughly how fast it generates.</p>
   </div>
+  <a class="btn ghost" href="#edit">{{ icon('add') }} Add a machine</a>
 </div>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
 <div class="machines-grid">
-{% for mc in rows %}
-  <section class="panel machine">
-    <h3>{{ mc.name }} {% if mc.is_default %}<span class="pill ok">default</span>{% endif %}</h3>
-    <p class="spec"><b>{{ mc.vram_gb|round(1) }} GB</b> {{ 'unified memory' if mc.unified else 'GPU memory' }} · <b>{{ mc.ram_gb|round(1) }} GB</b> RAM</p>
-    <p class="sub">{% if mc.gpu %}{{ mc.gpu }} · {% elif mc.source == 'reported' %}No GPU found · {% endif %}
-      {{ {'manual': 'Added by hand', 'reported': 'Reported itself', 'settings': 'From your settings'}.get(mc.source, mc.source) }}
-      on {{ mc.updated_at[:10] }}</p>
-    {% set c = counts[mc.name] %}
-    <p>{{ c.gpu }} of {{ c.total }} models fit in its GPU{% if c.offload %}, {{ c.offload }} more with part in RAM{% endif %}.</p>
-    {% if used.get(mc.name) %}<p class="sub">{{ used[mc.name] }} alias{{ 'es' if used[mc.name] != 1 }} set for this machine.</p>{% endif %}
+{% for mc in rows %}{% set info = hw[mc.name] %}{% set c = counts[mc.name] %}
+  <section class="panel machine{{ ' is-default' if mc.is_default }}">
+    <div class="mhead">
+      <h3>{{ mc.name }}</h3>
+      {% if mc.is_default %}<span class="pill ok">default</span>{% endif %}
+      {% if mc.name == RUNNER %}<span class="pill viewing">{{ icon('eye') }} viewing</span>{% endif %}
+    </div>
+    <div class="hwrow">{{ gpu_chips(info.cards, mc.unified) }}
+      <span class="hw ram">{{ icon('memory') }}{{ mc.ram_gb|round(1) }} GB RAM <b>{{ info.ram_label }}</b></span></div>
+    {% set total = info.gpu_total + info.spill %}
+    {% if total > 0 %}
+    <div class="memmap" role="img" aria-label="{{ info.gpu_total|round(1) }} GB of GPU memory and {{ info.spill|round(1) }} GB of RAM for models">
+      {% if mc.unified %}<span class="seg g0" style="flex: {{ info.gpu_total }}" title="GPU share of shared memory"></span>
+      {% else %}{% for g in info.cards %}<span class="seg g{{ loop.index0 % 4 }}" style="flex: {{ g.vram_gb }}" title="{{ g.name or 'GPU' }}: {{ g.vram_gb }} GB"></span>{% endfor %}{% endif %}
+      {% if info.spill %}<span class="seg ram" style="flex: {{ info.spill }}" title="RAM models can spill into"></span>{% endif %}
+    </div>
+    <div class="memlegend">{% if info.gpu_total %}<span><i class="g0"></i>GPU {{ info.gpu_total|round(1) }} GB</span>{% endif %}{% if info.spill %}<span><i class="ram"></i>RAM for spill {{ info.spill|round(1) }} GB</span>{% endif %}</div>
+    {% endif %}
+    <div class="fitstats">
+      <a href="/machines/use?name={{ mc.name|urlencode }}&next=/%3Ffit%3Dgpu" title="Show them in the library"><b>{{ c.gpu }}</b><span>full speed</span></a>
+      <a href="/machines/use?name={{ mc.name|urlencode }}&next=/%3Ffit%3Dany" title="Show them in the library"><b>{{ c.offload }}</b><span>with RAM</span></a>
+      <div><b>{{ c.no }}</b><span>too big</span></div>
+    </div>
+    <p class="sub">{{ {'manual': 'Added by hand', 'reported': 'Reported itself', 'settings': 'From your settings'}.get(mc.source, mc.source) }}
+      {{ ago(mc.updated_at) }}{% if used.get(mc.name) %} · {{ used[mc.name] }} alias{{ 'es' if used[mc.name] != 1 }}{% endif %}</p>
     <div class="actions">
-      <a class="btn ghost small" href="/machines/use?name={{ mc.name|urlencode }}&next=/">Show fit for it</a>
+      {% if mc.name != RUNNER %}<a class="btn ghost small" href="/machines/use?name={{ mc.name|urlencode }}&next=/">Show fit for it</a>{% endif %}
       {% if not mc.is_default %}<form method="post" action="/machines/default" class="inline"><input type="hidden" name="name" value="{{ mc.name }}"><button class="ghost small">Make default</button></form>{% endif %}
       <a class="btn ghost small" href="/machines?edit={{ mc.name|urlencode }}#edit">Edit</a>
       {% if rows|length > 1 %}<form method="post" action="/machines/delete" class="inline" onsubmit="return confirm('Remove {{ mc.name }}?')"><input type="hidden" name="name" value="{{ mc.name }}"><button class="ghost small">Remove</button></form>{% endif %}
@@ -33,11 +57,68 @@
 {% endfor %}
 </div>
 
+<section class="panel how-fit">
+  <h3>How fit and speed are worked out</h3>
+  <div class="how3">
+    <div><span class="pill fit-badge fit-gpu">Full speed</span>
+      <p>The whole model fits in GPU memory. <b>Language models split across all your GPUs</b>, the way Ollama,
+        llama.cpp and vLLM do. Image, video and audio models run on the <b>largest single card</b>, as in ComfyUI.</p></div>
+    <div><span class="pill fit-badge fit-offload">With RAM</span>
+      <p>What doesn't fit spills into system RAM, keeping {{ reserve|int }} GB free for everything else. It runs, but
+        RAM is much slower than GPU memory: a fifth of the model in RAM can halve the speed.</p></div>
+    <div><span class="pill speed">{{ icon('bolt') }} ~30 tok/s</span>
+      <p>Generating a token reads every active weight once, so speed is about <b>memory bandwidth ÷ model size</b>,
+        on each GPU and for the part in RAM. Mixture-of-experts models only read their active experts. A rough
+        guide, not a benchmark: name the exact card so its bandwidth is known.</p></div>
+  </div>
+</section>
+
 <div class="cols2">
+  {% set e = (rows|selectattr('name', 'equalto', edit)|list|first) if edit else none %}
+  {% set ecards = hw[e.name].cards if e else [] %}
+  <section class="panel" id="edit">
+    <h3>{{ 'Edit ' ~ e.name if e else 'Add a machine by hand' }}</h3>
+    <form method="post" action="/machines/save" class="stackform machine-form{{ ' is-unified' if e and e.unified }}" data-machine-form>
+      {% if e %}<input type="hidden" name="rename_from" value="{{ e.name }}">{% endif %}
+      <label>Name <input name="name" required value="{{ e.name if e else '' }}" placeholder="e.g. gaming-pc, macbook, workstation" autocomplete="off"></label>
+
+      <fieldset class="gpus">
+        <legend>GPUs</legend>
+        <div data-gpu-rows>
+        {% for g in (ecards if ecards else [{'name': '', 'vram_gb': ''}]) %}
+        <div class="gpu-row">
+          <input name="gpu_name" list="known-gpus" value="{{ g.name }}" placeholder="Card or chip, e.g. RTX 4090" aria-label="GPU model" autocomplete="off" data-gpu-name>
+          <label class="mem not-unified"><input name="gpu_vram" type="number" step="0.1" min="0" value="{{ g.vram_gb }}" placeholder="GB" aria-label="GPU memory in GB" data-gpu-vram><span>GB</span></label>
+          <button type="button" class="ghost small icon-only not-unified" data-gpu-remove aria-label="Remove this GPU" title="Remove">{{ icon('x') }}</button>
+        </div>
+        {% endfor %}
+        </div>
+        <div class="gpu-tools">
+          <button type="button" class="ghost small not-unified" data-gpu-add>{{ icon('add') }} Add another GPU</button>
+          <label class="check"><input type="checkbox" name="unified" value="1" data-unified {{ 'checked' if e and e.unified }}> Shared memory (Apple silicon, DGX Spark, Ryzen AI Max)</label>
+        </div>
+        <p class="sub not-unified">Pick a card and its memory fills in. No GPU? Leave it empty: models run on the CPU.</p>
+        <p class="sub only-unified">The GPU can use about three quarters of shared memory; fit marks count that as GPU memory.</p>
+      </fieldset>
+      <datalist id="known-gpus">{% for n, gb, bw in known_gpus %}<option value="{{ n }}" data-gb="{{ gb }}"></option>{% endfor %}</datalist>
+
+      <div class="row2">
+        <label>{{ 'Memory' if e and e.unified else 'RAM' }} (GB) <input name="ram_gb" type="number" step="0.1" min="0" required value="{{ e.ram_gb if e else '' }}" placeholder="64"></label>
+        <label class="not-unified">RAM type <select name="ram_kind">
+          {% for k, (label, bw) in ram_kinds.items() %}<option value="{{ k }}" {{ 'selected' if e and e.ram_kind == k }}>{{ label }}{% if k %} (~{{ bw|int }} GB/s){% endif %}</option>{% endfor %}
+        </select></label>
+      </div>
+      <p class="sub">The name is also how aliases target this machine: <code>best-coding@{{ e.name if e else 'laptop' }}</code>.
+        {% if e %}Renaming moves its aliases with it.{% endif %}</p>
+      <div class="actions"><button>{{ 'Save' if e else 'Add machine' }}</button>
+        {% if e %}<a class="btn ghost" href="/machines">Cancel</a>{% endif %}</div>
+    </form>
+  </section>
+
   <section class="panel" data-tabs="report">
-    <h3>Add a computer automatically</h3>
-    <p class="sub">Run this on the computer itself. It reads the GPU memory (NVIDIA, Apple silicon, and AMD or Intel on
-      Windows) and the RAM, and adds or updates the machine under its hostname.</p>
+    <h3>Or let the computer report itself</h3>
+    <p class="sub">Run this on the computer. It finds every NVIDIA card (AMD too on Linux and Windows, Apple silicon on
+      Macs), the RAM, and on Windows the RAM speed, then adds or updates the machine under its hostname.</p>
     <div class="tabs">
       <button type="button" data-tab="sh" class="on">Linux and macOS</button>
       <button type="button" data-tab="ps">Windows</button>
@@ -54,28 +135,8 @@
     </div>
     {% if AUTH_REQUIRED %}<p class="sub">Sign-in is on, so the script needs an API key with the <b>queue</b> scope
       (from <a href="/connect">Connect</a>): set <code>MODELLOCKER_KEY</code> before running it.</p>{% endif %}
-    <p class="sub">Run it again after a GPU upgrade. Computers can also report from a script:
-      <code>POST /api/machines/report</code> with <code>{"name", "vram_gb", "ram_gb", "gpu"}</code>.</p>
-  </section>
-
-  {% set e = (rows|selectattr('name', 'equalto', edit)|list|first) if edit else none %}
-  <section class="panel" id="edit">
-    <h3>{{ 'Edit ' ~ e.name if e else 'Add one by hand' }}</h3>
-    <form method="post" action="/machines/save" class="stackform">
-      {% if e %}<input type="hidden" name="rename_from" value="{{ e.name }}">{% endif %}
-      <label>Name <input name="name" required value="{{ e.name if e else '' }}" placeholder="e.g. gaming-pc, macbook, laptop"></label>
-      <div class="row2">
-        <label>GPU memory (GB) <input name="vram_gb" type="number" step="0.1" min="0" value="{{ e.vram_gb if e else '' }}" placeholder="24"></label>
-        <label>RAM (GB) <input name="ram_gb" type="number" step="0.1" min="0" value="{{ e.ram_gb if e else '' }}" placeholder="64"></label>
-      </div>
-      <label>GPU <input name="gpu" value="{{ e.gpu if e else '' }}" placeholder="optional, e.g. RTX 4090"></label>
-      <label class="check"><input type="checkbox" name="unified" value="1" {{ 'checked' if e and e.unified }}> The GPU shares system memory
-        (Apple silicon): use about three quarters of the RAM as GPU memory</label>
-      <p class="sub">The name is also how aliases target this machine: <code>best-coding@{{ e.name if e else 'laptop' }}</code>.
-        {% if e %}Renaming moves its aliases with it.{% endif %}</p>
-      <div class="actions"><button class="small">{{ 'Save' if e else 'Add machine' }}</button>
-        {% if e %}<a class="btn ghost small" href="/machines">Cancel</a>{% endif %}</div>
-    </form>
+    <p class="sub">Run it again after a hardware change. From your own scripts: <code>POST /api/machines/report</code>
+      with <code>{"name", "ram_gb", "gpus": [{"name", "vram_gb"}]}</code>.</p>
   </section>
 </div>
 {% endblock %}

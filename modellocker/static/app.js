@@ -34,3 +34,35 @@ document.querySelectorAll("button[data-cooldown]").forEach((btn) => {
   };
   tick();
 });
+
+// Machine form: picking a known card fills its memory; add and remove GPU rows; shared-memory machines hide them.
+document.querySelectorAll("[data-machine-form]").forEach((form) => {
+  const rows = form.querySelector("[data-gpu-rows]");
+  const known = {};
+  document.querySelectorAll("#known-gpus option").forEach((o) => { known[o.value.toLowerCase()] = parseFloat(o.dataset.gb) || 0; });
+  form.addEventListener("change", (e) => {
+    if (e.target.matches("[data-gpu-name]")) {
+      const gb = known[e.target.value.trim().toLowerCase()];
+      const mem = e.target.closest(".gpu-row").querySelector("[data-gpu-vram]");
+      if (gb && mem && !mem.value) mem.value = gb;
+      if (gb === 0) {                       // a shared-memory chip (Apple M-series and the like)
+        const box = form.querySelector("[data-unified]");
+        box.checked = true; form.classList.add("is-unified");
+      }
+    }
+    if (e.target.matches("[data-unified]")) form.classList.toggle("is-unified", e.target.checked);
+  });
+  form.addEventListener("click", (e) => {
+    if (e.target.closest("[data-gpu-add]")) {
+      const row = rows.lastElementChild.cloneNode(true);
+      row.querySelectorAll("input").forEach((i) => { i.value = ""; });
+      rows.appendChild(row);
+      row.querySelector("input").focus();
+    }
+    const rm = e.target.closest("[data-gpu-remove]");
+    if (rm) {
+      const row = rm.closest(".gpu-row");
+      if (rows.children.length > 1) row.remove(); else row.querySelectorAll("input").forEach((i) => { i.value = ""; });
+    }
+  });
+});

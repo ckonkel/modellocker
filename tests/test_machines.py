@@ -275,3 +275,36 @@ def test_comfyui_sync_script_copies_resumes_and_skips(client, tmp_path, monkeypa
     mtime = dest.stat().st_mtime_ns
     assert ns["main"](["--models", str(models)]) == 0 and dest.stat().st_mtime_ns == mtime   # skipped
     assert ns["main"](["--models", str(tmp_path / "nope")]) == 1
+
+
+def test_report_with_several_gpus_and_ram_speed(client):  # noqa: F811
+    c, s, conn, api = client
+    body = {"name": "ws", "ram_gb": 128, "ram_kind": "ddr5", "ram_bw": 89.6,
+            "gpus": [{"name": "NVIDIA GeForce RTX 3090", "vram_gb": 24}, {"name": "NVIDIA GeForce RTX 3090", "vram_gb": 24}]}
+    assert c.post("/api/machines/report", json=body, headers=H).status_code == 200
+    row = machines.by_name(conn, "ws")
+    assert row["vram_gb"] == 48 and row["gpu"] == "2× NVIDIA GeForce RTX 3090" and row["ram_bw"] == 89.6
+    cards = machines.gpu_list(row)
+    assert [g["bw"] for g in cards] == [936, 936]                       # filled in from the table of known cards
+    r = machines.runner(row)
+    assert len(r.cards()) == 2 and r.ram_speed == 89.6
+    assert machines.spec(row) == "2 GPUs · 48 GB VRAM · 128 GB RAM"
+    assert c.post("/api/machines/report", json={"name": "y", "gpus": "lots"}, headers=H).status_code == 400
+    listed = {m["name"]: m for m in c.get("/api/machines").json()}
+    assert len(listed["ws"]["gpus"]) == 2
+
+
+def test_machine_form_with_gpu_rows(client):  # noqa: F811
+    c, s, conn, api = client
+    r = c.post("/machines/save", data={"name": "rig", "gpu_name": ["RTX 4090", "RTX 3060", ""],
+                                       "gpu_vram": ["", "12", ""], "ram_gb": "64", "ram_kind": "ddr5"},
+               headers=H, follow_redirects=False)
+    assert r.status_code in (302, 303)
+    row = machines.by_name(conn, "rig")
+    assert row["vram_gb"] == 36 and row["ram_kind"] == "ddr5"         # the 4090's 24 GB came from the table
+    page = c.get("/machines").text
+    assert "RTX 4090" in page and "RTX 3060" in page and "How fit and speed" in page
+    r = c.post("/machines/save", data={"name": "mac", "gpu_name": ["Apple M3 Max"], "gpu_vram": [""],
+                                       "ram_gb": "64", "unified": "1"}, headers=H, follow_redirects=False)
+    row = machines.by_name(conn, "mac")
+    assert row["unified"] == 1 and row["vram_gb"] == 48 and machines.runner(row).ram_speed == 400

@@ -118,7 +118,8 @@ TOOLS: list[dict] = [
                     "(profile 'default' is the default machine).",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "list_machines", "scope": "read", "readOnly": True,
-     "description": "The computers models run on, with GPU memory and RAM. Fit marks are per machine.",
+     "description": "The computers models run on: each GPU and its memory, and RAM. Fit marks and speed estimates are per machine; "
+                    "language models split across all GPUs, image and video models use the largest one.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "job_status", "scope": "read", "readOnly": True,
      "description": "One job by id, or the most recent jobs (downloads, verifications, pushes).",
@@ -282,7 +283,8 @@ def _summary(ctx: Ctx, m, runner=None) -> dict:
     fit = ctx.fit(m, runner) if runner is not None else ctx.fit(m)
     sc = ctx.scores(m, fit)
     return {"id": m["id"], "repo": m["repo_id"], "name": m["name"], "category": m["category"], "status": m["status"],
-            "size_gb": round(size / 1e9, 1), "fit": {"level": fit.get("level"), "note": (fit.get("tip") or "").splitlines()[0] if fit.get("tip") else ""},
+            "size_gb": round(size / 1e9, 1), "fit": {"level": fit.get("level"), "note": (fit.get("tip") or "").splitlines()[0] if fit.get("tip") else "",
+                    "speed": fit.get("speed") or ""},
             "scores": sc.get("summary") or None, "aliases": aliases,
             "upstream": m["upstream_state"] or None, "locked": not m["track"]}
 
@@ -343,6 +345,7 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
     if name == "list_machines":
         from . import machines
         return [{"name": r["name"], "gpu": r["gpu"], "vram_gb": r["vram_gb"], "ram_gb": r["ram_gb"],
+                 "gpus": [{"name": g["name"], "vram_gb": g["vram_gb"]} for g in machines.gpu_list(r)],
                  "unified_memory": bool(r["unified"]), "default": bool(r["is_default"])} for r in machines.all_machines(conn)]
     if name == "list_aliases":
         return [{"alias": a["name"], "profile": a["profile"], "model": a["repo_id"], "revision": a["revision"]}

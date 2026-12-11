@@ -18,7 +18,7 @@
       {% if revs|selectattr('status', 'equalto', 'corrupt')|list %}<span class="seal bad">{{ icon('shield') }} a file is damaged</span>
       {% elif checked %}<span class="seal" title="Every file matched its SHA-256">{{ icon('shield') }} verified {{ ago(checked|min) }}</span>{% endif %}</div>
     <div class="tags">
-      <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with offload', 'no': 'Too big to run', 'unknown': 'Size unknown'}[fit.level] }}</span>
+      <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with part in RAM', 'no': 'Too big to run', 'unknown': 'Size unknown'}[fit.level] }}{% if fit.speed %} · {{ fit.speed }}{% endif %}</span>
       <span class="pill s-{{ m.status }}">{{ m.status }}</span>
       {% if m.track %}<span class="pill u-{{ m.upstream_state }}">upstream: {{ (m.upstream_state or 'unchecked').replace('-', ' ') }}</span>
       {% else %}<span class="pill locked">{{ icon('lock') }} Locked</span>{% endif %}
@@ -174,16 +174,29 @@
 <aside>
   <section class="panel">
     <h3>Runs on {{ RUNNER }}</h3>
-    <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with offload', 'no': 'Too big', 'unknown': 'Size unknown'}[fit.level] }}</span>
-    {% if fit.tip.splitlines()|length > 1 %}<ul class="fitlist">{% for line in fit.tip.splitlines()[1:] %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+    <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Full speed on the GPU', 'offload': 'Runs with part in RAM', 'no': 'Too big for it', 'unknown': 'Size unknown'}[fit.level] }}</span>
+    {% set p = fit.place %}
+    {% if p %}
+    <p class="sub fitfile">{{ fit.file }}: {{ fit.gb|round(1) }} GB, about {{ p.need|round(1) }} GB with working memory</p>
+    <div class="placement">
+      {% for part in p.parts if part.gb > 0.01 %}<div class="res g{{ loop.index0 % 4 }}"><span class="nm">{{ part.label }}</span><span class="gb">{{ part.gb|round(1) }} of {{ part.cap|round(1) }} GB</span><div class="bar"><i style="width: {{ [100, part.gb / part.cap * 100]|min|round(1) }}%"></i></div></div>{% endfor %}
+      {% if p.ram > 0 %}<div class="res ram{{ ' over' if p.level == 'no' }}"><span class="nm">System RAM</span><span class="gb">{{ p.ram|round(1) }} of {{ p.spill|round(1) }} GB</span><div class="bar"><i style="width: {{ ([100, p.ram / p.spill * 100]|min if p.spill else 100)|round(1) }}%"></i></div></div>{% endif %}
+    </div>
+    {% if fit.speed %}<div class="speedline">{{ icon('bolt') }}<b>{{ fit.speed }}</b><span class="sub">a rough estimate from memory bandwidth</span></div>
+    {% elif m.category.startswith('llm') and fit.level != 'no' %}<p class="sub">Name the GPU on <a href="/machines">Machines</a> for a speed estimate.</p>{% endif %}
+    {% if p.one_gpu %}<p class="sub">Image and video tools run on one GPU, so only the largest card counts.</p>{% endif %}
+    {% endif %}
+    {% if fit.tip.splitlines()|length > 1 %}<details class="fitmore"><summary>{{ "Every file" if fit.tip.splitlines()|length > 2 else "Details" }}</summary>
+      <ul class="fitlist">{% for line in fit.tip.splitlines()[1:] %}<li>{{ line }}</li>{% endfor %}</ul></details>{% endif %}
     {% if fit_all|length > 1 %}
     <table class="fit-machines">
       {% for mc, f in fit_all %}<tr class="{{ 'here' if mc.name == RUNNER }}">
         <td><a href="/machines/use?name={{ mc.name|urlencode }}&next={{ request.url.path|urlencode }}">{{ mc.name }}</a></td>
-        <td><span class="pill fit-badge fit-{{ f.level }}">{{ {'gpu': 'GPU', 'offload': 'offload', 'no': 'too big', 'unknown': '?'}[f.level] }}</span></td>
+        <td><span class="pill fit-badge fit-{{ f.level }}">{{ {'gpu': 'GPU', 'offload': 'with RAM', 'no': 'too big', 'unknown': '?'}[f.level] }}</span></td>
+        <td class="spd">{{ f.speed }}</td>
       </tr>{% endfor %}
     </table>{% endif %}
-    <p class="sub"><a href="/machines">Machines</a> sets the GPU memory and RAM these are checked against.</p>
+    <p class="sub"><a href="/machines">Machines</a> lists the GPUs and RAM these are checked against.</p>
   </section>
 
   <section class="panel">

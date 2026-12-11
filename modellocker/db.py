@@ -217,7 +217,10 @@ ADDED_COLUMNS = [("models", "eval_mode", "TEXT DEFAULT ''"),
                  ("jobs", "control", "TEXT DEFAULT ''"),         # '' | pause | cancel, set by the UI for a running job
                  ("jobs", "done_bytes", "INTEGER DEFAULT 0"),
                  ("revisions", "location", "TEXT DEFAULT ''"),     # '' = the main archive root
-                 ("models", "location", "TEXT DEFAULT ''")]        # where new revisions go ('' = default)
+                 ("models", "location", "TEXT DEFAULT ''"),
+                 ("machines", "gpus", "TEXT DEFAULT ''"),        # JSON [{name, vram_gb, bw}]; '' = one card of vram_gb
+                 ("machines", "ram_kind", "TEXT DEFAULT ''"),    # '' | ddr4 | ddr5 | ddr5-4 | server (fit.RAM_KINDS)
+                 ("machines", "ram_bw", "REAL DEFAULT 0")]       # GB/s measured or reported; 0 = from ram_kind
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -260,7 +263,8 @@ def export(conn: sqlite3.Connection) -> dict:
         (c["id"],))]} for c in conn.execute("SELECT * FROM collections ORDER BY name")]
     out["alias_policies"] = [{k: p[k] for k in ("name", "profile", "mode", "follow", "metric", "category", "min_gain", "fit",
                                                  "soak_hours")} for p in conn.execute("SELECT * FROM alias_policies ORDER BY name")]
-    out["machines"] = [{k: r[k] for k in ("name", "vram_gb", "ram_gb", "gpu", "unified", "is_default", "source")}
+    out["machines"] = [{k: r[k] for k in ("name", "vram_gb", "ram_gb", "gpu", "unified", "is_default", "source",
+                                                       "gpus", "ram_kind", "ram_bw")}
                        for r in conn.execute("SELECT * FROM machines ORDER BY name")]
     out["aliases"] = [dict(a) for a in conn.execute(
         "SELECT a.name, a.profile, m.key AS model, r.revision FROM aliases a "

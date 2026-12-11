@@ -15,7 +15,7 @@
 <div class="statusbar">
   <div><div class="k">Storage</div><div class="v">{{ usage.used|human }} <small>of {{ usage.cap|human }} cap</small></div>
     <div class="meter"><div style="width: {{ [100, (usage.used / usage.cap * 100) if usage.cap else 0]|min }}%"></div></div></div>
-  <div><div class="k">Run on {{ RUNNER }}'s GPU</div><div class="v">{{ fitcount.gpu }} <small>+ {{ fitcount.offload }} with offload</small></div></div>
+  <div><div class="k">Run on {{ RUNNER }}'s GPU</div><div class="v">{{ fitcount.gpu }} <small>+ {{ fitcount.offload }} with RAM</small></div></div>
   <div><div class="k">Updates waiting</div><div class="v">{{ updates }}{% if discovered %} <small>+ {{ discovered }} new</small>{% endif %}</div></div>
   <div><div class="k">Activity</div><div class="v">{{ running_jobs }} <small>job{{ 's' if running_jobs != 1 }} queued or running</small></div></div>
 </div>
@@ -59,7 +59,7 @@
 {% elif m.verified_at %}<span class="seal" title="Every file matched its SHA-256 {{ ago(m.verified_at) }}">{{ icon('shield') }} verified {{ ago(m.verified_at) }}</span>{% endif %}
 {%- endmacro %}
 {% macro fitbadge(f) -%}
-<span class="pill fit-badge fit-{{ f.level }}" title="{{ f.tip }}">{{ {'gpu': 'GPU', 'offload': 'Offload', 'no': 'Too big', 'unknown': 'Size unknown'}[f.level] }}</span>
+<span class="pill fit-badge fit-{{ f.level }}" title="{{ f.tip }}">{{ {'gpu': 'GPU', 'offload': 'With RAM', 'no': 'Too big', 'unknown': 'Size unknown'}[f.level] }}</span>{% if f.speed %}<span class="speed-tag" title="Rough generation speed on {{ RUNNER }}">{{ f.speed }}</span>{% endif %}
 {%- endmacro %}
 
 {% if not models %}

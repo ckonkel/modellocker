@@ -10,6 +10,7 @@ profile `default` means the default machine.
 """
 from __future__ import annotations
 
+import json
 import re
 
 from . import db
@@ -61,10 +62,55 @@ def by_name(conn, name: str):
     return conn.execute("SELECT * FROM machines WHERE name=?", ((name or "").strip().lower(),)).fetchone()
 
 
+def gpu_list(row) -> list[dict]:
+    """The machine's cards as [{name, vram_gb, bw}], bandwidth filled in from the table of known cards."""
+    if row is None:
+        return []
+    try:
+        raw = json.loads(row["gpus"] or "[]") if "gpus" in row.keys() else []
+    except ValueError:
+        raw = []
+    if not raw and float(row["vram_gb"] or 0) > 0:
+        raw = [{"name": row["gpu"] or "", "vram_gb": float(row["vram_gb"])}]
+    out = []
+    for g in raw:
+        name = str(g.get("name") or "").strip()
+        known = fitmod.known_gpu(name)
+        out.append({"name": name, "vram_gb": float(g.get("vram_gb") or 0),
+                    "bw": float(g.get("bw") or 0) or (known[2] if known else 0.0), "known": bool(known)})
+    if row["unified"] and len(out) == 1:
+        out[0]["vram_gb"] = float(row["vram_gb"] or 0)              # the GPU share of unified memory
+    return out
+
+
+def ram_speed(row) -> tuple[float, str]:
+    """(GB/s, how we know) for the machine's system RAM."""
+    keys = row.keys() if row is not None else []
+    if row is not None and row["unified"]:
+        cards = gpu_list(row)
+        if cards and cards[0]["bw"]:
+            return cards[0]["bw"], "unified memory"
+    if "ram_bw" in keys and row["ram_bw"]:
+        return float(row["ram_bw"]), "reported"
+    kind = (row["ram_kind"] if "ram_kind" in keys else "") or ""
+    label, bw = fitmod.RAM_KINDS.get(kind, fitmod.RAM_KINDS[""])
+    return bw, ("assumed: a typical desktop" if not kind else label)
+
+
 def runner(row) -> fitmod.Runner:
     if row is None:
         return fitmod.DEFAULT
-    return fitmod.Runner(row["name"], float(row["vram_gb"] or 0), float(row["ram_gb"] or 0))
+    cards = tuple(fitmod.Gpu(g["name"] or "GPU", g["vram_gb"], g["bw"]) for g in gpu_list(row) if g["vram_gb"] > 0)
+    keys = row.keys()
+    bw = 0.0
+    if row["unified"] and cards:
+        bw = cards[0].bw
+    elif "ram_bw" in keys and row["ram_bw"]:
+        bw = float(row["ram_bw"])
+    elif "ram_kind" in keys and row["ram_kind"] in fitmod.RAM_KINDS:
+        bw = fitmod.RAM_KINDS[row["ram_kind"]][1]
+    return fitmod.Runner(row["name"], float(row["vram_gb"] or 0), float(row["ram_gb"] or 0), cards, bw,
+                         bool(row["unified"]))
 
 
 def for_profile(conn, profile: str):
@@ -80,12 +126,50 @@ def current(conn, request) -> dict:
     return row or default(conn)
 
 
+def clean_gpus(gpus) -> list[dict]:
+    """[{name, vram_gb, bw?}] from a form or a report: blank rows dropped, at most 16 cards."""
+    out = []
+    for g in gpus or []:
+        if not isinstance(g, dict):
+            raise ValueError("each GPU is an object with name and vram_gb")
+        name = str(g.get("name") or "").strip()[:80]
+        raw = g.get("vram_gb")
+        if raw in (None, "") and not name:
+            continue
+        if raw in (None, ""):
+            known = fitmod.known_gpu(name)
+            if not known or not known[1]:
+                raise ValueError(f"how much memory does the {name} have?")
+            raw = known[1]
+        item = {"name": name, "vram_gb": _gb(raw, "GPU memory", 1024)}
+        if g.get("bw"):
+            item["bw"] = _gb(g["bw"], "GPU bandwidth", 20000)
+        if item["vram_gb"] > 0:
+            out.append(item)
+    if len(out) > 16:
+        raise ValueError("at most 16 GPUs per machine")
+    return out
+
+
 def save(conn, name: str, vram_gb, ram_gb, gpu: str = "", source: str = "manual", unified: bool = False,
-         rename_from: str = "") -> str:
-    """Add or update a machine. Returns its name."""
+         rename_from: str = "", gpus=None, ram_kind: str | None = None, ram_bw=None) -> str:
+    """Add or update a machine. `gpus` (a list of cards) wins over vram_gb/gpu. Returns its name."""
     name = clean_name(name)
+    cards = clean_gpus(gpus) if gpus is not None else []
+    if cards and not unified:
+        vram_gb = sum(g["vram_gb"] for g in cards)
+        gpu = " + ".join(dict.fromkeys(g["name"] for g in cards if g["name"])) if len(cards) > 1 else cards[0]["name"]
+        if len(cards) > 1 and len({g["name"] for g in cards}) == 1 and cards[0]["name"]:
+            gpu = f"{len(cards)}× {cards[0]['name']}"
+    elif cards and unified:
+        gpu = cards[0]["name"] or gpu
+        cards = cards[:1]
+        vram_gb = cards[0]["vram_gb"]
     vram, ram = _gb(vram_gb, "GPU memory", 4096), _gb(ram_gb, "RAM", 65536)
     gpu = (gpu or "").strip()[:80]
+    if ram_kind is not None and ram_kind not in fitmod.RAM_KINDS:
+        raise ValueError("unknown kind of RAM")
+    bw = _gb(ram_bw, "RAM bandwidth", 20000) if ram_bw not in (None, "") else None
     old = by_name(conn, rename_from) if rename_from else None
     if old is not None and old["name"] != name:
         if by_name(conn, name):
@@ -94,11 +178,16 @@ def save(conn, name: str, vram_gb, ram_gb, gpu: str = "", source: str = "manual"
         conn.execute("UPDATE aliases SET profile=? WHERE profile=?", (name, old["name"]))
         conn.execute("UPDATE alias_policies SET profile=? WHERE profile=?", (name, old["name"]))
     first = conn.execute("SELECT 1 FROM machines").fetchone() is None
-    conn.execute("INSERT INTO machines(name, vram_gb, ram_gb, gpu, unified, is_default, source, updated_at) "
-                 "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET vram_gb=excluded.vram_gb, "
+    conn.execute("INSERT INTO machines(name, vram_gb, ram_gb, gpu, unified, is_default, source, updated_at, gpus) "
+                 "VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET vram_gb=excluded.vram_gb, "
                  "ram_gb=excluded.ram_gb, gpu=excluded.gpu, unified=excluded.unified, source=excluded.source, "
-                 "updated_at=excluded.updated_at",
-                 (name, vram, ram, gpu, 1 if unified else 0, 1 if first else 0, source, db.now()))
+                 "updated_at=excluded.updated_at, gpus=excluded.gpus",
+                 (name, vram, ram, gpu, 1 if unified else 0, 1 if first else 0, source, db.now(),
+                  json.dumps(cards) if cards else ""))
+    if ram_kind is not None:
+        conn.execute("UPDATE machines SET ram_kind=? WHERE name=?", (ram_kind, name))
+    if bw is not None:
+        conn.execute("UPDATE machines SET ram_bw=? WHERE name=?", (bw, name))
     return name
 
 
@@ -128,8 +217,15 @@ def report(conn, data: dict) -> dict:
     """A machine reporting itself (from report.sh / report.ps1)."""
     if not isinstance(data, dict):
         raise ValueError("send a JSON object")
+    gpus = data.get("gpus")
+    if gpus is not None and not isinstance(gpus, list):
+        raise ValueError("gpus must be a list")
+    kind = str(data.get("ram_kind") or "").lower() or None
+    if kind is not None and kind not in fitmod.RAM_KINDS:
+        kind = None
     name = save(conn, str(data.get("name") or ""), data.get("vram_gb", 0), data.get("ram_gb", 0),
-                str(data.get("gpu") or ""), source="reported", unified=bool(data.get("unified")))
+                str(data.get("gpu") or ""), source="reported", unified=bool(data.get("unified")), gpus=gpus,
+                ram_kind=kind, ram_bw=data.get("ram_bw") or None)
     row = by_name(conn, name)
     db.event(conn, "machine", f"{name} reported {row['vram_gb']:g} GB GPU memory, {row['ram_gb']:g} GB RAM"
              + (f" ({row['gpu']})" if row["gpu"] else ""))
@@ -140,32 +236,49 @@ def report(conn, data: dict) -> dict:
 def spec(row) -> str:
     if row is None:
         return ""
-    gpu = f"{row['vram_gb']:g} GB {'unified' if row['unified'] else 'VRAM'}" if row["vram_gb"] else "no GPU"
+    cards = gpu_list(row)
+    if row["unified"]:
+        gpu = f"{row['vram_gb']:g} GB unified"
+    elif len(cards) > 1:
+        gpu = f"{len(cards)} GPUs · {row['vram_gb']:g} GB VRAM"
+    else:
+        gpu = f"{row['vram_gb']:g} GB VRAM" if row["vram_gb"] else "no GPU"
     return f"{gpu} · {row['ram_gb']:g} GB RAM"
 
 
 REPORT_SH = r"""#!/bin/sh
-# Tells ModelLocker how much GPU memory and RAM this computer has, so it can show which models fit.
+# Tells ModelLocker which GPUs and how much RAM this computer has, so it can show which models fit and how fast.
 # Run it on the computer that runs the models:  curl -fsSL __BASE__/machines/report.sh | sh
 # Optional: MODELLOCKER_MACHINE=name (default: the hostname), MODELLOCKER_KEY=ak_... (when sign-in is on).
 set -eu
 NAME="${MODELLOCKER_MACHINE:-$(hostname 2>/dev/null | cut -d. -f1)}"
-gpu=""; vram=0; ram=0; unified=false
+gpus=""; ram=0; unified=false; vram=0
+add_gpu() { gpus="${gpus:+$gpus, }{\"name\": \"$1\", \"vram_gb\": $2}"; }
 if command -v nvidia-smi >/dev/null 2>&1; then
-  vram=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | awk '{s += $1} END {printf "%.1f", s * 0.001048576}')
-  gpu=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -n 1)
+  nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits > /tmp/.ml-gpus.$$ || true
+  while IFS=, read -r gname gmib; do
+    [ -n "$gname" ] && add_gpu "$(echo "$gname" | sed 's/^ *//;s/ *$//')" "$(echo "$gmib" | awk '{printf "%.1f", $1 * 0.001048576}')"
+  done < /tmp/.ml-gpus.$$
+  rm -f /tmp/.ml-gpus.$$
 fi
+for f in /sys/class/drm/card[0-9]*/device/mem_info_vram_total; do          # AMD cards on Linux
+  [ -r "$f" ] || continue
+  d=$(dirname "$f"); gname=$(cat "$d/product_name" 2>/dev/null || echo "AMD GPU")
+  add_gpu "$gname" "$(awk '{printf "%.1f", $1 / 1e9}' "$f")"
+done
 if [ -r /proc/meminfo ]; then
   ram=$(awk '/^MemTotal:/ {printf "%.1f", $2 * 1024 / 1e9}' /proc/meminfo)
 elif command -v sysctl >/dev/null 2>&1; then
   ram=$(sysctl -n hw.memsize | awk '{printf "%.1f", $1 / 1e9}')
   if [ "$(uname -m)" = "arm64" ] && [ "$(uname -s)" = "Darwin" ]; then
     # Apple silicon: the GPU shares system memory; macOS lets it use about three quarters by default.
-    unified=true; gpu="Apple silicon"; vram=$(awk -v r="$ram" 'BEGIN {printf "%.1f", r * 0.75}')
+    unified=true; vram=$(awk -v r="$ram" 'BEGIN {printf "%.1f", r * 0.75}')
+    chip=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo "Apple silicon")
+    gpus="{\"name\": \"$chip\", \"vram_gb\": $vram}"
   fi
 fi
-body=$(printf '{"name": "%s", "vram_gb": %s, "ram_gb": %s, "gpu": "%s", "unified": %s}' "$NAME" "$vram" "$ram" "$gpu" "$unified")
-echo "Reporting $NAME: ${vram} GB GPU memory, ${ram} GB RAM ${gpu:+($gpu)}"
+body=$(printf '{"name": "%s", "ram_gb": %s, "vram_gb": %s, "unified": %s, "gpus": [%s]}' "$NAME" "$ram" "$vram" "$unified" "$gpus")
+echo "Reporting $NAME: ${ram} GB RAM, GPUs: [${gpus:-none}]"
 if [ -n "${MODELLOCKER_KEY:-}" ]; then
   curl -fsS -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $MODELLOCKER_KEY" -d "$body" "__BASE__/api/machines/report"
 else
@@ -174,25 +287,34 @@ fi
 echo
 """
 
-REPORT_PS1 = r"""# Tells ModelLocker how much GPU memory and RAM this computer has, so it can show which models fit.
+REPORT_PS1 = r"""# Tells ModelLocker which GPUs and how much RAM this computer has, so it can show which models fit and how fast.
 # Run it in PowerShell on the computer that runs the models:  irm __BASE__/machines/report.ps1 | iex
 # Optional: $env:MODELLOCKER_MACHINE = 'name' (default: the computer name), $env:MODELLOCKER_KEY = 'ak_...'.
 $name = if ($env:MODELLOCKER_MACHINE) { $env:MODELLOCKER_MACHINE } else { $env:COMPUTERNAME }
 $ram = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1e9, 1)
-$vram = 0; $gpu = ''
+$gpus = @()
 if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
-  $mib = (& nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | Measure-Object -Sum).Sum
-  $vram = [math]::Round($mib * 0.001048576, 1)
-  $gpu = (& nvidia-smi --query-gpu=name --format=csv,noheader | Select-Object -First 1)
+  foreach ($line in (& nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits)) {
+    $p = $line -split ','
+    $gpus += @{ name = $p[0].Trim(); vram_gb = [math]::Round([double]$p[1] * 0.001048576, 1) }
+  }
 } else {
   # AMD and Intel cards: the driver records the real memory size in the registry (WMI caps it at 4 GB).
   $key = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0*'
-  $card = Get-ItemProperty $key -ErrorAction SilentlyContinue | Where-Object { $_.'HardwareInformation.qwMemorySize' } |
-    Sort-Object { $_.'HardwareInformation.qwMemorySize' } -Descending | Select-Object -First 1
-  if ($card) { $vram = [math]::Round($card.'HardwareInformation.qwMemorySize' / 1e9, 1); $gpu = $card.DriverDesc }
+  Get-ItemProperty $key -ErrorAction SilentlyContinue | Where-Object { $_.'HardwareInformation.qwMemorySize' -gt 2GB } |
+    ForEach-Object { $gpus += @{ name = "$($_.DriverDesc)"; vram_gb = [math]::Round($_.'HardwareInformation.qwMemorySize' / 1e9, 1) } }
 }
-Write-Host "Reporting ${name}: $vram GB GPU memory, $ram GB RAM $gpu"
-$body = @{ name = $name; vram_gb = $vram; ram_gb = $ram; gpu = "$gpu" } | ConvertTo-Json
+# RAM speed: type and transfer rate of the installed modules (desktops run two channels)
+$dimms = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction SilentlyContinue)
+$kind = ''; $bw = 0
+if ($dimms.Count) {
+  $type = ($dimms | Select-Object -First 1).SMBIOSMemoryType
+  $kind = @{ 26 = 'ddr4'; 34 = 'ddr5' }[[int]$type]
+  $mts = ($dimms | Measure-Object -Property ConfiguredClockSpeed -Minimum).Minimum
+  if ($mts) { $bw = [math]::Round($mts * 8 * [math]::Min($dimms.Count, 2) / 1000, 0) }
+}
+Write-Host "Reporting ${name}: $ram GB RAM $(if ($kind) { "($kind, ~$bw GB/s)" }), GPUs: $(($gpus | ForEach-Object { "$($_.name) $($_.vram_gb) GB" }) -join ', ')"
+$body = @{ name = $name; ram_gb = $ram; gpus = $gpus; ram_kind = "$kind"; ram_bw = $bw } | ConvertTo-Json -Depth 4
 $headers = @{}
 if ($env:MODELLOCKER_KEY) { $headers['Authorization'] = "Bearer $($env:MODELLOCKER_KEY)" }
 Invoke-RestMethod -Method Post -Uri '__BASE__/api/machines/report' -ContentType 'application/json' -Body $body -Headers $headers

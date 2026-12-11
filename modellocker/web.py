@@ -214,7 +214,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             est = float(m["est_memory"]) if m["est_memory"] else None
         except ValueError:
             est = None
-        return fitmod.assess(m["category"], [(f["relpath"], f["size"]) for f in files], est, runner or runner_for())
+        ratio = fitmod.active_ratio(m["params"] or "", m["active_params"] or "", m["name"] or "")
+        return fitmod.assess(m["category"], [(f["relpath"], f["size"]) for f in files], est, runner or runner_for(), ratio)
 
     def model_bench(m, fit: dict, rows) -> dict:
         ev = evalmod.resolve(m["eval_mode"] or "", settings.evals, fit["level"], rows)
@@ -852,20 +853,35 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     def machines_page(request: Request, error: str = "", edit: str = ""):
         rows = machinesmod.all_machines(conn)
         used = {r["profile"]: r["n"] for r in conn.execute("SELECT profile, COUNT(*) AS n FROM aliases GROUP BY profile")}
-        counts = {}
+        counts, hw = {}, {}
         everything = conn.execute("SELECT * FROM models WHERE status!='discovered'").fetchall()
         for mc in rows:
             r = machinesmod.runner(mc)
             levels = [model_fit(m, r)["level"] for m in everything]
-            counts[mc["name"]] = {"gpu": levels.count("gpu"), "offload": levels.count("offload"), "total": len(levels)}
-        return render(request, "machines.html", rows=rows, used=used, counts=counts, base=base_url(request),
-                      error=error, edit=edit, AUTH_REQUIRED=bool(settings.password_hash))
+            counts[mc["name"]] = {"gpu": levels.count("gpu"), "offload": levels.count("offload"),
+                                  "no": levels.count("no"), "total": len(levels)}
+            bw, how = machinesmod.ram_speed(mc)
+            hw[mc["name"]] = {"cards": machinesmod.gpu_list(mc), "gpu_total": sum(g.vram_gb for g in r.cards()),
+                              "spill": r.spill_gb,
+                              "ram_label": "shared with the GPU" if mc["unified"] else
+                                           (f"~{bw:.0f} GB/s" + (", assumed" if how.startswith("assumed") else ""))}
+        return render(request, "machines.html", rows=rows, used=used, counts=counts, hw=hw, base=base_url(request),
+                      error=error, edit=edit, AUTH_REQUIRED=bool(settings.password_hash),
+                      known_gpus=fitmod.KNOWN_GPUS, ram_kinds=fitmod.RAM_KINDS, reserve=fitmod.OS_RESERVE_GB)
 
     @app.post("/machines/save")
-    def machines_save(name: str = Form(...), vram_gb: str = Form("0"), ram_gb: str = Form("0"), gpu: str = Form(""),
-                      unified: str = Form(""), rename_from: str = Form("")):
+    async def machines_save(request: Request):
+        form = await request.form()
+        names, mems = form.getlist("gpu_name"), form.getlist("gpu_vram")
+        gpus = [{"name": n, "vram_gb": v} for n, v in zip(names, mems)]
+        unified = bool(form.get("unified"))
         try:
-            machinesmod.save(conn, name, vram_gb or 0, ram_gb or 0, gpu, unified=bool(unified), rename_from=rename_from)
+            if unified:
+                ram = float(form.get("ram_gb") or 0)
+                gpus = [{"name": (names[0] if names else "") or "Apple silicon", "vram_gb": round(ram * 0.75, 1)}]
+            machinesmod.save(conn, str(form.get("name") or ""), 0, form.get("ram_gb") or 0, unified=unified,
+                             rename_from=str(form.get("rename_from") or ""), gpus=gpus,
+                             ram_kind=str(form.get("ram_kind") or ""))
         except ValueError as exc:
             return back(f"/machines?error={quote(str(exc))}")
         db.write_manifest(conn, settings.root)
@@ -909,6 +925,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     @app.get("/api/machines")
     def api_machines():
         return [{"name": r["name"], "gpu": r["gpu"], "vram_gb": r["vram_gb"], "ram_gb": r["ram_gb"],
+                 "gpus": [{k: g[k] for k in ("name", "vram_gb", "bw")} for g in machinesmod.gpu_list(r)],
+                 "ram_bandwidth_gbs": machinesmod.ram_speed(r)[0],
                  "unified_memory": bool(r["unified"]), "default": bool(r["is_default"]), "source": r["source"],
                  "updated_at": r["updated_at"]} for r in machinesmod.all_machines(conn)]
 

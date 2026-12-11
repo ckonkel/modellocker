@@ -97,10 +97,17 @@ def run(settings: Settings, verified: Path | None = None) -> str:
     # a model kept exactly as it is
     if (r := pick("UltraSharp")):
         conn.execute("UPDATE models SET track=0, upstream_state='ok' WHERE id=?", (model_id(r),))
-    # a desktop (the default) and a laptop: fit marks and aliases are per machine
+    # a desktop (the default), a two-GPU workstation and a laptop: fit marks, speeds and aliases are per machine
     from . import machines
     machines.ensure(conn, settings)
-    machines.save(conn, "laptop", 12.0, 16.0, "Apple M3", source="reported", unified=True)
+    first = machines.default(conn)
+    if first is not None and first["source"] == "settings" and not first["gpus"]:
+        machines.save(conn, first["name"], 0, first["ram_gb"], source="settings", ram_kind="ddr5",
+                      gpus=[{"name": "RTX 4070 Ti SUPER", "vram_gb": first["vram_gb"] or 16}])
+    machines.save(conn, "workstation", 0, 128, source="reported", ram_kind="ddr4",
+                  gpus=[{"name": "RTX 3090", "vram_gb": 24}, {"name": "RTX 3090", "vram_gb": 24}])
+    machines.save(conn, "laptop", 0, 24.0, source="reported", unified=True,
+                  gpus=[{"name": "Apple M3 Pro", "vram_gb": 18.0}])
     for name, profile, needles in (("best-general", "default", ("Qwen3.5-9B",)), ("best-coding", "default", ("Qwen4-35B",)),
                                    ("best-general", "laptop", ("gemma-4-E4B",)), ("embeddings", "default", ("Embedding",)),
                                    ("speech", "default", ("whisper",))):
