@@ -7,9 +7,16 @@
 <div class="mhead">
   <div>
     <div class="crumbs"><a href="/">Library</a> / <a href="/?category={{ m.category.split('/')[0] }}">{{ m.category.split('/')[0] }}</a>{% if '/' in m.category %} / <a href="/?category={{ m.category }}">{{ m.category.split('/', 1)[1] }}</a>{% endif %}</div>
-    <h1>{{ m.name }}</h1>
+    {% set lg = logo_of(m) %}{% set k = kind_of(m.category) %}
+    <div class="who-head"><span class="avatar lg" title="{{ lg.name }}">{% if lg.url %}<img src="{{ lg.url }}" alt="">{% else %}<span class="mono" style="background: {{ lg.color }}">{{ lg.initials }}</span>{% endif %}</span>
+    <h1>{{ m.name }}</h1></div>
     <div class="src">{% if up %}<a href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ source_label(m.source, m.repo_id) }} ↗</a>{% else %}{{ source_label(m.source, m.repo_id) }}{% endif %}
       {% if m.license %} · {{ m.license }}{% endif %}</div>
+    <div class="specs" style="margin:.55rem 0 .2rem"><span class="kind" style="--k: {{ k.color }}">{{ icon(k.icon) }}{{ k.label }}{% if k.sub %} · {{ k.sub }}{% endif %}</span>
+      {% for s in specs_of(m) %}<span class="spec">{{ s }}</span>{% endfor %}
+      {% set checked = revs|selectattr('status', 'equalto', 'present')|map(attribute='last_verified')|reject('none')|reject('equalto', '')|list %}
+      {% if revs|selectattr('status', 'equalto', 'corrupt')|list %}<span class="seal bad">{{ icon('shield') }} a file is damaged</span>
+      {% elif checked %}<span class="seal" title="Every file matched its SHA-256">{{ icon('shield') }} verified {{ ago(checked|min) }}</span>{% endif %}</div>
     <div class="tags">
       <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with offload', 'no': 'Too big to run', 'unknown': 'Size unknown'}[fit.level] }}</span>
       <span class="pill s-{{ m.status }}">{{ m.status }}</span>

@@ -42,7 +42,7 @@
 
 <div class="chips">
   <a class="chip {{ 'on' if not category }}" href="?{{ qs(category='') }}">All <span class="n">{{ total }}</span></a>
-  {% for top, n in tops %}<a class="chip {{ 'on' if category == top or category.startswith(top ~ '/') }}" href="?{{ qs(category=top) }}">{{ top }} <span class="n">{{ n }}</span></a>{% endfor %}
+  {% for top, n in tops %}{% set k = kind_of(top) %}<a class="chip kchip {{ 'on' if category == top or category.startswith(top ~ '/') }}" style="--k: {{ k.color }}" href="?{{ qs(category=top) }}">{{ icon(k.icon) }}{{ k.label }} <span class="n">{{ n }}</span></a>{% endfor %}
   <span class="sep"></span>
   <a class="chip {{ 'on' if fit == 'gpu' }}" href="?{{ qs(fit='' if fit == 'gpu' else 'gpu') }}">Runs on GPU <span class="n">{{ fitcount.gpu }}</span></a>
   <a class="chip {{ 'on' if fit == 'any' }}" href="?{{ qs(fit='' if fit == 'any' else 'any') }}">Runs at all <span class="n">{{ fitcount.gpu + fitcount.offload }}</span></a>
@@ -51,6 +51,13 @@
 
 {% if discovered %}<p class="note"><a href="/discovered">{{ discovered }} new model{{ 's' if discovered != 1 }} from authors you follow</a> waiting for review.</p>{% endif %}
 
+{% macro avatar(m, size='') -%}{% set lg = logo_of(m) -%}
+<span class="avatar {{ size }}" title="{{ lg.name }}">{% if lg.url %}<img src="{{ lg.url }}" alt="" loading="lazy">{% else %}<span class="mono" style="background: {{ lg.color }}">{{ lg.initials }}</span>{% endif %}</span>
+{%- endmacro %}
+{% macro seal(m) -%}
+{% if m.ncorrupt %}<span class="seal bad" title="A file no longer matches its SHA-256. Open the model to repair it.">{{ icon('shield') }} damaged</span>
+{% elif m.verified_at %}<span class="seal" title="Every file matched its SHA-256 {{ ago(m.verified_at) }}">{{ icon('shield') }} verified {{ ago(m.verified_at) }}</span>{% endif %}
+{%- endmacro %}
 {% macro fitbadge(f) -%}
 <span class="pill fit-badge fit-{{ f.level }}" title="{{ f.tip }}">{{ {'gpu': 'GPU', 'offload': 'Offload', 'no': 'Too big', 'unknown': 'Size unknown'}[f.level] }}</span>
 {%- endmacro %}
@@ -60,9 +67,13 @@
 {% elif view == 'cards' %}
 <div class="cards">
   {% for m in models %}{% set f = fits[m.id] %}{% set b = benches[m.id] %}
-  <a class="mcard" href="/model/{{ m.id }}">
-    <div class="org">{{ source_org(m.source, m.repo_id) }} · {{ m.category }}</div>
-    <div class="name">{{ m.name }}</div>
+  {% set k = kind_of(m.category) %}
+  <a class="mcard" href="/model/{{ m.id }}" style="--k: {{ k.color }}">
+    <div class="mtop">{{ avatar(m) }}
+      <div class="who"><div class="org">{{ source_org(m.source, m.repo_id) }}</div><div class="name">{{ m.name }}</div></div>
+    </div>
+    <div class="specs"><span class="kind">{{ icon(k.icon) }}{{ k.label }}{% if k.sub %} · {{ k.sub }}{% endif %}</span>
+      {% for s in specs_of(m) %}<span class="spec">{{ s }}</span>{% endfor %}</div>
     {% if m.notes %}<div class="desc">{{ m.notes }}</div>{% endif %}
     {% if b.mode == 'local' %}<div class="score"><span class="pill ev-local">{{ 'local evals' if b.local else 'local · pending' }}</span> {{ b.summary }}</div>
     {% elif b.mode != 'off' and b.summary %}<div class="score"><span>Scores</span> {{ b.summary }}</div>{% endif %}
@@ -74,6 +85,7 @@
       {% for a in (m.aliases or '').split(', ') if a %}<span class="tag alias">{{ a }}</span>{% endfor %}
       <span class="size" style="margin-left:auto">{{ m.size|human }}</span>
     </div>
+    <div class="foot">{{ seal(m) }}</div>
   </a>
   {% endfor %}
 </div>
@@ -83,11 +95,11 @@
   <tbody>
   {% for m in models %}{% set f = fits[m.id] %}{% set b = benches[m.id] %}
     <tr>
-      <td class="model"><a href="/model/{{ m.id }}"><div class="nm">{{ m.name }}</div></a>
+      <td class="model"><div class="mrow">{{ avatar(m, 'sm') }}<div><a href="/model/{{ m.id }}"><div class="nm">{{ m.name }}</div></a>
         {% set up = upstream_url(m.source, m.repo_id) %}
         <div class="org">{% if up %}<a class="muted" href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ source_label(m.source, m.repo_id) }} ↗</a>{% else %}{{ source_label(m.source, m.repo_id) }}{% endif %}</div>
-        {% if m.notes %}<div class="desc" title="{{ m.notes }}">{{ m.notes }}</div>{% endif %}</td>
-      <td class="sub">{{ m.category }}</td>
+        {% if m.notes %}<div class="desc" title="{{ m.notes }}">{{ m.notes }}</div>{% endif %}</div></div></td>
+      <td class="sub">{% set k = kind_of(m.category) %}<span class="kind" style="--k: {{ k.color }}">{{ icon(k.icon) }}{{ k.label }}</span>{% if k.sub %} <span class="muted">{{ k.sub }}</span>{% endif %}</td>
       <td>{{ fitbadge(f) }}</td>
       <td class="small">{% if b.mode == 'off' %}<span class="muted">off</span>{% else %}{% if b.mode == 'local' %}<span class="pill ev-local" title="{{ b.tip }}">{{ 'local' if b.local else 'local · pending' }}</span> {% endif %}<span title="{{ b.tip }}">{{ b.summary }}</span>{% if b.url %} <a href="{{ b.url }}" target="_blank" rel="noreferrer noopener" title="Open the source">↗</a>{% endif %}{% endif %}</td>
       <td>{% if not m.track %}<span class="pill locked">{{ icon('lock') }} locked</span>{% else %}<span class="pill u-{{ m.upstream_state }}">{{ (m.upstream_state or 'unchecked').replace('-', ' ') }}</span>{% endif %}</td>

@@ -37,6 +37,7 @@ After changing either file, run `docker compose up -d`.
 | `MODELLOCKER_WATCH_HOURS` | `modellocker.env` | 168 | how often to check upstream for changes |
 | `MODELLOCKER_VERIFY_DAYS` | `modellocker.env` | 90 | re-hash every archived file this often to catch disk damage; 0 turns it off |
 | `HF_HUB_DISABLE_XET` | `modellocker.env` | 1 | Hugging Face downloads use plain HTTP, so a paused or interrupted file resumes where it stopped; 0 uses Xet, which can be faster but restarts an interrupted file |
+| `MODELLOCKER_PICTURES` | `modellocker.env` | 1 | fetch each publisher's logo once (Hugging Face, Civitai) into `<library>/assets/`; 0 shows lettered tiles and contacts nobody |
 | `MODELLOCKER_WATCH_AUTHORS` | `modellocker.env` | | Hugging Face orgs whose new releases show under Discovered |
 | `MODELLOCKER_NOTIFY_URL` | `modellocker.env` | | incoming webhook for the weekly summary (Slack, Discord, Mattermost) |
 | `HF_TOKEN`, `CIVITAI_TOKEN` | `modellocker.env` | | for gated repos and some Civitai files |

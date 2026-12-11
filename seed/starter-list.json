@@ -84,7 +84,7 @@
   "patterns": [
    "*z_image_turbo_int8_convrot.safetensors"
   ],
-  "why": "Z-Image Turbo, lightly censored, fast"
+  "why": "Z-Image Turbo, fast photoreal images"
  },
  {
   "source": "comfyanonymous/flux_text_encoders",

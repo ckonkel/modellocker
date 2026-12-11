@@ -178,7 +178,7 @@
   "patterns": [
    "*z_image_turbo_int8_convrot.safetensors"
   ],
-  "why": "Z-Image Turbo, lightly censored, fast",
+  "why": "Z-Image Turbo, fast photoreal images",
   "kind": "hf",
   "warnings": [],
   "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",

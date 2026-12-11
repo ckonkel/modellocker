@@ -9,7 +9,7 @@ from pathlib import PurePosixPath
 from pathlib import Path
 from typing import Any, Callable
 import threading
-from urllib.parse import quote, urlencode, urlparse
+from urllib.parse import quote, unquote, urlencode, urlparse
 
 import httpx
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -31,6 +31,7 @@ from . import registry as registrymod
 from . import fit as fitmod
 from . import machines as machinesmod
 from . import comfy as comfymod
+from . import visuals as visualsmod
 from . import explore as exploremod
 from . import importer as importmod
 from . import review as reviewmod
@@ -43,6 +44,26 @@ EDITABLE = ["name", "category", "publisher", "base_model", "variant", "modality"
             "active_params", "context_len", "quant", "est_memory", "engines", "limitations", "priority",
             "status", "retention_reason", "notes", "include_patterns", "eval_mode", "location"]
 log = logging.getLogger("modellocker.web")
+
+
+def ago(iso: str | None) -> str:
+    """'today', '3 days ago', '2 months ago' for an ISO time."""
+    if not iso:
+        return ""
+    try:
+        d = datetime.now(timezone.utc) - datetime.fromisoformat(iso)
+    except ValueError:
+        return ""
+    days = d.days
+    if days < 1:
+        return "today"
+    if days < 2:
+        return "yesterday"
+    if days < 45:
+        return f"{days} days ago"
+    if days < 365:
+        return f"{round(days / 30)} months ago"
+    return f"{days // 365} year{'s' if days >= 730 else ''} ago"
 
 
 def human(n: int | float | None) -> str:
@@ -88,6 +109,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     conn = ThreadConn(settings.db_path)
     db.kv_set(conn, "app_version", __version__)
     machinesmod.ensure(conn, settings)
+    visualsmod.ensure(conn)
     app = FastAPI(title="ModelLocker", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
@@ -97,6 +119,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     templates.env.globals.update(upstream_url=sources.upstream_url, source_label=sources.label, source_org=sources.org,
                                  SOURCE_NAMES=sources.NAMES, LOCATIONS=list(settings.all_locations()),
                                  S3_ON=bool(settings.s3_url))
+    templates.env.globals.update(kind_of=visualsmod.kind, logo_of=lambda m: visualsmod.logo(conn, m),
+                                 ago=ago,
+                                 specs_of=lambda m: visualsmod.specs(conn, m))
 
     def runner_for(request: Request | None = None) -> fitmod.Runner:
         """The machine whose fit marks this page shows: the one picked in the sidebar, else the default."""
@@ -220,6 +245,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         sql = ("SELECT m.*, (SELECT COALESCE(SUM(size),0) FROM revisions r WHERE r.model_id=m.id AND r.status!='deleted') AS size, "
                "(SELECT COUNT(*) FROM revisions r WHERE r.model_id=m.id AND r.status!='deleted') AS nrev, "
                "(SELECT MAX(r.downloaded_at) FROM revisions r WHERE r.model_id=m.id) AS newest, "
+               "(SELECT MIN(COALESCE(NULLIF(r.last_verified,''), r.downloaded_at)) FROM revisions r "
+               "WHERE r.model_id=m.id AND r.status='present') AS verified_at, "
+               "(SELECT COUNT(*) FROM revisions r WHERE r.model_id=m.id AND r.status='corrupt') AS ncorrupt, "
                "(SELECT group_concat(a.name || CASE WHEN a.profile='default' THEN '' ELSE '@' || a.profile END, ', ') "
                "FROM aliases a JOIN revisions r ON r.id=a.revision_id WHERE r.model_id=m.id) AS aliases "
                "FROM models m WHERE m.status!='discovered'")
@@ -1007,6 +1035,13 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             raise HTTPException(404)
         conn.execute("UPDATE models SET last_used=? WHERE id=?", (db.now(), rev["model_id"]))
         return FileResponse(target, filename=target.name)
+
+    @app.get("/visual/{key:path}")
+    def visual(key: str):
+        path = visualsmod.file_for(conn, settings.root, unquote(key))
+        if path is None:
+            raise HTTPException(404)
+        return FileResponse(path, headers={"Cache-Control": "private, max-age=86400"})
 
     @app.get("/comfyui/files.json")
     def comfy_files(request: Request, collection: str = ""):

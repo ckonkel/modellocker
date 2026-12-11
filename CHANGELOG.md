@@ -11,6 +11,10 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
   with a picker in the sidebar, and each model page shows the fit on every machine. Alias profiles are now
   machines. `MODELLOCKER_RUNNER_*` only creates the first machine. New MCP tool `list_machines`, and a `machine`
   argument on `search_library` ([docs](docs/machines.md)).
+- **A livelier library.** Each publisher's logo next to its models (fetched once into the archive, a lettered tile
+  when there is none; `MODELLOCKER_PICTURES=0` turns fetching off), a colour and icon per kind of model, chips for
+  size, quantization and format, and a *verified N days ago* seal from the last checksum pass.
+- **Works on phones.** A compact header with a menu button below 900 px; wide tables scroll sideways.
 - **Aliases page redesigned**: one card per alias, a row per machine with its Ollama command and URL, and a plain
   description of how it stays current.
 - **ComfyUI.** Image and video models sorted into ComfyUI's folders, two ways: a one-line sync script that copies

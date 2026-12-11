@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from . import comfy, db, fetch, ollama, policies, providers, recovery, watch
+from . import comfy, db, visuals, fetch, ollama, policies, providers, recovery, watch
 from .config import Settings
 
 log = logging.getLogger("modellocker.worker")
@@ -249,6 +249,8 @@ class Worker(threading.Thread):
                         comfy.refresh_view(self.settings, conn)
                     except Exception:  # noqa: BLE001 - a view is a convenience; log and keep going
                         log.exception("ComfyUI view refresh failed")
+                elif self.settings.fetch_pictures and http is not None:
+                    visuals.run_one(self.settings, conn, http)   # one logo per pass
             except Exception:
                 log.exception("worker loop error")
                 time.sleep(30)

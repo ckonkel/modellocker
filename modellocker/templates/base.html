@@ -15,7 +15,9 @@
 <div class="shell">
 <aside class="side">
   <a class="brand" href="/"><img class="logo" src="/static/logo.svg" alt=""><span class="wordmark">{% include "_wordmark.svg" %}</span></a>
-  <a class="btn" href="/add">{{ icon('add') }} Add model</a>
+  <a class="btn add" href="/add">{{ icon('add') }}<span> Add model</span></a>
+  <input type="checkbox" id="navt" class="navt" aria-label="Menu">
+  <label for="navt" class="navbtn" aria-hidden="true"><span></span><span></span><span></span></label>
   <nav>
     <a href="/" class="{{ 'on' if path == '/' or path.startswith('/model') }}">{{ icon('library') }} Library</a>
     <a href="/explore" class="{{ 'on' if path.startswith('/explore') }}">{{ icon('search') }} Explore</a>
