@@ -10,7 +10,7 @@
 <section class="panel about">
   <h3>Updates to ModelLocker</h3>
   {% if not SELF.check_enabled %}
-    <p>The daily check is off (<code>MODELLOCKER_UPDATE_CHECK=0</code>). See the
+    <p>The daily check is off (<a href="/settings">Settings</a>). See the
       <a href="https://github.com/spoisseroux/modellocker/releases">releases</a> for new versions.</p>
   {% elif SELF.update_available %}
     <p><b>Version {{ SELF.latest }} is out.</b> You have {{ SELF.current }}.

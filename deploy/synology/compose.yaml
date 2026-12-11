@@ -14,7 +14,7 @@ services:
       MODELLOCKER_RUNNER_NAME: my-pc
       MODELLOCKER_RUNNER_VRAM_GB: "12"
       MODELLOCKER_RUNNER_RAM_GB: "64"
-      MODELLOCKER_CAP_GB: "1000"
+      # Size limit, pruning, checks and the like are on the Settings page; a value here locks one there.
       MODELLOCKER_PUBLIC_URL: ""          # e.g. http://diskstation:8770
       # Sign-in. The port below is open to your whole network, so set one: either a plain password,
       # hashed at startup, or a hash from `docker run --rm -it ghcr.io/spoisseroux/modellocker hash-password`
@@ -22,7 +22,6 @@ services:
       MODELLOCKER_PASSWORD: ""
       MODELLOCKER_PASSWORD_HASH: ""
       HF_TOKEN: ""                       # optional, for gated repos
-      MODELLOCKER_PRUNE: "off"            # off | report | auto
       MODELLOCKER_IMPORT_DIRS: /import
       HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"   # keeps downloads inside mem_limit
       HF_XET_CLIENT_AC_MAX_DOWNLOAD_CONCURRENCY: "8"

@@ -263,6 +263,16 @@ TOOLS += [
     {"name": "test_source_key", "scope": "read", "readOnly": True,
      "description": "Check that the saved token works (Hugging Face reports the account it belongs to).",
      "inputSchema": {"type": "object", "required": ["source"], "properties": {"source": {"type": "string", "enum": ["huggingface", "civitai"]}}}},
+    {"name": "list_settings", "scope": "read", "readOnly": True,
+     "description": "Settings from the Settings page: each one's environment variable, current value, default, and "
+                    "whether an environment variable locks it.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "set_settings", "scope": "mutate",
+     "description": "Change settings, keyed by environment variable name, e.g. {\"MODELLOCKER_WATCH_HOURS\": \"24\"}. "
+                    "Values are text as on the Settings page; locked ones can't be changed. Returns errors, if any; "
+                    "nothing is saved when there are.",
+     "inputSchema": {"type": "object", "required": ["values"], "properties": {
+         "values": {"type": "object", "additionalProperties": {"type": "string"}}}}},
 ]
 BY_NAME = {t["name"]: t for t in TOOLS}
 

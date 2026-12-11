@@ -21,8 +21,8 @@ you only want fixes.
 
 ModelLocker checks GitHub for a new release once a day. When there is one, the sidebar says so and **About** (click
 the version at the bottom of the sidebar) shows what changed and the command to upgrade. Agents see it in
-`server_status`. Only the version number is fetched: nothing about your library is sent. Turn it off with
-`MODELLOCKER_UPDATE_CHECK=0`.
+`server_status`. Only the version number is fetched: nothing about your library is sent. Turn it off on the
+Settings page or with `MODELLOCKER_UPDATE_CHECK=0`.
 
 ModelLocker doesn't upgrade itself: that would need access to the Docker socket, which is the same as root on the
 host. To upgrade on a schedule, use what you already have: Watchtower, Diun, or your NAS's app updater all work
@@ -38,6 +38,10 @@ you and leaves `.env` alone.
 
 ### 0.3.0
 
+- App settings moved to the new **Settings** page. Any you set in `.env` or `modellocker.env` keep working and show
+  as locked there; delete them from the file (then `docker compose up -d`) to manage them on the page instead.
+  Older example files set several to their defaults (`MODELLOCKER_EVALS=published`, `MODELLOCKER_PRUNE=off`,
+  `MODELLOCKER_CAP_GB=1000`...), which also locks them.
 - Your `MODELLOCKER_RUNNER_*` settings become the first machine on the **Machines** page. Later changes to them are
   ignored: edit the machine there instead. Existing alias profiles other than `default` need a machine of the same
   name before you can set new aliases for them; pulling by those profiles keeps working.

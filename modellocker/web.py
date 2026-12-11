@@ -23,6 +23,7 @@ from . import __version__
 from .config import CATEGORIES, EVAL_MODES, STATUSES, VARIANTS, Settings
 from .worker import Worker
 from . import benchmarks as benchmod
+from . import appsettings
 from . import evals as evalmod
 from . import ollama as ollamamod
 from . import serve
@@ -137,6 +138,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     machinesmod.ensure(conn, settings)
     visualsmod.ensure(conn)
     sourcekeys.apply(conn, settings)
+    appsettings.apply(conn, settings)          # values saved on the Settings page (environment variables win)
     # The schema only: FastAPI's docs pages load scripts from a CDN, and pages here load nothing from other sites.
     app = FastAPI(title="ModelLocker", version=__version__, docs_url=None, redoc_url=None,
                   openapi_url="/api/openapi.json")
@@ -842,6 +844,10 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         "set_source_key": lambda a, b: (sourcekeys.save(conn, settings, str(a.get("source") or ""), str(a.get("token") or "")),
                                         [s for s in sourcekeys.status(conn, settings) if s["name"] == a.get("source")][0])[1],
         "test_source_key": lambda a, b: sourcekeys.test(settings, http_factory(), str(a.get("source") or "")),
+        "list_settings": lambda a, b: {"settings": [{"env": r["f"].env, "label": r["f"].label, "section": r["f"].section,
+                                         "value": r["value"], "default": r["default"], "locked": r["locked"],
+                                         "help": r["f"].help} for r in appsettings.rows(settings)]},
+        "set_settings": lambda a, b: set_settings(a.get("values") or {}),
         "search_huggingface": lambda a, b: [h.__dict__ for h in exploremod.search(
             conn, api_factory(), str(a.get("query") or ""), str(a.get("sort") or "trending"), bool(a.get("gguf_only")),
             limit=25, token=settings.hf_token)],
@@ -1054,6 +1060,40 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     @app.get("/machines/report.ps1", response_class=PlainTextResponse)
     def machines_report_ps1(request: Request):
         return PlainTextResponse(machinesmod.script("ps1", base_url(request)))
+
+    def set_settings(values: dict) -> dict:
+        unknown = [k for k in values if k not in appsettings.BY_ENV]
+        if unknown:
+            return {"ok": False, "errors": {k: "not a setting (list_settings has them)" for k in unknown}}
+        locked = [k for k in values if appsettings.locked(appsettings.BY_ENV[k])]
+        if locked:
+            return {"ok": False, "errors": {k: "set by an environment variable; change it there" for k in locked}}
+        form = {r["f"].env: r["value"] for r in appsettings.rows(settings)}     # unchanged fields keep their value
+        form.update({k: str(v) for k, v in values.items()})
+        errors = appsettings.save(conn, settings, form)
+        templates.env.globals["EVAL_DEFAULT"] = settings.evals
+        return {"ok": not errors, "errors": errors}
+
+    @app.get("/settings", response_class=HTMLResponse)
+    def settings_page(request: Request, saved: int = 0):
+        return render(request, "settings.html", rows=appsettings.rows(settings), sections=appsettings.SECTIONS,
+                      errors={}, saved=bool(saved))
+
+    @app.post("/settings", response_class=HTMLResponse)
+    async def settings_save(request: Request):
+        form = dict(await request.form())
+        errors = appsettings.save(conn, settings, form)
+        if errors:
+            rows = appsettings.rows(settings)
+            for r in rows:                         # show what was typed, not the old value
+                if r["f"].env in form and not r["locked"]:
+                    r["value"] = form[r["f"].env]
+            page = render(request, "settings.html", rows=rows, sections=appsettings.SECTIONS, errors=errors,
+                          saved=False)
+            page.status_code = 400
+            return page
+        templates.env.globals["EVAL_DEFAULT"] = settings.evals
+        return back("/settings?saved=1")
 
     @app.get("/about", response_class=HTMLResponse)
     def about_page(request: Request):

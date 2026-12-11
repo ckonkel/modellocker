@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block body %}
+<div class="page-head"><div>
+  <h1>Settings</h1>
+  <p class="lede">Changes apply right away. A setting you've also set as an environment variable is locked here:
+    the variable wins, so change it there. Folders, ports, sign-in and storage locations are set in Docker
+    (<a href="https://github.com/spoisseroux/modellocker/blob/main/docs/configuration.md">configuration</a>);
+    source tokens are on <a href="/connect#sources">Connect</a>, downloads at once on <a href="/jobs">Activity</a>.</p>
+</div></div>
+{% if saved %}<p class="note" role="status">Saved.</p>{% endif %}
+{% if errors %}<div class="note warn" role="alert">Nothing was saved. Fix:
+  {% for r in rows if errors.get(r.f.env) %}<a href="#set-{{ r.f.env|lower }}">{{ r.f.label }}</a> (needs {{ errors[r.f.env] }}){{ ', ' if not loop.last else '.' }}{% endfor %}</div>{% endif %}
+
+<form method="post" action="/settings" class="settings">
+  {% for sec in sections %}
+  <section class="panel">
+    <h3>{{ sec }}</h3>
+    {% for r in rows if r.f.section == sec %}
+    {% set f = r.f %}{% set id = 'set-' ~ f.env|lower %}
+    <div class="setting{{ ' locked' if r.locked }}{{ ' bad' if errors.get(f.env) }}">
+      <div class="what">
+        <label for="{{ id }}">{{ f.label }}</label>
+        <div class="sub">{{ f.help }}</div>
+        {% if r.locked %}<div class="lock-note">{{ icon('lock') }} Set by <code>{{ f.env }}</code></div>{% endif %}
+        {% if errors.get(f.env) %}<div class="error">Needs {{ errors[f.env] }}.</div>{% endif %}
+      </div>
+      <div class="input">
+        {% if f.kind == 'bool' %}
+          <input type="hidden" name="{{ f.env }}" value="0" {{ 'disabled' if r.locked }}>
+          <label class="switch"><input id="{{ id }}" type="checkbox" name="{{ f.env }}" value="1"
+            {{ 'checked' if r.value == '1' }} {{ 'disabled' if r.locked }}><span></span></label>
+        {% elif f.kind == 'choice' %}
+          <select id="{{ id }}" name="{{ f.env }}" {{ 'disabled' if r.locked }}>
+            {% for c in f.choices %}<option value="{{ c }}" {{ 'selected' if c == r.value }}>{{ c|capitalize }}</option>{% endfor %}
+          </select>
+        {% elif f.kind in ('int', 'gb') %}
+          <input id="{{ id }}" name="{{ f.env }}" type="number" inputmode="numeric" min="{{ f.lo }}" max="{{ f.hi }}"
+            value="{{ r.value }}" {{ 'disabled' if r.locked }}>
+        {% else %}
+          <input id="{{ id }}" name="{{ f.env }}" type="{{ 'url' if f.kind == 'url' else 'text' }}" value="{{ r.value }}"
+            placeholder="{{ r.default or ('2-6' if f.kind == 'hours' else '') }}" autocomplete="off" {{ 'disabled' if r.locked }}>
+        {% endif %}
+        {% if f.kind != 'bool' and not r.locked and r.default and r.value != r.default %}<div class="sub">Default {{ r.default }}</div>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+  <div class="actions sticky-save"><button>Save settings</button></div>
+</form>
+{% endblock %}

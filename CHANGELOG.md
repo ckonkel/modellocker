@@ -6,6 +6,9 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## 0.3.0
 
+- **Settings page.** Size limit, checks, pruning, maintenance hours, the webhook, watched publishers and more can be
+  changed in the app, and apply right away. An environment variable still wins and shows as locked. Agents can
+  use `list_settings` and `set_settings`.
 - **One endpoint for harnesses.** `/v1` is OpenAI-compatible: `GET /v1/models` lists aliases and archived models,
   and chat, completion and embedding requests are forwarded (streamed) to the model server on a machine
   (llama-swap, Ollama, LM Studio, vLLM). Ollama servers pull from the archive on first use.

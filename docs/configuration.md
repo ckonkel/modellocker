@@ -9,6 +9,11 @@ Settings live in two files next to `compose.yaml`:
 
 After changing either file, run `docker compose up -d`.
 
+**Most app settings are also on the Settings page** (the ones marked *Settings page* below) and take effect right
+away, no restart. Setting one in a file as well locks it on the page: the file wins. Folders, ports, the user,
+sign-in, proxies and storage locations are only set here, on purpose: they decide how the container starts, or
+who can get in.
+
 | Setting | File | Default | Meaning |
 |---|---|---|---|
 | `MODELLOCKER_MODELS_DIR` | `.env` | `./library` | the archive folder (big disk or NAS mount) |
@@ -19,31 +24,31 @@ After changing either file, run `docker compose up -d`.
 | `MODELLOCKER_IMAGE` | `.env` | `ghcr.io/spoisseroux/modellocker:latest` | pin a version, e.g. `:0.2` |
 | `MODELLOCKER_ENV_FILE` | `.env` | `./modellocker.env` | where the secrets file is |
 | `MODELLOCKER_MEM_LIMIT` | `.env` | `3g` | container memory limit |
-| `MODELLOCKER_PUBLIC_URL` | `.env` | | base URL other machines use, for copyable commands |
+| `MODELLOCKER_PUBLIC_URL` | `.env`, *Settings page* | | base URL other machines use, for copyable commands |
 | `MODELLOCKER_RUNNER_NAME`, `_VRAM_GB`, `_RAM_GB` | `.env` | my-pc, 12, 64 | the first machine, created on first start; after that, use the **Machines** page ([machines](machines.md)) |
-| `MODELLOCKER_EVALS` | `.env` | published | `published`, `local` or `off` (each model can override it) |
+| `MODELLOCKER_EVALS` | `.env`, *Settings page* | published | `published`, `local` or `off` (each model can override it) |
 | `MODELLOCKER_OLLAMA` | `.env` | | Ollama servers you can push to, `name=url,...` |
 | `MODELLOCKER_DOWNLOADS` | `.env` | open | `key`: pulls by tools need an API key |
 | `MODELLOCKER_ANON_SCOPES` | `.env` | empty | what agents may do without a key: `read`, `queue`, `mutate`, or `none`. Empty means `read`, or nothing once a password is set |
 | `MODELLOCKER_PARALLEL_DOWNLOADS` | `.env` | 1 | downloads at once, 1 to 4 (also on the Activity page) |
 | `MODELLOCKER_LOCATIONS`, `_DEFAULT_LOCATION` | `.env` | | extra storage ([storage](storage.md)) |
 | `MODELLOCKER_S3_URL`, `_ENDPOINT`, `_REGION`, `_AUTO` | `.env` | | off-site copies ([storage](storage.md)) |
-| `MODELLOCKER_PRUNE`, `_PRUNE_GRACE_DAYS` | `.env` | off, 7 | scheduled pruning ([keeping current](keeping-current.md)) |
-| `MODELLOCKER_REGISTRY_SNAPSHOTS` | `.env` | 14 | daily registry copies kept, 0 = off ([storage](storage.md#if-the-registry-is-lost)) |
-| `MODELLOCKER_UPDATE_CHECK` | `.env` | 1 | look for a new ModelLocker release once a day, 0 = off ([upgrading](upgrading.md)) |
+| `MODELLOCKER_PRUNE`, `_PRUNE_GRACE_DAYS` | `.env`, *Settings page* | off, 7 | scheduled pruning ([keeping current](keeping-current.md)) |
+| `MODELLOCKER_REGISTRY_SNAPSHOTS` | `.env`, *Settings page* | 14 | daily registry copies kept, 0 = off ([storage](storage.md#if-the-registry-is-lost)) |
+| `MODELLOCKER_UPDATE_CHECK` | `.env`, *Settings page* | 1 | look for a new ModelLocker release once a day, 0 = off ([upgrading](upgrading.md)) |
 | `MODELLOCKER_TRUSTED_PROXIES` | `.env` | `127.0.0.1,::1,172.16.0.0/12` | addresses whose `X-Forwarded-For` is believed: add your reverse proxy if it runs on another machine ([reverse proxy](reverse-proxy.md)) |
-| `MODELLOCKER_MAINTENANCE_HOURS` | `.env` | any time | e.g. `2-6`: re-hashing, pruning and snapshots only then ([same machine](same-machine.md)) |
+| `MODELLOCKER_MAINTENANCE_HOURS` | `.env`, *Settings page* | any time | e.g. `2-6`: re-hashing, pruning and snapshots only then ([same machine](same-machine.md)) |
 | `MODELLOCKER_HOST_LIBRARY` | Compose | `MODELLOCKER_MODELS_DIR` | the archive's path on the host, for **This computer** commands |
 | `MODELLOCKER_PASSWORD_HASH` | `modellocker.env` | | enables sign-in; wrap the hash in single quotes ([security](security.md)) |
 | `MODELLOCKER_PASSWORD` | `modellocker.env` | | plain password, hashed at startup; use instead of the hash |
-| `MODELLOCKER_CAP_GB` | `modellocker.env` | 1000 | downloads stop before the archive passes this size |
-| `MODELLOCKER_KEEP_REVISIONS` | `modellocker.env` | 2 | revisions kept per model before pruning is suggested |
-| `MODELLOCKER_WATCH_HOURS` | `modellocker.env` | 168 | how often to check upstream for changes |
-| `MODELLOCKER_VERIFY_DAYS` | `modellocker.env` | 90 | re-hash every archived file this often to catch disk damage; 0 turns it off |
+| `MODELLOCKER_CAP_GB` | `modellocker.env`, *Settings page* | 1000 | downloads stop before the archive passes this size |
+| `MODELLOCKER_KEEP_REVISIONS` | `modellocker.env`, *Settings page* | 2 | revisions kept per model before pruning is suggested |
+| `MODELLOCKER_WATCH_HOURS` | `modellocker.env`, *Settings page* | 168 | how often to check upstream for changes |
+| `MODELLOCKER_VERIFY_DAYS` | `modellocker.env`, *Settings page* | 90 | re-hash every archived file this often to catch disk damage; 0 turns it off |
 | `HF_HUB_DISABLE_XET` | `modellocker.env` | 1 | Hugging Face downloads use plain HTTP, so a paused or interrupted file resumes where it stopped; 0 uses Xet, which can be faster but restarts an interrupted file |
-| `MODELLOCKER_PICTURES` | `modellocker.env` | 1 | fetch each publisher's logo once (Hugging Face, Civitai) into `<library>/assets/`; 0 shows lettered tiles and contacts nobody |
-| `MODELLOCKER_WATCH_AUTHORS` | `modellocker.env` | | Hugging Face orgs whose new releases show under Discovered |
-| `MODELLOCKER_NOTIFY_URL` | `modellocker.env` | | incoming webhook for the weekly summary (Slack, Discord, Mattermost) |
+| `MODELLOCKER_PICTURES` | `modellocker.env`, *Settings page* | 1 | fetch each publisher's logo once (Hugging Face, Civitai) into `<library>/assets/`; 0 shows lettered tiles and contacts nobody |
+| `MODELLOCKER_WATCH_AUTHORS` | `modellocker.env`, *Settings page* | | Hugging Face orgs whose new releases show under Discovered |
+| `MODELLOCKER_NOTIFY_URL` | `modellocker.env`, *Settings page* | | incoming webhook for the weekly summary (Slack, Discord, Mattermost) |
 | `HF_TOKEN`, `CIVITAI_TOKEN` | `modellocker.env` | | for gated repos and some Civitai files |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | `modellocker.env` | | keys for `MODELLOCKER_S3_URL` |
 

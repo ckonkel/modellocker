@@ -12,15 +12,15 @@ The server makes these outbound connections, and no others:
 | `modelscope.cn` | You add or download a ModelScope model | Don't use the source |
 | `ollama.com`, `registry.ollama.ai` | You add or download from the Ollama library | Don't use the source |
 | Any URL you give it | You add a model by URL | |
-| `api.github.com` | Once a day: the newest ModelLocker release number. Nothing about you or your library is sent | `MODELLOCKER_UPDATE_CHECK=0` |
-| `huggingface.co`, `civitai.com` | Once per publisher: their logo, then kept in `<library>/assets/` | `MODELLOCKER_PICTURES=0` |
+| `api.github.com` | Once a day: the newest ModelLocker release number. Nothing about you or your library is sent | Settings page, or `MODELLOCKER_UPDATE_CHECK=0` |
+| `huggingface.co`, `civitai.com` | Once per publisher: their logo, then kept in `<library>/assets/` | Settings page, or `MODELLOCKER_PICTURES=0` |
 | Your S3 / R2 / B2 / MinIO endpoint | Backups you start, or `MODELLOCKER_S3_AUTO=1` | Leave `MODELLOCKER_S3_URL` unset |
-| Your webhook | After each update check | Leave `MODELLOCKER_NOTIFY_URL` unset |
+| Your webhook | After each update check | Leave the webhook empty on the Settings page |
 | Your Ollama servers, model servers | You push a model, or a harness calls `/v1` | |
 
 Source tokens (`HF_TOKEN`, `CIVITAI_TOKEN`) are sent only to the site they belong to.
 
 Published benchmark scores ship with ModelLocker; showing them contacts nobody.
 
-To run with no internet access at all, import models from folders ([import](import.md)) and set
-`MODELLOCKER_UPDATE_CHECK=0` and `MODELLOCKER_PICTURES=0`.
+To run with no internet access at all, import models from folders ([import](import.md)) and turn off
+the update check and publisher logos on the Settings page.
