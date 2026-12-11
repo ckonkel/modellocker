@@ -53,6 +53,8 @@ and reaching it from other machines (it only listens on localhost until you chan
 
 ## What it does
 
+- **Start with a good set.** A hand-checked starter list of open models (language, image, audio, video, embeddings)
+  shows which run at full speed on your machine; tick the ones you want.
 - **Find models.** Browse Hugging Face in the app, see every quantization with its size and whether it fits your
   GPU, and peek inside a GGUF before downloading. Civitai, ModelScope, the Ollama library and plain file URLs work
   too ([sources](docs/sources.md)).
@@ -62,8 +64,10 @@ and reaching it from other machines (it only listens on localhost until you chan
   ([import](docs/import.md)).
 - **Load them anywhere.** `ollama pull nas:8770/...`, `HF_ENDPOINT=http://nas:8770/hf`, llama.cpp, LM Studio,
   ComfyUI, stable URLs per alias, or push straight to an Ollama server ([connect](docs/connect.md)).
-- **Know what fits where.** List the computers that run your models (by hand, or with one command on each) and
-  see which models fit each one's GPU. Aliases can pick a different model per machine ([machines](docs/machines.md)).
+- **Know what fits where, and how fast.** Describe each computer (several GPUs, Apple unified memory, RAM type), by
+  hand or with one command on each. Every model shows how it splits across the GPUs and RAM and a rough tokens per
+  second, so a 2×3090 box and a laptop each get a straight answer. Aliases can pick a different model per machine
+  ([machines](docs/machines.md)).
 - **Work with agents.** A built-in MCP server with scoped API keys lets Claude Code, Codex or any MCP client search
   the archive, check what fits and get load commands ([agents](docs/agents.md)).
 - **Keep current, or keep as is.** Weekly upstream checks, a lock for models that should never change, a review of
@@ -78,8 +82,12 @@ and reaching it from other machines (it only listens on localhost until you chan
 
 <table>
   <tr>
-    <td><img alt="A model page with versions, files and load commands" src="docs/screenshots/model.png"></td>
+    <td><img alt="A model page showing how it splits between GPU and RAM, its speed, and load commands" src="docs/screenshots/model.png"></td>
     <td><img alt="The Connect page with setup for Ollama, Hugging Face tools and agents" src="docs/screenshots/connect.png"></td>
+  </tr>
+  <tr>
+    <td><img alt="Machines with their GPUs, RAM and how many models run on each" src="docs/screenshots/machines.png"></td>
+    <td><img alt="The starter list with fit for your machine" src="docs/screenshots/starter.png"></td>
   </tr>
   <tr>
     <td><img alt="Storage locations and backups" src="docs/screenshots/storage.png"></td>

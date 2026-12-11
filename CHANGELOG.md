@@ -11,6 +11,17 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
   with a picker in the sidebar, and each model page shows the fit on every machine. Alias profiles are now
   machines. `MODELLOCKER_RUNNER_*` only creates the first machine. New MCP tool `list_machines`, and a `machine`
   argument on `search_library` ([docs](docs/machines.md)).
+- **Several GPUs, unified memory and speed.** A machine can have any number of GPUs (pick a card and its memory is
+  filled in), Apple-style unified memory and a RAM type. Language models split across every card; image, video and
+  audio models use the largest one. Each model page shows the split as a bar per GPU and RAM, with a rough
+  tokens-per-second estimate from memory bandwidth (mixture-of-experts models count their active experts). The
+  report scripts find every NVIDIA and AMD card and, on Windows, the RAM type and speed.
+- **A gentler first run.** An empty library shows three steps (machines, models, tools), and a new **starter list**
+  page offers hand-checked open models with fit and speed for your machine, ticked and downloaded in one go.
+- **Inter** is bundled as the interface font (SIL Open Font License), with warmer paper and ink colours; times read
+  *today 07:08* instead of ISO stamps.
+- **Clearer start-up error** when the library or data folder isn't writable; the image now creates both folders
+  owned by the app user, so a plain `docker run` works.
 - **A livelier library.** Each publisher's logo next to its models (fetched once into the archive, a lettered tile
   when there is none; `MODELLOCKER_PICTURES=0` turns fetching off), a colour and icon per kind of model, chips for
   size, quantization and format, and a *verified N days ago* seal from the last checksum pass.
