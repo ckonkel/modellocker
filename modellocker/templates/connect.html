@@ -26,6 +26,7 @@
       <button type="button" data-tab="hf">Hugging Face tools</button>
       <button type="button" data-tab="llamacpp">llama.cpp</button>
       <button type="button" data-tab="urls">URLs</button>
+      <button type="button" data-tab="comfyui">ComfyUI</button>
     </div>
     <div class="tabpane on" data-pane="ollama">
       <p class="sub">The archive is an Ollama registry. Pull an alias, or any archived GGUF repo with the quant as tag:</p>
@@ -35,6 +36,27 @@
       <p class="sub">The last form serves models archived from the Ollama library, byte for byte.</p>
       <p class="sub">Chat setup comes from a recipe per architecture ({{ recipes|length }} known below). The archive learns one
         each time it pushes a model to an Ollama{% if ollama_targets %} ({{ ollama_targets|join(', ') }}){% endif %}.</p>
+    </div>
+    <div class="tabpane" data-pane="comfyui">
+      <p class="sub">The newest copy of each image and video model ({{ comfy.count }} file{{ 's' if comfy.count != 1 }},
+        {{ comfy.bytes|human }}), sorted into ComfyUI's folders: checkpoints, diffusion models, LoRAs, VAEs, text
+        encoders, ControlNets and upscalers. Pick one way.</p>
+      <p><b>Copy to the PC that runs ComfyUI</b> <span class="sub">(recommended: models load at local disk speed and work
+        offline)</span>. Run in a terminal on that PC, with ComfyUI's <code>models</code> folder (<code>python3</code> on Linux
+        and macOS):</p>
+      {{ cmd(comfy.sync ~ ' --models ~/ComfyUI/models') }}
+      <p class="sub">Run it again any time: files already there are skipped, interrupted downloads resume, every file is
+        checked against its SHA-256, and nothing is deleted. Add <code>--dry-run</code> to see what it would copy{% if comfy.collections %},
+        or <code>--collection</code> with {% for c in comfy.collections %}<code>{{ c.slug }}</code>{{ ', ' if not loop.last }}{% endfor %}
+        to copy one collection{% endif %}. <a href="/comfyui/sync.py" target="_blank">Read the script</a>.</p>
+      <p><b>Or load straight from the archive</b> <span class="sub">(ComfyUI on this server, or the share mounted
+        over NFS/SMB)</span>. The archive keeps a ComfyUI-shaped folder at <code>views/comfyui</code>, updated as you
+        add models, using no extra space. Add this to ComfyUI's <code>extra_model_paths.yaml</code>, with the path as
+        ComfyUI sees it:</p>
+      <div class="cmd"><code>modellocker:
+    base_path: /mnt/library/views/comfyui
+{% for f in comfy.folders %}    {{ f }}: {{ f }}
+{% endfor %}</code><button type="button" data-copy>Copy</button></div>
     </div>
     <div class="tabpane" data-pane="hf">
       <p class="sub">huggingface_hub, transformers, vLLM, SGLang and the <code>hf</code> CLI read <code>HF_ENDPOINT</code>:</p>

@@ -25,7 +25,7 @@ from . import db
 COOKIE = "ail_session"
 SESSION_DAYS = 30
 OPEN_PATHS = ("/login", "/logout", "/static/", "/healthz", "/machines/report.sh", "/machines/report.ps1")
-DOWNLOAD_PATHS = ("/hf/", "/hf", "/v2/", "/v2", "/files/", "/dl/")
+DOWNLOAD_PATHS = ("/hf/", "/hf", "/v2/", "/v2", "/files/", "/dl/", "/comfyui/")
 ITERATIONS = 310_000
 
 

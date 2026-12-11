@@ -13,6 +13,9 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
   argument on `search_library` ([docs](docs/machines.md)).
 - **Aliases page redesigned**: one card per alias, a row per machine with its Ollama command and URL, and a plain
   description of how it stays current.
+- **ComfyUI.** Image and video models sorted into ComfyUI's folders, two ways: a one-line sync script that copies
+  them to the PC running ComfyUI (verified, resumable, re-runnable), or a hard-linked `views/comfyui` folder on
+  the archive for `extra_model_paths.yaml`. On **Connect > ComfyUI** ([docs](docs/connect.md#comfyui)).
 - **Scheduled integrity checks.** Every archived file is re-hashed every 90 days (`MODELLOCKER_VERIFY_DAYS`), one
   revision at a time in the background. Damage marks the revision and says which files; **Storage** shows progress.
 - **Lock a model** to keep the version you have: no upstream checks and never offered an update. One button on

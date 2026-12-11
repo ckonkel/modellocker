@@ -24,7 +24,7 @@ VARIANTS = ["", "base", "instruct", "reasoning", "distilled", "low-refusal", "fi
 # "local" = run our own evals on the runner PC (falls back to published if it won't fit), "off" = none.
 EVAL_MODES = ["published", "local", "off"]
 
-TOP_DIRS = ["models", "staging", "quarantine", "manifests", "reports", "evaluations", "workflows", "runtimes"]
+TOP_DIRS = ["models", "staging", "quarantine", "manifests", "reports", "evaluations", "workflows", "runtimes", "views"]
 
 
 def _int(name: str, default: int) -> int:

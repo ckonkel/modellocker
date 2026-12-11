@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from . import db, fetch, ollama, policies, providers, recovery, watch
+from . import comfy, db, fetch, ollama, policies, providers, recovery, watch
 from .config import Settings
 
 log = logging.getLogger("modellocker.worker")
@@ -214,6 +214,7 @@ class Worker(threading.Thread):
         conn = db.connect(self.settings.db_path)
         api = None if self.push_lane else self.api_factory()
         http = self.http_factory()
+        last_view = 0.0
         while not self.stop_event.is_set():
             try:
                 active = self.push_lane or self.index < parallel(conn, self.settings)
@@ -242,6 +243,12 @@ class Worker(threading.Thread):
                     policies.prune_plan(conn, self.settings)
                 elif queue_fixity(conn, self.settings.verify_days):
                     continue
+                elif time.monotonic() - last_view > 30:
+                    last_view = time.monotonic()
+                    try:
+                        comfy.refresh_view(self.settings, conn)
+                    except Exception:  # noqa: BLE001 - a view is a convenience; log and keep going
+                        log.exception("ComfyUI view refresh failed")
             except Exception:
                 log.exception("worker loop error")
                 time.sleep(30)

@@ -30,6 +30,7 @@ from . import agent as agentmod
 from . import registry as registrymod
 from . import fit as fitmod
 from . import machines as machinesmod
+from . import comfy as comfymod
 from . import explore as exploremod
 from . import importer as importmod
 from . import review as reviewmod
@@ -629,7 +630,17 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return render(request, "connect.html", base=base, host=urlparse(base).netloc,
                       insecure=" --insecure" if base.startswith("http://") else "", keys=keys, log=log,
                       recipes=sorted(learned.values(), key=lambda r: r["architecture"]), anon=settings.anon_scopes,
-                      ollama_targets=list(settings.ollama_targets), new_key=new_key, new_key_name=new_key_name)
+                      ollama_targets=list(settings.ollama_targets), new_key=new_key, new_key_name=new_key_name,
+                      comfy=comfy_context(base))
+
+    def comfy_context(base: str) -> dict:
+        items = comfymod.entries(conn)
+        colls = [c for c in conn.execute("SELECT slug, name FROM collections ORDER BY name").fetchall()
+                 if comfymod.entries(conn, c["slug"])]
+        return {"count": len(items), "bytes": sum(e["size"] for e in items),
+                "folders": sorted({e["folder"] for e in items}) or ["checkpoints", "diffusion_models", "loras", "vae"],
+                "collections": colls, "view": str(settings.root / "views" / "comfyui"),
+                "sync": f'python -c "import urllib.request as u; exec(u.urlopen(\'{base}/comfyui/sync.py\').read())"'}
 
     @app.post("/connect/keys", response_class=HTMLResponse)
     async def connect_create_key(request: Request):
@@ -996,6 +1007,14 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             raise HTTPException(404)
         conn.execute("UPDATE models SET last_used=? WHERE id=?", (db.now(), rev["model_id"]))
         return FileResponse(target, filename=target.name)
+
+    @app.get("/comfyui/files.json")
+    def comfy_files(request: Request, collection: str = ""):
+        return comfymod.files_json(conn, base_url(request), collection)
+
+    @app.get("/comfyui/sync.py", response_class=PlainTextResponse)
+    def comfy_sync(request: Request):
+        return PlainTextResponse(comfymod.sync_script(base_url(request)), media_type="text/x-python")
 
     @app.get("/card/{rev_id}", response_class=HTMLResponse)
     def card(request: Request, rev_id: int, file: str = "README.md"):

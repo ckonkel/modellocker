@@ -1,3 +1,4 @@
+import os
 import pytest
 from fastapi.testclient import TestClient
 
@@ -200,3 +201,74 @@ def test_scheduled_integrity_checks(env):
     run_next(s, conn, api)
     assert conn.execute("SELECT status FROM revisions WHERE id=?", (rev["id"],)).fetchone()[0] == "corrupt"
     assert "off-site copy" in conn.execute("SELECT detail FROM events WHERE kind='corrupt'").fetchone()[0]
+
+
+def comfy_archive(s, conn, api, category="image/checkpoints"):
+    api.repos["org/Model-GGUF"] = FakeRepo(GGUF_REPO)
+    mid = add_model(conn, patterns="*Q4_K_M*", category=category)
+    queue(conn, mid)
+    assert run_next(s, conn, api)["status"] == "done"
+    return mid
+
+
+def test_comfyui_folders():
+    from modellocker.comfy import folder_for
+    assert folder_for("video", "Wan2.2-TI2V-5B-Q8_0.gguf") == "diffusion_models"
+    assert folder_for("video", "wan2.2_vae.safetensors") == "vae"
+    assert folder_for("video", "umt5_xxl_fp8_e4m3fn_scaled.safetensors") == "text_encoders"
+    assert folder_for("image/checkpoints", "sdxl.safetensors") == "checkpoints"
+    assert folder_for("image/loras", "style_vae_fix.safetensors") == "loras"
+    assert folder_for("llm/general", "x.gguf") is None
+
+
+def test_comfyui_view_and_files(client):
+    from modellocker import comfy
+    c, s, conn, api = client
+    comfy_archive(s, conn, api)
+    items = comfy.entries(conn)
+    assert items and all(e["folder"] == "diffusion_models" for e in items)   # GGUF image model
+    assert comfy.refresh_view(s, conn) and not comfy.refresh_view(s, conn)   # only rebuilt on change
+    linked = s.root / "views/comfyui/diffusion_models" / items[0]["name"]
+    src = s.root / items[0]["path"] / items[0]["relpath"]
+    assert linked.is_file() and os.path.samefile(linked, src)                # a hard link, no extra space
+    files = c.get("/comfyui/files.json").json()["files"]
+    assert files[0]["url"].startswith("http://lib.test/files/") and files[0]["sha256"] == items[0]["sha256"]
+    assert c.get(files[0]["url"].replace("http://lib.test", "")).content == src.read_bytes()
+    assert "ComfyUI" in c.get("/connect").text and "extra_model_paths.yaml" in c.get("/connect").text
+    conn.execute("UPDATE revisions SET status='deleted'")
+    assert comfy.refresh_view(s, conn) and not (s.root / "views/comfyui").exists()
+
+
+def test_comfyui_sync_script_copies_resumes_and_skips(client, tmp_path, monkeypatch):
+    import io
+    import urllib.request
+    c, s, conn, api = client
+    comfy_archive(s, conn, api)
+
+    class Resp(io.BytesIO):
+        def __init__(self, r):
+            super().__init__(r.content)
+            self.status = r.status_code
+
+    def urlopen(req):
+        url = req.full_url if hasattr(req, "full_url") else req
+        headers = dict(req.headers) if hasattr(req, "headers") else {}
+        return Resp(c.get(url.replace("http://lib.test", ""), headers=headers))
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    script = c.get("/comfyui/sync.py").text
+    assert 'BASE = "http://lib.test"' in script
+    ns = {"__name__": "sync"}
+    exec(compile(script, "sync.py", "exec"), ns)
+    models = tmp_path / "ComfyUI" / "models"
+    models.mkdir(parents=True)
+    f = c.get("/comfyui/files.json").json()["files"][0]
+    dest = models / f["folder"] / f["name"]
+    dest.parent.mkdir(parents=True)
+    whole = c.get(f["url"].replace("http://lib.test", "")).content
+    (dest.parent / (f["name"] + ".part")).write_bytes(whole[:10])       # an interrupted download
+    assert ns["main"](["--models", str(models)]) == 0
+    assert dest.read_bytes() == whole and not (dest.parent / (f["name"] + ".part")).exists()
+    mtime = dest.stat().st_mtime_ns
+    assert ns["main"](["--models", str(models)]) == 0 and dest.stat().st_mtime_ns == mtime   # skipped
+    assert ns["main"](["--models", str(tmp_path / "nope")]) == 1

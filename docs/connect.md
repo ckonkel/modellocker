@@ -44,6 +44,43 @@ curl http://nas:8770/api/aliases                          # every alias: file, s
 Downloads support HTTP ranges, so they resume. Move an alias to a newer revision and every machine using its URL
 gets the upgrade. LM Studio's command (on the model page) downloads into `~/.lmstudio/models/`.
 
+## ComfyUI
+
+ComfyUI loads model files from folders (checkpoints, loras, vae...), not through a server like Ollama. ModelLocker
+sorts the newest copy of each image and video model into those folders by category, and gives you two ways to use
+them. **Connect > ComfyUI** shows both with your server's address filled in.
+
+**Copy to the PC that runs ComfyUI** (recommended: local disk speed, works offline). On that PC (`python3` on
+Linux and macOS):
+
+```sh
+python -c "import urllib.request as u; exec(u.urlopen('http://nas:8770/comfyui/sync.py').read())" --models ~/ComfyUI/models
+```
+
+Run it again whenever you add models: files already there are skipped, interrupted downloads resume, each file is
+checked against its SHA-256, and nothing on the PC is deleted. `--collection <slug>` copies one collection,
+`--dry-run` lists what it would copy, and `MODELLOCKER_KEY` passes an API key when downloads need one.
+
+**Or load straight from the archive** (ComfyUI on the same server, or the share mounted over NFS/SMB). The archive
+keeps `views/comfyui/` up to date with hard links (no extra space, the files stay read-only). In ComfyUI's
+`extra_model_paths.yaml`:
+
+```yaml
+modellocker:
+    base_path: /mnt/library/views/comfyui
+    checkpoints: checkpoints
+    diffusion_models: diffusion_models
+    loras: loras
+    vae: vae
+    text_encoders: text_encoders
+    controlnet: controlnet
+    upscale_models: upscale_models
+    clip_vision: clip_vision
+```
+
+GGUF image models go under `diffusion_models` (for the ComfyUI-GGUF loader); video models also go under
+`diffusion_models`, and a VAE or text encoder shipped with a model goes to `vae` or `text_encoders`. If two models ship a file with the same name, the second is prefixed with its model's name.
+
 ## Mount the share
 
 Every revision is a plain read-only folder, `models/<category>/<org>__<name>/<commit>/`, with a JSON manifest

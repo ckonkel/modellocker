@@ -61,7 +61,7 @@ and reaching it from other machines (it only listens on localhost until you chan
 - **Import what you have.** A Hugging Face cache, an Ollama models folder or loose GGUFs are hashed and copied in
   ([import](docs/import.md)).
 - **Load them anywhere.** `ollama pull nas:8770/...`, `HF_ENDPOINT=http://nas:8770/hf`, llama.cpp, LM Studio,
-  stable URLs per alias, or push straight to an Ollama server ([connect](docs/connect.md)).
+  ComfyUI, stable URLs per alias, or push straight to an Ollama server ([connect](docs/connect.md)).
 - **Know what fits where.** List the computers that run your models (by hand, or with one command on each) and
   see which models fit each one's GPU. Aliases can pick a different model per machine ([machines](docs/machines.md)).
 - **Work with agents.** A built-in MCP server with scoped API keys lets Claude Code, Codex or any MCP client search
