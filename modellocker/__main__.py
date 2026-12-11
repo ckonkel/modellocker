@@ -10,6 +10,9 @@ from .web import create_app
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+# Plain HTTP downloads resume a half-finished file after a pause or restart; Xet transfers start the file over.
+# Set HF_HUB_DISABLE_XET=0 to use Xet anyway (it can be faster on fast links).
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 if len(sys.argv) > 1 and sys.argv[1] == "hash-password":
     import getpass
     from .auth import hash_password

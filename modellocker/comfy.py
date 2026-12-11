@@ -6,7 +6,8 @@ files stay read-only), so ComfyUI on the same box or over NFS/SMB needs one base
 Copy: sync.py, run on the GPU machine, copies the same files into ComfyUI's own models/ folders over HTTP, checks
 each against its SHA-256, resumes, and skips what is already there. Nothing on the machine is ever deleted.
 
-Only weight files of the newest downloaded revision of each image/video model are included.
+Only weight files of the newest downloaded revision of each image/video model are included; quarantined
+revisions (pickle files that can run code when loaded) never are.
 """
 from __future__ import annotations
 
@@ -52,7 +53,7 @@ def folder_for(category: str, filename: str) -> str | None:
 def entries(conn, collection: str = "") -> list[dict]:
     """[{folder, name, rev_id, relpath, size, sha256, rev}] for the newest present revision of each mapped model."""
     sql = ("SELECT m.id AS model_id, m.name AS model_name, m.category, r.id AS rev_id, r.path, r.location "
-           "FROM models m JOIN revisions r ON r.id = (SELECT id FROM revisions WHERE model_id=m.id AND status='present' "
+           "FROM models m JOIN revisions r ON r.id = (SELECT id FROM revisions WHERE model_id=m.id AND status='present' AND NOT quarantined "
            "ORDER BY downloaded_at DESC, id DESC LIMIT 1) WHERE m.category IN (%s)" % ",".join("?" * len(FOLDERS)))
     args: list = list(FOLDERS)
     if collection:
@@ -149,7 +150,7 @@ def main(argv):
             skipped += 1; continue
         print(f"  {f['folder']}/{f['name']} ({f['size'] / 1e9:.2f} GB)", flush=True)
         if args["--dry-run"]:
-            continue
+            got += 1; continue
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         part = dest + ".part"
         h, have = hashlib.sha256(), 0
@@ -169,7 +170,7 @@ def main(argv):
             os.remove(part)
             print(f"    checksum mismatch, removed; run again to retry", file=sys.stderr); return 2
         os.replace(part, dest); got += 1
-    print(f"Done: {got} copied, {skipped} already there.")
+    print(f"{'Would copy' if args['--dry-run'] else 'Done:'} {got}{'' if args['--dry-run'] else ' copied'}, {skipped} already there.")
     return 0
 
 

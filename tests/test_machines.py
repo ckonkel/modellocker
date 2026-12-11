@@ -234,6 +234,9 @@ def test_comfyui_view_and_files(client):
     files = c.get("/comfyui/files.json").json()["files"]
     assert files[0]["url"].startswith("http://lib.test/files/") and files[0]["sha256"] == items[0]["sha256"]
     assert c.get(files[0]["url"].replace("http://lib.test", "")).content == src.read_bytes()
+    conn.execute("UPDATE revisions SET quarantined=1")
+    assert comfy.entries(conn) == []                                         # unsafe pickles never reach ComfyUI
+    conn.execute("UPDATE revisions SET quarantined=0")
     assert "ComfyUI" in c.get("/connect").text and "extra_model_paths.yaml" in c.get("/connect").text
     conn.execute("UPDATE revisions SET status='deleted'")
     assert comfy.refresh_view(s, conn) and not (s.root / "views/comfyui").exists()
