@@ -12,7 +12,7 @@ The registry migrates itself on start. New tables and columns are added and noth
 a new version also keeps the old registry as `library/registry-backups/before-<version>-*.sqlite3`.
 
 To go back, restore `data.bak-*` and pin the previous version in `.env`, for example
-`MODELLOCKER_IMAGE=ghcr.io/spoisseroux/modellocker:0.2.1`.
+`MODELLOCKER_IMAGE=ghcr.io/spoisseroux/modellocker:0.3.0`.
 
 Images are tagged `:latest`, `:<major>.<minor>` (patch updates only) and `:<version>`. Pin `:<major>.<minor>` if
 you only want fixes.
@@ -25,8 +25,11 @@ you and leaves `.env` alone.
 
 ## Version notes
 
-### 0.2.1
+### 0.3.0
 
+- Your `MODELLOCKER_RUNNER_*` settings become the first machine on the **Machines** page. Later changes to them are
+  ignored: edit the machine there instead. Existing alias profiles other than `default` need a machine of the same
+  name before you can set new aliases for them; pulling by those profiles keeps working.
 - If you ran the pre-release under its old name, ai-library: rename `ai-library.env` to `modellocker.env` and every
   `AI_LIBRARY_*` setting to `MODELLOCKER_*`, and switch the image to `ghcr.io/spoisseroux/modellocker`. Existing
   libraries keep working; their `ai-library-manifest.json` files are still read.

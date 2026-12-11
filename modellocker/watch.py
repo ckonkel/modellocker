@@ -136,7 +136,7 @@ def notify_text(summary: dict) -> str | None:
     interesting = {k: v for k, v in summary.items() if k not in ("ok", "not-downloaded") and v}
     if not interesting:
         return None
-    lines = ["Modellocker weekly check:"]
+    lines = ["ModelLocker weekly check:"]
     for state, keys in interesting.items():
         lines.append(f"- {state}: {', '.join(k.removeprefix('hf:') for k in keys[:12])}"
                      + (f" (+{len(keys) - 12} more)" if len(keys) > 12 else ""))

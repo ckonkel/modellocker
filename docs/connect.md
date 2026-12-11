@@ -6,7 +6,7 @@ archive, never from the internet. Below, `nas:8770` stands for your `MODELLOCKER
 ## Ollama
 
 ```sh
-ollama pull --insecure nas:8770/library/best-coding                 # an alias (add :laptop for another profile)
+ollama pull --insecure nas:8770/library/best-coding                 # an alias (add :laptop for the machine called laptop)
 ollama pull --insecure nas:8770/unsloth/gemma-4-E4B-it-GGUF:Q5_K_M   # any archived GGUF repo; tag = quant
 ollama pull --insecure nas:8770/ollama/qwen3:8b                      # archived from the Ollama library, byte for byte
 ```
@@ -27,7 +27,7 @@ export HF_ENDPOINT=http://nas:8770/hf
 hf download Qwen/Qwen3-Embedding-0.6B                     # huggingface_hub, transformers, vLLM, SGLang
 vllm serve Qwen/Qwen3-Embedding-0.6B
 MODEL_ENDPOINT=http://nas:8770/hf/ llama-server -hf unsloth/Qwen3.5-9B-GGUF:Q4_K_M
-hf download library/best-coding                           # aliases are virtual repos; --revision <profile>
+hf download library/best-coding                           # aliases are virtual repos; --revision <machine>
 ```
 
 Only archived models are served; anything else is a clean "not found". ModelScope models are served here too

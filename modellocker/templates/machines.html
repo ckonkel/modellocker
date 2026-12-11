@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Machines{% endblock %}
+{% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy>Copy</button></div>{% endmacro %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <h1>Machines</h1>
+    <p class="lede">The computers that run the models. The archive itself can live on a NAS that never runs a model:
+      each machine here pulls models over the network, and its GPU memory and RAM decide the fit marks you see for it.
+      Pick which machine you're looking at in the sidebar.</p>
+  </div>
+</div>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<div class="machines-grid">
+{% for mc in rows %}
+  <section class="panel machine">
+    <h3>{{ mc.name }} {% if mc.is_default %}<span class="pill ok">default</span>{% endif %}</h3>
+    <p class="spec"><b>{{ mc.vram_gb|round(1) }} GB</b> {{ 'unified memory' if mc.unified else 'GPU memory' }} · <b>{{ mc.ram_gb|round(1) }} GB</b> RAM</p>
+    <p class="sub">{% if mc.gpu %}{{ mc.gpu }} · {% elif mc.source == 'reported' %}No GPU found · {% endif %}
+      {{ {'manual': 'Added by hand', 'reported': 'Reported itself', 'settings': 'From your settings'}.get(mc.source, mc.source) }}
+      on {{ mc.updated_at[:10] }}</p>
+    {% set c = counts[mc.name] %}
+    <p>{{ c.gpu }} of {{ c.total }} models fit in its GPU{% if c.offload %}, {{ c.offload }} more with part in RAM{% endif %}.</p>
+    {% if used.get(mc.name) %}<p class="sub">{{ used[mc.name] }} alias{{ 'es' if used[mc.name] != 1 }} set for this machine.</p>{% endif %}
+    <div class="actions">
+      <a class="btn ghost small" href="/machines/use?name={{ mc.name|urlencode }}&next=/">Show fit for it</a>
+      {% if not mc.is_default %}<form method="post" action="/machines/default" class="inline"><input type="hidden" name="name" value="{{ mc.name }}"><button class="ghost small">Make default</button></form>{% endif %}
+      <a class="btn ghost small" href="/machines?edit={{ mc.name|urlencode }}#edit">Edit</a>
+      {% if rows|length > 1 %}<form method="post" action="/machines/delete" class="inline" onsubmit="return confirm('Remove {{ mc.name }}?')"><input type="hidden" name="name" value="{{ mc.name }}"><button class="ghost small">Remove</button></form>{% endif %}
+    </div>
+  </section>
+{% endfor %}
+</div>
+
+<div class="cols2">
+  <section class="panel" data-tabs="report">
+    <h3>Add a computer automatically</h3>
+    <p class="sub">Run this on the computer itself. It reads the GPU memory (NVIDIA, Apple silicon, and AMD or Intel on
+      Windows) and the RAM, and adds or updates the machine under its hostname.</p>
+    <div class="tabs">
+      <button type="button" data-tab="sh" class="on">Linux and macOS</button>
+      <button type="button" data-tab="ps">Windows</button>
+    </div>
+    <div class="tabpane on" data-pane="sh">
+      {{ cmd('curl -fsSL ' ~ base ~ '/machines/report.sh | sh') }}
+      <p class="sub">Another name: <code>MODELLOCKER_MACHINE=gaming-pc</code> before <code>sh</code>.
+        <a href="/machines/report.sh" target="_blank">Read the script</a>.</p>
+    </div>
+    <div class="tabpane" data-pane="ps">
+      {{ cmd('irm ' ~ base ~ '/machines/report.ps1 | iex') }}
+      <p class="sub">In PowerShell. Another name: <code>$env:MODELLOCKER_MACHINE = 'gaming-pc'</code> first.
+        <a href="/machines/report.ps1" target="_blank">Read the script</a>.</p>
+    </div>
+    {% if AUTH_REQUIRED %}<p class="sub">Sign-in is on, so the script needs an API key with the <b>queue</b> scope
+      (from <a href="/connect">Connect</a>): set <code>MODELLOCKER_KEY</code> before running it.</p>{% endif %}
+    <p class="sub">Run it again after a GPU upgrade. Computers can also report from a script:
+      <code>POST /api/machines/report</code> with <code>{"name", "vram_gb", "ram_gb", "gpu"}</code>.</p>
+  </section>
+
+  {% set e = (rows|selectattr('name', 'equalto', edit)|list|first) if edit else none %}
+  <section class="panel" id="edit">
+    <h3>{{ 'Edit ' ~ e.name if e else 'Add one by hand' }}</h3>
+    <form method="post" action="/machines/save" class="stackform">
+      {% if e %}<input type="hidden" name="rename_from" value="{{ e.name }}">{% endif %}
+      <label>Name <input name="name" required value="{{ e.name if e else '' }}" placeholder="e.g. gaming-pc, macbook, laptop"></label>
+      <div class="row2">
+        <label>GPU memory (GB) <input name="vram_gb" type="number" step="0.1" min="0" value="{{ e.vram_gb if e else '' }}" placeholder="24"></label>
+        <label>RAM (GB) <input name="ram_gb" type="number" step="0.1" min="0" value="{{ e.ram_gb if e else '' }}" placeholder="64"></label>
+      </div>
+      <label>GPU <input name="gpu" value="{{ e.gpu if e else '' }}" placeholder="optional, e.g. RTX 4090"></label>
+      <label class="check"><input type="checkbox" name="unified" value="1" {{ 'checked' if e and e.unified }}> The GPU shares system memory
+        (Apple silicon): use about three quarters of the RAM as GPU memory</label>
+      <p class="sub">The name is also how aliases target this machine: <code>best-coding@{{ e.name if e else 'laptop' }}</code>.
+        {% if e %}Renaming moves its aliases with it.{% endif %}</p>
+      <div class="actions"><button class="small">{{ 'Save' if e else 'Add machine' }}</button>
+        {% if e %}<a class="btn ghost small" href="/machines">Cancel</a>{% endif %}</div>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -358,7 +358,7 @@ def test_watch_flags_updates_and_removals(env):
     api.missing.add("org/Model-GGUF")
     watch.run_all(s, conn, api, None)
     assert conn.execute("SELECT upstream_state FROM models WHERE id=?", (mid,)).fetchone()[0] == "removed"
-    assert watch.notify_text({"removed": ["hf:org/Model-GGUF"], "ok": ["x"]}).startswith("Modellocker weekly check")
+    assert watch.notify_text({"removed": ["hf:org/Model-GGUF"], "ok": ["x"]}).startswith("ModelLocker weekly check")
     assert watch.notify_text({"ok": ["x"]}) is None
 
 

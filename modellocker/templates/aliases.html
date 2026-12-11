@@ -1,41 +1,74 @@
 {% extends "base.html" %}
 {% block title %}Aliases{% endblock %}
+{% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy>Copy</button></div>{% endmacro %}
+{% macro fitwords(f) %}{{ {'gpu': 'fits in its GPU', 'offload': 'runs on it, on the GPU or with offload', 'any': 'is archived'}[f] or f }}{% endmacro %}
 {% block body %}
-<h1>Aliases</h1>
-<p class="hint">Friendly names for the current pick in each role, per hardware profile. Set them from a model's revision.
-  They're also written to <code>manifests/library.json</code> on the share.
-  Each alias has a stable URL for its main file (<code>{{ base }}/dl/&lt;alias&gt;</code>): point tools at it and retarget the alias to upgrade them.
-  JSON for scripts: <a href="/api/aliases"><code>/api/aliases</code></a>.</p>
+<div class="page-head">
+  <div>
+    <h1>Aliases</h1>
+    <p class="lede">An alias is a stable name, like <code>best-coding</code>, that points at one model revision. Tools
+      and agents load the alias instead of a specific model, so when you point it at something better, every machine
+      picks up the new model with no change on their side. An alias can point at a different model for each machine,
+      so a small laptop and a big desktop both get something that fits.</p>
+  </div>
+</div>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
-{% if not rows %}<p class="empty">No aliases yet.</p>{% else %}
-<table>
-  <thead><tr><th>Alias</th><th>Profile</th><th>Model</th><th>Path on the share</th><th>URL</th><th>Keep current</th><th></th></tr></thead>
-  {% for a in rows %}
-  <tr>
-    <td><b>{{ a.name }}</b></td><td>{{ a.profile }}</td>
-    <td><a href="/model/{{ a.model_id }}">{{ a.model_name }}</a> <code>{{ a.revision[:12] }}</code></td>
-    <td><code>{{ a.path }}</code></td>
-    <td><a href="/dl/{{ a.name|urlencode }}{% if a.profile != 'default' %}?profile={{ a.profile|urlencode }}{% endif %}"><code>/dl/{{ a.name }}{% if a.profile != 'default' %}?profile={{ a.profile }}{% endif %}</code></a></td>
+
+{% if not rows %}
+<p class="empty">No aliases yet. Open a model, and under one of its revisions choose <b>Set alias</b>.</p>
+{% else %}
+<div class="alias-list">
+{% for name, group in rows|groupby('name') %}
+  <section class="panel alias-card">
+    <h3>{{ name }}</h3>
+    {% for a in group %}
     {% set p = pols.get((a.name, a.profile)) %}
-    <td><details class="policy"><summary>{% if not p or p.mode == 'manual' %}manual{% else %}{{ p.mode }}: {{ 'newest revision' if p.follow == 'model' else 'best ' ~ (p.category or 'in category') ~ ' by ' ~ p.metric }}{% endif %}</summary>
-      <form method="post" action="/alias/policy" class="stack">
-        <input type="hidden" name="name" value="{{ a.name }}"><input type="hidden" name="profile" value="{{ a.profile }}">
-        <label>When something better appears <select name="mode">{% for v, t in [('manual', 'do nothing'), ('notify', 'tell me'), ('auto', 'switch the alias')] %}<option value="{{ v }}" {% if p and p.mode == v %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
-        <label>Better means <select name="follow"><option value="model">a newer revision of this model</option><option value="category" {% if p and p.follow == 'category' %}selected{% endif %}>a higher score in a category</option></select></label>
-        <label>Benchmark <input name="metric" list="metrics" value="{{ p.metric if p else '' }}" placeholder="for category ranking"></label>
-        <label>Category <select name="category"><option value="">this model's</option>{% for c in CATEGORIES %}<option {% if p and p.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
-        <label>Must win by <input name="min_gain" type="number" step="0.1" value="{{ p.min_gain if p else 0 }}"> points</label>
-        <label>Must run <select name="fit">{% for v, t in [('gpu', 'on the GPU'), ('offload', 'on the GPU or with offload'), ('any', 'anywhere')] %}<option value="{{ v }}" {% if p and p.fit == v %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
-        <label>Wait <input name="soak_hours" type="number" step="1" value="{{ p.soak_hours if p else 24 }}"> hours after a download</label>
-        <div class="actions"><button class="small">Save</button></div>
-        {% if p and p.last_decision %}<p class="hint">Last check: {{ p.last_decision.split(':', 1)[-1] }}</p>{% endif %}
-      </form>
-      {% if p and p.previous_revision_id %}<form method="post" action="/alias/rollback" class="inline"><input type="hidden" name="name" value="{{ a.name }}"><input type="hidden" name="profile" value="{{ a.profile }}"><button class="ghost small">Roll back</button></form>{% endif %}
-    </details></td>
-    <td><form method="post" action="/alias/delete"><input type="hidden" name="name" value="{{ a.name }}"><input type="hidden" name="profile" value="{{ a.profile }}"><button class="ghost">Remove</button></form></td>
-  </tr>
-  {% endfor %}
-</table>
+    {% set target = default_machine if a.profile == 'default' else a.profile %}
+    {% set url = base ~ '/dl/' ~ a.name ~ ('' if a.profile == 'default' else '?profile=' ~ a.profile) %}
+    <div class="alias-row">
+      <div class="for">For <b>{{ a.profile if a.profile != 'default' else 'the default machine' }}</b>
+        {% if a.profile == 'default' %}<br>(now {{ default_machine }}){% endif %}</div>
+      <div class="what">
+        <a href="/model/{{ a.model_id }}">{{ a.model_name }}</a> <code>{{ a.revision[:12] }}</code>
+        <span class="sub">Ollama: <code class="sel">ollama pull{{ insecure }} {{ host }}/library/{{ a.name }}{% if a.profile != 'default' %}:{{ a.profile }}{% endif %}</code></span>
+        <span class="sub">Main file: <a href="{{ url }}"><code>{{ url }}</code></a></span>
+        <div class="policy-line">
+          {% if not p or p.mode == 'manual' %}Stays on this revision until you change it.
+          {% elif p.follow == 'model' %}{{ 'Tells you' if p.mode == 'notify' else 'Switches by itself' }} when this model has a newer revision{% if p.mode == 'auto' %}, {{ p.soak_hours|int }} hours after it downloads{% endif %}.
+          {% else %}{{ 'Tells you' if p.mode == 'notify' else 'Switches by itself' }} when {{ ('a model in ' ~ p.category) if p.category else 'a model in the same category' }} scores higher on {{ p.metric or 'its benchmark' }}{% if p.min_gain %} by {{ p.min_gain }}+{% endif %} and {{ fitwords(p.fit) }} ({{ target }}).
+          {% endif %}
+          {% if p and p.last_decision %}<span class="sub">Last check: {{ p.last_decision.split(':', 1)[-1] }}</span>{% endif %}
+        </div>
+        <details class="policy">
+          <summary>Change how it stays current</summary>
+          <form method="post" action="/alias/policy" class="stackform">
+            <input type="hidden" name="name" value="{{ a.name }}"><input type="hidden" name="profile" value="{{ a.profile }}">
+            <label>When something better appears <select name="mode">{% for v, t in [('manual', 'do nothing'), ('notify', 'tell me'), ('auto', 'switch the alias')] %}<option value="{{ v }}" {% if p and p.mode == v %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+            <label>Better means <select name="follow"><option value="model">a newer revision of this model</option><option value="category" {% if p and p.follow == 'category' %}selected{% endif %}>a higher benchmark score in a category</option></select></label>
+            <div class="row2">
+              <label>Benchmark <input name="metric" list="metrics" value="{{ p.metric if p else '' }}" placeholder="e.g. LiveCodeBench"></label>
+              <label>Category <select name="category"><option value="">this model's</option>{% for c in CATEGORIES %}<option {% if p and p.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+            </div>
+            <div class="row2">
+              <label>Must win by (points) <input name="min_gain" type="number" step="0.1" value="{{ p.min_gain if p else 0 }}"></label>
+              <label>Wait after download (hours) <input name="soak_hours" type="number" step="1" value="{{ p.soak_hours if p else 24 }}"></label>
+            </div>
+            <label>Must run on {{ target }} <select name="fit">{% for v, t in [('gpu', 'fully on the GPU'), ('offload', 'on the GPU or with offload'), ('any', 'no requirement')] %}<option value="{{ v }}" {% if p and p.fit == v %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+            <div class="actions"><button class="small">Save</button></div>
+          </form>
+        </details>
+      </div>
+      <div class="actions">
+        {% if p and p.previous_revision_id %}<form method="post" action="/alias/rollback" class="inline"><input type="hidden" name="name" value="{{ a.name }}"><input type="hidden" name="profile" value="{{ a.profile }}"><button class="ghost small">Roll back</button></form>{% endif %}
+        <form method="post" action="/alias/delete" class="inline"><input type="hidden" name="name" value="{{ a.name }}"><input type="hidden" name="profile" value="{{ a.profile }}"><button class="ghost small">Remove</button></form>
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+{% endfor %}
+</div>
 <datalist id="metrics">{% for m in metrics %}<option value="{{ m }}">{% endfor %}</datalist>
 {% endif %}
+<p class="hint">Aliases are also written to <code>manifests/library.json</code> on the share. As JSON for scripts:
+  <a href="/api/aliases"><code>/api/aliases</code></a>.</p>
 {% endblock %}

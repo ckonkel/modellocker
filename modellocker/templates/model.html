@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}{{ m.name }}{% endblock %}
 {% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy>Copy</button></div>{% endmacro %}
 {% block body %}
@@ -12,12 +13,19 @@
     <div class="tags">
       <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with offload', 'no': 'Too big to run', 'unknown': 'Size unknown'}[fit.level] }}</span>
       <span class="pill s-{{ m.status }}">{{ m.status }}</span>
-      <span class="pill u-{{ m.upstream_state }}">upstream: {{ (m.upstream_state or 'unchecked').replace('-', ' ') }}</span>
+      {% if m.track %}<span class="pill u-{{ m.upstream_state }}">upstream: {{ (m.upstream_state or 'unchecked').replace('-', ' ') }}</span>
+      {% else %}<span class="pill locked">{{ icon('lock') }} Locked</span>{% endif %}
       {% for a in aliases %}<span class="tag alias">{{ a.name }}{% if a.profile != 'default' %}@{{ a.profile }}{% endif %}</span>{% endfor %}
     </div>
   </div>
   <div class="actions">
-    {% if m.upstream_state == 'update-available' %}<a class="btn" href="/model/{{ m.id }}/changes">Review update</a>
+    {% if m.status != 'discovered' %}
+    <form method="post" action="/model/{{ m.id }}/lock" class="inline" title="{{ 'Check for updates again' if not m.track else 'Keep this version as it is: no update checks' }}">
+      <input type="hidden" name="locked" value="{{ '0' if not m.track else '1' }}">
+      <button class="ghost">{{ icon('lock') }} {{ 'Unlock' if not m.track else 'Lock version' }}</button>
+    </form>{% endif %}
+    {% if not m.track %}
+    {% elif m.upstream_state == 'update-available' %}<a class="btn" href="/model/{{ m.id }}/changes">Review update</a>
     {% elif m.source in ('hf', 'civitai', 'modelscope', 'ollama', 'url') %}
     <form method="post" action="/model/{{ m.id }}/download" class="inline">
       <button class="{{ 'ghost' if revs }}">{{ 'Get newest revision' if revs else 'Download' }}</button>
@@ -110,7 +118,10 @@
       <form method="post" action="/alias" class="inline">
         <input type="hidden" name="revision_id" value="{{ r.id }}">
         <input name="name" placeholder="alias, e.g. best-coding" size="18" aria-label="Alias">
-        <input name="profile" placeholder="profile" size="9" aria-label="Profile">
+        <select name="profile" aria-label="For machine" title="Which machine this alias is for">
+          <option value="default">default machine</option>
+          {% for mc in MACHINES %}<option value="{{ mc.name }}">{{ mc.name }}</option>{% endfor %}
+        </select>
         <button class="ghost small">Set alias</button>
       </form>{% endif %}
     </div>
@@ -140,7 +151,6 @@
     <label>Priority <select name="priority">{% for p in ["low","normal","high","critical"] %}<option {% if p == m.priority %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
     <label class="wide">Known limitations<textarea name="limitations" rows="2">{{ m.limitations or '' }}</textarea></label>
     <label class="wide">Description<textarea name="notes" rows="3">{{ m.notes or '' }}</textarea></label>
-    <label class="check"><input type="checkbox" name="track" value="1" {% if m.track %}checked{% endif %}> Check upstream weekly</label>
     <div><button>Save details</button></div>
   </form></details>
 </div>
@@ -150,6 +160,14 @@
     <h3>Runs on {{ RUNNER }}</h3>
     <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with offload', 'no': 'Too big', 'unknown': 'Size unknown'}[fit.level] }}</span>
     {% if fit.tip.splitlines()|length > 1 %}<ul class="fitlist">{% for line in fit.tip.splitlines()[1:] %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+    {% if fit_all|length > 1 %}
+    <table class="fit-machines">
+      {% for mc, f in fit_all %}<tr class="{{ 'here' if mc.name == RUNNER }}">
+        <td><a href="/machines/use?name={{ mc.name|urlencode }}&next={{ request.url.path|urlencode }}">{{ mc.name }}</a></td>
+        <td><span class="pill fit-badge fit-{{ f.level }}">{{ {'gpu': 'GPU', 'offload': 'offload', 'no': 'too big', 'unknown': '?'}[f.level] }}</span></td>
+      </tr>{% endfor %}
+    </table>{% endif %}
+    <p class="sub"><a href="/machines">Machines</a> sets the GPU memory and RAM these are checked against.</p>
   </section>
 
   <section class="panel">

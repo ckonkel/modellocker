@@ -217,8 +217,11 @@ def repo_detail(conn, api: Any, repo: str, runner: fitmod.Runner, token: str | N
             **repo_variants(list(info.siblings or []), cat, runner)}
 
 
-def router(conn, settings, render: Callable, runner: fitmod.Runner, api_factory: Callable, http_factory: Callable):
+def router(conn, settings, render: Callable, runner: fitmod.Runner | Callable, api_factory: Callable,
+           http_factory: Callable):
+    """`runner` is a Runner, or a function of the request that returns the machine to show fit marks for."""
     r = APIRouter()
+    runner_for = runner if callable(runner) else (lambda _request=None: runner)
     state: dict[str, Any] = {}
 
     def api():
@@ -244,7 +247,7 @@ def router(conn, settings, render: Callable, runner: fitmod.Runner, api_factory:
     def explore_repo(request: Request, org: str, name: str, category: str = "", peek_file: str = ""):
         repo = f"{org}/{name}"
         try:
-            d = repo_detail(conn, api(), repo, runner, settings.hf_token, category)
+            d = repo_detail(conn, api(), repo, runner_for(request), settings.hf_token, category)
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(404, f"{repo}: {exc.__class__.__name__}") from exc
         pk = None
@@ -258,8 +261,8 @@ def router(conn, settings, render: Callable, runner: fitmod.Runner, api_factory:
         return [h.__dict__ for h in search(conn, api(), q, sort, gguf_only, token=settings.hf_token)]
 
     @r.get("/api/explore/{org}/{name}")
-    def api_explore_repo(org: str, name: str, peek_file: str = ""):
-        d = repo_detail(conn, api(), f"{org}/{name}", runner, settings.hf_token)
+    def api_explore_repo(request: Request, org: str, name: str, peek_file: str = ""):
+        d = repo_detail(conn, api(), f"{org}/{name}", runner_for(request), settings.hf_token)
         if peek_file:
             d["peek"] = peek(conn, http(), d["repo"], d["sha"], peek_file, settings.hf_token)
         return d

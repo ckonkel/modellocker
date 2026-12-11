@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.png">
-    <img alt="Modellocker" src="docs/brand/banner-light.png" width="560">
+    <img alt="ModelLocker" src="docs/brand/banner-light.png" width="560">
   </picture>
 </p>
 
@@ -16,7 +16,7 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
-Models disappear. Repos get deleted, gated or relicensed, and "latest" quietly changes under you. Modellocker keeps
+Models disappear. Repos get deleted, gated or relicensed, and "latest" quietly changes under you. ModelLocker keeps
 your own copy: every file is pinned to an upstream commit, checked against the publisher's SHA-256, and stored
 read-only. It runs as one small container next to your NAS, shows what fits your GPU and how each model scores,
 and lets every machine on your network load models from it instead of the internet.
@@ -47,11 +47,13 @@ and reaching it from other machines (it only listens on localhost until you chan
   ([import](docs/import.md)).
 - **Load them anywhere.** `ollama pull nas:8770/...`, `HF_ENDPOINT=http://nas:8770/hf`, llama.cpp, LM Studio,
   stable URLs per alias, or push straight to an Ollama server ([connect](docs/connect.md)).
+- **Know what fits where.** List the computers that run your models (by hand, or with one command on each) and
+  see which models fit each one's GPU. Aliases can pick a different model per machine ([machines](docs/machines.md)).
 - **Work with agents.** A built-in MCP server with scoped API keys lets Claude Code, Codex or any MCP client search
   the archive, check what fits and get load commands ([agents](docs/agents.md)).
-- **Keep current.** Weekly upstream checks, a review of what changed before you update, aliases that upgrade to
-  the best-scoring model that fits, and scheduled pruning with a dry run first
-  ([keeping current](docs/keeping-current.md)).
+- **Keep current, or keep as is.** Weekly upstream checks, a lock for models that should never change, a review of
+  what changed before you update, aliases that upgrade to the best-scoring model that fits, and scheduled pruning
+  with a dry run first ([keeping current](docs/keeping-current.md)).
 - **Store it your way.** Several locations (fast SSD, big array) with verified moves, off-site copies on S3, R2,
   B2 or MinIO, and a registry you can rebuild from the files themselves ([storage](docs/storage.md)).
 - **Safe by default.** Optional sign-in, a read-only container with no capabilities, and nothing downloaded is
@@ -82,7 +84,7 @@ The registry migrates itself on start and keeps a copy of the old one first. Not
 ## Docs
 
 [Install](docs/install.md) · [Connect tools](docs/connect.md) · [Agents (MCP)](docs/agents.md) ·
-[Sources](docs/sources.md) · [Import](docs/import.md) · [Keeping current](docs/keeping-current.md) ·
+[Machines](docs/machines.md) · [Sources](docs/sources.md) · [Import](docs/import.md) · [Keeping current](docs/keeping-current.md) ·
 [Storage and backups](docs/storage.md) · [Security](docs/security.md) · [Configuration](docs/configuration.md) ·
 [Upgrading](docs/upgrading.md) · [Development](docs/development.md)
 
@@ -93,5 +95,5 @@ privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE). Modellocker is an independent project and is not affiliated with Hugging Face, Ollama, Civitai or
-ModelScope. Models you archive keep their own licenses, which Modellocker records for each one.
+[MIT](LICENSE). ModelLocker is an independent project and is not affiliated with Hugging Face, Ollama, Civitai or
+ModelScope. Models you archive keep their own licenses, which ModelLocker records for each one.

@@ -28,6 +28,7 @@ from . import hfapi
 from . import agent as agentmod
 from . import registry as registrymod
 from . import fit as fitmod
+from . import machines as machinesmod
 from . import explore as exploremod
 from . import importer as importmod
 from . import review as reviewmod
@@ -84,17 +85,20 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     recovery.before_upgrade(settings)          # a copy of the registry before this version migrates it
     conn = ThreadConn(settings.db_path)
     db.kv_set(conn, "app_version", __version__)
-    app = FastAPI(title="Modellocker", docs_url=None, redoc_url=None, openapi_url=None)
+    machinesmod.ensure(conn, settings)
+    app = FastAPI(title="ModelLocker", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["human"] = human
     templates.env.globals.update(CATEGORIES=CATEGORIES, STATUSES=STATUSES, VARIANTS=VARIANTS, EVAL_MODES=EVAL_MODES,
-                                 EVAL_DEFAULT=settings.evals, RUNNER=settings.runner_name,
-                                 RUNNER_SPEC=f"{settings.runner_vram_gb:g} GB VRAM · {settings.runner_ram_gb:g} GB RAM")
+                                 EVAL_DEFAULT=settings.evals)
     templates.env.globals.update(upstream_url=sources.upstream_url, source_label=sources.label, source_org=sources.org,
                                  SOURCE_NAMES=sources.NAMES, LOCATIONS=list(settings.all_locations()),
                                  S3_ON=bool(settings.s3_url))
-    runner = fitmod.Runner(settings.runner_name, settings.runner_vram_gb, settings.runner_ram_gb)
+
+    def runner_for(request: Request | None = None) -> fitmod.Runner:
+        """The machine whose fit marks this page shows: the one picked in the sidebar, else the default."""
+        return machinesmod.runner(machinesmod.current(conn, request))
 
     if api_factory is None:
         from huggingface_hub import HfApi, hf_hub_download
@@ -134,6 +138,10 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         unseen = conn.execute("SELECT COUNT(*) FROM events WHERE seen=0").fetchone()[0]
         running = conn.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]
         found = conn.execute("SELECT COUNT(*) FROM models WHERE status='discovered'").fetchone()[0]
+        here = machinesmod.current(conn, request)
+        ctx.setdefault("RUNNER", here["name"] if here else "your PC")
+        ctx.setdefault("RUNNER_SPEC", machinesmod.spec(here))
+        ctx.setdefault("MACHINES", machinesmod.all_machines(conn))
         return templates.TemplateResponse(request, name, {"unseen": unseen, "running_jobs": running, "discovered_count": found,
                                                           "side_usage": prune.usage(conn, settings),
                                                           "side": collmod.sidebar(conn), **ctx})
@@ -171,7 +179,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         info["ollama_ok"] = info["gguf"] and not info["sharded"]
         return info
 
-    def model_fit(m) -> dict:
+    def model_fit(m, runner: fitmod.Runner | None = None) -> dict:
         rev = conn.execute("SELECT id FROM revisions WHERE model_id=? AND status!='deleted' ORDER BY id DESC LIMIT 1",
                            (m["id"],)).fetchone()
         files = conn.execute("SELECT relpath, size FROM files WHERE revision_id=?", (rev["id"],)).fetchall() if rev else []
@@ -179,7 +187,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             est = float(m["est_memory"]) if m["est_memory"] else None
         except ValueError:
             est = None
-        return fitmod.assess(m["category"], [(f["relpath"], f["size"]) for f in files], est, runner)
+        return fitmod.assess(m["category"], [(f["relpath"], f["size"]) for f in files], est, runner or runner_for())
 
     def model_bench(m, fit: dict, rows) -> dict:
         ev = evalmod.resolve(m["eval_mode"] or "", settings.evals, fit["level"], rows)
@@ -217,7 +225,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         if coll is not None:
             sql += f" AND m.id IN (SELECT model_id FROM collection_models WHERE collection_id={int(coll['id'])})"
         everything = conn.execute(sql + " ORDER BY m.name").fetchall()
-        fits = {m["id"]: model_fit(m) for m in everything}
+        here = runner_for(request)
+        fits = {m["id"]: model_fit(m, here) for m in everything}
         fitcount = {"gpu": 0, "offload": 0}
         tops: dict[str, int] = {}
         for m in everything:
@@ -244,7 +253,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         else:
             sort = "name"
         discovered = conn.execute("SELECT COUNT(*) FROM models WHERE status='discovered'").fetchone()[0]
-        updates = conn.execute("SELECT COUNT(*) FROM models WHERE upstream_state='update-available'").fetchone()[0]
+        updates = conn.execute("SELECT COUNT(*) FROM models WHERE upstream_state='update-available' AND track=1").fetchone()[0]
         scores = benchmod.by_key(conn)
         benches = {m["id"]: model_bench(m, fits[m["id"]], scores.get(m["key"])) for m in models}
         params = {"q": q, "category": category, "status": status, "fit": fit, "view": view, "sort": sort,
@@ -266,7 +275,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return render(request, "add.html", error=error)
 
     def add_model(source: str, category: str, include_patterns: str = "", variant: str = "", priority: str = "normal",
-                  notes: str = "", download_now: bool = True, revision: str = "") -> int:
+                  notes: str = "", download_now: bool = True, revision: str = "", lock: bool = False) -> int:
         """Register a model (or re-approve a known one) and optionally queue its download. Raises ValueError."""
         src = sources.parse(source)
         if revision:
@@ -276,14 +285,16 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         existing = conn.execute("SELECT id FROM models WHERE key=?", (src.key,)).fetchone()
         if existing:
             conn.execute("UPDATE models SET status=CASE WHEN status='discovered' THEN 'approved' ELSE status END, "
-                         "category=?, include_patterns=?, track=1 WHERE id=?", (category, include_patterns, existing["id"]))
+                         "category=?, include_patterns=?, track=CASE WHEN ? THEN 0 WHEN status='discovered' THEN 1 "
+                         "ELSE track END WHERE id=?", (category, include_patterns, int(lock), existing["id"]))
             model_id = existing["id"]
         else:
             cur = conn.execute(
                 "INSERT INTO models(key, source, repo_id, name, category, publisher, variant, priority, notes, "
-                "include_patterns, civitai_version, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "include_patterns, civitai_version, status, track, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (src.key, src.source, src.repo_id, src.name or src.repo_id, category, src.publisher, variant, priority,
-                 notes, include_patterns, src.revision if src.source == "civitai" else "", "approved", db.now()))
+                 notes, include_patterns, src.revision if src.source == "civitai" else "", "approved",
+                 0 if lock else 1, db.now()))
             model_id = cur.lastrowid
             db.event(conn, "added", src.key, model_id)
         if download_now:
@@ -294,11 +305,12 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     @app.post("/add")
     def add(source: str = Form(...), category: str = Form(...), include_patterns: str = Form(""),
             variant: str = Form(""), priority: str = Form("normal"), notes: str = Form(""),
-            download_now: str = Form(""), projector: str = Form("")):
+            download_now: str = Form(""), projector: str = Form(""), lock: str = Form("")):
         if projector.strip():
             include_patterns = ", ".join(p for p in (include_patterns.strip(), projector.strip()) if p)
         try:
-            model_id = add_model(source, category, include_patterns, variant, priority, notes, bool(download_now))
+            model_id = add_model(source, category, include_patterns, variant, priority, notes, bool(download_now),
+                                 lock=bool(lock))
         except ValueError as exc:
             return back(f"/add?error={quote(str(exc))}")
         return back(f"/model/{model_id}")
@@ -340,7 +352,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                "WHERE r.model_id=?", (model_id,)).fetchall()
         events = conn.execute("SELECT * FROM events WHERE model_id=? ORDER BY id DESC LIMIT 50", (model_id,)).fetchall()
         jobs = conn.execute("SELECT * FROM jobs WHERE model_id=? ORDER BY id DESC LIMIT 10", (model_id,)).fetchall()
-        fit = model_fit(m)
+        fit = model_fit(m, runner_for(request))
+        fit_all = [(mc, model_fit(m, machinesmod.runner(mc))) for mc in machinesmod.all_machines(conn)]
         bench = model_bench(m, fit, benchmod.by_key(conn).get(m["key"]))
         nets = {r["id"]: network_info(request, r, m["category"]) for r in revs if r["status"] == "present"}
         suggested = m["name"].lower().removesuffix("-gguf").replace(" ", "-")[:60]
@@ -356,7 +369,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                 "WHERE cm.model_id=? ORDER BY c.name", (model_id,)).fetchall()
         backed = {b["revision_id"]: b["target"] for b in conn.execute(
             "SELECT b.* FROM backups b JOIN revisions r ON r.id=b.revision_id WHERE r.model_id=?", (model_id,))}
-        return render(request, "model.html", fit=fit, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
+        return render(request, "model.html", fit=fit, fit_all=fit_all, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
                       size=size, backed=backed, in_colls=in_colls,
                       ollama_targets=settings.ollama_targets, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs)
 
@@ -383,10 +396,25 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             raise HTTPException(400, "unknown location")
         if updates.get("eval_mode") and updates["eval_mode"] not in EVAL_MODES:
             raise HTTPException(400, "unknown eval mode")
-        updates["track"] = "1" if form.get("track") else "0"
         conn.execute(f"UPDATE models SET {', '.join(k + '=?' for k in updates)} WHERE id=?", [*updates.values(), model_id])
         db.write_manifest(conn, settings.root)
         return back(f"/model/{model_id}")
+
+    @app.post("/model/{model_id}/lock")
+    def lock_model(model_id: int, locked: str = Form("1")):
+        """Locked: keep this version as it is. No upstream checks, nothing offered as an update."""
+        m = model_or_404(model_id)
+        set_lock(m, locked == "1")
+        return back(f"/model/{model_id}")
+
+    def set_lock(m, locked: bool) -> None:
+        if locked:
+            conn.execute("UPDATE models SET track=0, upstream_state=CASE WHEN upstream_state IN "
+                         "('update-available','check-failed') THEN 'ok' ELSE upstream_state END WHERE id=?", (m["id"],))
+        else:
+            conn.execute("UPDATE models SET track=1 WHERE id=?", (m["id"],))
+        db.event(conn, "locked" if locked else "unlocked", m["key"], m["id"])
+        db.write_manifest(conn, settings.root)
 
     @app.post("/model/{model_id}/download")
     def download_latest(model_id: int, revision: str = Form("")):
@@ -454,6 +482,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         name, profile = name.strip().lower(), (profile.strip().lower() or "default")
         if rev is None or not name:
             raise HTTPException(400, "alias needs a name and a present revision")
+        if profile != "default" and machinesmod.by_name(conn, profile) is None:
+            raise HTTPException(400, f"no machine called {profile}: add it on the Machines page first")
         conn.execute("INSERT INTO aliases(name, profile, revision_id, updated_at) VALUES (?,?,?,?) "
                      "ON CONFLICT(name, profile) DO UPDATE SET revision_id=excluded.revision_id, updated_at=excluded.updated_at",
                      (name, profile, revision_id, db.now()))
@@ -500,7 +530,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return RedirectResponse(f"/files/{rev['id']}/{quote(relpath)}", status_code=307)
 
     app.include_router(collmod.router(conn, lambda: db.write_manifest(conn, settings.root)))
-    app.include_router(exploremod.router(conn, settings, render, runner, api_factory, http_factory))
+    app.include_router(exploremod.router(conn, settings, render, runner_for, api_factory, http_factory))
     app.include_router(hfapi.router(conn, settings))
     app.include_router(registrymod.router(conn, settings))
 
@@ -628,7 +658,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                     pass
         files = [str(f) for f in (args.get("files") or [])]
         mid = add_model(source, category, ", ".join(files), notes=str(args.get("notes") or ""),
-                        revision=str(args.get("revision") or "").strip())
+                        revision=str(args.get("revision") or "").strip(), lock=bool(args.get("lock")))
         job = conn.execute("SELECT id FROM jobs WHERE model_id=? ORDER BY id DESC LIMIT 1", (mid,)).fetchone()
         return {"model_id": mid, "category": category, "job_id": job["id"] if job else None}
 
@@ -662,7 +692,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     }
 
     def _inspect(repo: str, peek_file: str) -> dict:
-        d = exploremod.repo_detail(conn, api_factory(), repo, runner, settings.hf_token)
+        d = exploremod.repo_detail(conn, api_factory(), repo, runner_for(), settings.hf_token)
         if peek_file:
             d["peek"] = exploremod.peek(conn, http_factory(), d["repo"], d["sha"], peek_file, settings.hf_token)
         return d
@@ -742,7 +772,10 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                             "ORDER BY a.name, a.profile").fetchall()
         pols = {(p["name"], p["profile"]): p for p in conn.execute("SELECT * FROM alias_policies")}
         metrics = [r[0] for r in conn.execute("SELECT name FROM benchmarks GROUP BY lower(name) ORDER BY COUNT(*) DESC LIMIT 40")]
-        return render(request, "aliases.html", rows=rows, base=base, pols=pols, metrics=metrics, error=error)
+        dm = machinesmod.default(conn)
+        return render(request, "aliases.html", rows=rows, base=base, pols=pols, metrics=metrics, error=error,
+                      host=urlparse(base).netloc, insecure=" --insecure" if base.startswith("http://") else "",
+                      default_machine=dm["name"] if dm else "default")
 
     @app.post("/alias/policy")
     def alias_policy(name: str = Form(...), profile: str = Form("default"), mode: str = Form("manual"),
@@ -763,6 +796,87 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         except ValueError as exc:
             return back(f"/aliases?error={quote(str(exc))}")
         return back("/aliases")
+
+    # --- machines: the computers that run the models -------------------------------------------------------------
+
+    @app.get("/machines", response_class=HTMLResponse)
+    def machines_page(request: Request, error: str = "", edit: str = ""):
+        rows = machinesmod.all_machines(conn)
+        used = {r["profile"]: r["n"] for r in conn.execute("SELECT profile, COUNT(*) AS n FROM aliases GROUP BY profile")}
+        counts = {}
+        everything = conn.execute("SELECT * FROM models WHERE status!='discovered'").fetchall()
+        for mc in rows:
+            r = machinesmod.runner(mc)
+            levels = [model_fit(m, r)["level"] for m in everything]
+            counts[mc["name"]] = {"gpu": levels.count("gpu"), "offload": levels.count("offload"), "total": len(levels)}
+        return render(request, "machines.html", rows=rows, used=used, counts=counts, base=base_url(request),
+                      error=error, edit=edit, AUTH_REQUIRED=bool(settings.password_hash))
+
+    @app.post("/machines/save")
+    def machines_save(name: str = Form(...), vram_gb: str = Form("0"), ram_gb: str = Form("0"), gpu: str = Form(""),
+                      unified: str = Form(""), rename_from: str = Form("")):
+        try:
+            machinesmod.save(conn, name, vram_gb or 0, ram_gb or 0, gpu, unified=bool(unified), rename_from=rename_from)
+        except ValueError as exc:
+            return back(f"/machines?error={quote(str(exc))}")
+        db.write_manifest(conn, settings.root)
+        return back("/machines")
+
+    @app.post("/machines/default")
+    def machines_default(name: str = Form(...)):
+        try:
+            machinesmod.set_default(conn, name)
+        except ValueError as exc:
+            return back(f"/machines?error={quote(str(exc))}")
+        db.write_manifest(conn, settings.root)
+        return back("/machines")
+
+    @app.post("/machines/delete")
+    def machines_delete(name: str = Form(...)):
+        try:
+            machinesmod.delete(conn, name)
+        except ValueError as exc:
+            return back(f"/machines?error={quote(str(exc))}")
+        db.write_manifest(conn, settings.root)
+        return back("/machines")
+
+    @app.get("/machines/use")
+    def machines_use(name: str = "", next: str = "/"):
+        """Pick the machine this browser shows fit marks for (a cookie, so each computer can look at itself)."""
+        dest = next if next.startswith("/") and not next.startswith("//") else "/"
+        resp = back(dest)
+        if machinesmod.by_name(conn, name):
+            resp.set_cookie(machinesmod.COOKIE, name, max_age=365 * 86400, samesite="lax")
+        return resp
+
+    @app.get("/machines/report.sh", response_class=PlainTextResponse)
+    def machines_report_sh(request: Request):
+        return PlainTextResponse(machinesmod.script("sh", base_url(request)), media_type="text/x-shellscript")
+
+    @app.get("/machines/report.ps1", response_class=PlainTextResponse)
+    def machines_report_ps1(request: Request):
+        return PlainTextResponse(machinesmod.script("ps1", base_url(request)))
+
+    @app.get("/api/machines")
+    def api_machines():
+        return [{"name": r["name"], "gpu": r["gpu"], "vram_gb": r["vram_gb"], "ram_gb": r["ram_gb"],
+                 "unified_memory": bool(r["unified"]), "default": bool(r["is_default"]), "source": r["source"],
+                 "updated_at": r["updated_at"]} for r in machinesmod.all_machines(conn)]
+
+    @app.post("/api/machines/report")
+    async def api_machines_report(request: Request):
+        if settings.password_hash:
+            got = agentmod.authenticate(conn, request.headers.get("authorization"), [])
+            if not got or got[0] is None or not ({"queue", "mutate"} & got[1]):
+                return JSONResponse({"error": "with sign-in on, reporting needs an API key with the queue scope "
+                                              "(set MODELLOCKER_KEY)"}, status_code=401)
+        try:
+            data = await request.json()
+            out = machinesmod.report(conn, data)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        db.write_manifest(conn, settings.root)
+        return out
 
     @app.get("/discovered", response_class=HTMLResponse)
     def discovered_page(request: Request):
@@ -824,7 +938,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         events = conn.execute("SELECT e.*, m.name AS model_name FROM events e LEFT JOIN models m ON m.id=e.model_id "
                               "ORDER BY e.id DESC LIMIT 300").fetchall()
         conn.execute("UPDATE events SET seen=1 WHERE seen=0")
-        flagged = conn.execute("SELECT * FROM models WHERE upstream_state IN "
+        flagged = conn.execute("SELECT * FROM models WHERE track=1 AND upstream_state IN "
                                "('update-available','removed','gated','disabled','check-failed') ORDER BY name").fetchall()
         summary = json.loads(db.kv_get(conn, "last_watch_summary") or "{}")
         return render(request, "updates.html", events=events, flagged=flagged,

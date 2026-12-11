@@ -1,5 +1,5 @@
 """Bring models you already have into the archive: a Hugging Face cache, an Ollama models folder, another
-Modellocker archive, or plain folders of GGUF/safetensors files.
+ModelLocker archive, or plain folders of GGUF/safetensors files.
 
 Scanning only reads directory listings. Importing hashes every file, checks it against whatever the source
 recorded (HF cache and Ollama blobs are named by their SHA-256; an modellocker manifest lists them), and copies
@@ -157,7 +157,7 @@ MANIFEST_NAMES = ("modellocker-manifest.json", "ai-library-manifest.json")
 
 
 def _archive_dir(d: Path) -> Candidate | None:
-    """A revision directory from another Modellocker (has modellocker-manifest.json, or the pre-rename
+    """A revision directory from another ModelLocker (has modellocker-manifest.json, or the pre-rename
     ai-library-manifest.json)."""
     mf = next((d / n for n in MANIFEST_NAMES if (d / n).is_file()), d / MANIFEST_NAMES[0])
     try:
@@ -176,7 +176,7 @@ def _archive_dir(d: Path) -> Candidate | None:
     repo = str(man.get("repo_id", d.name))
     cat = next((c for c in CATEGORIES if f"/{c}/" in d.as_posix() + "/"), guess_category([f["rel"] for f in files], None))
     return Candidate(_cid(str(d)), str(d), repo.split("/")[-1], source, repo, str(man.get("revision", d.name)), cat,
-                     sum(f["size"] for f in files), files, note="Modellocker archive")
+                     sum(f["size"] for f in files), files, note="ModelLocker archive")
 
 
 def _plain(paths: list[Path], base: Path, name: str, single: bool = False) -> Candidate:

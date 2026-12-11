@@ -173,6 +173,17 @@ CREATE TABLE IF NOT EXISTS backups (       -- off-site copies (S3) of a revision
   at TEXT NOT NULL,
   PRIMARY KEY (revision_id, target)
 );
+CREATE TABLE IF NOT EXISTS machines (     -- computers that run the models; each one decides the fit marks for it
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,           -- also the alias profile for this machine
+  vram_gb REAL NOT NULL DEFAULT 0,
+  ram_gb REAL NOT NULL DEFAULT 0,
+  gpu TEXT DEFAULT '',
+  unified INTEGER DEFAULT 0,           -- GPU shares system memory (Apple silicon)
+  is_default INTEGER DEFAULT 0,
+  source TEXT DEFAULT 'manual',        -- manual | reported | settings
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS api_log (
   id INTEGER PRIMARY KEY,
   at TEXT NOT NULL,
@@ -249,6 +260,8 @@ def export(conn: sqlite3.Connection) -> dict:
         (c["id"],))]} for c in conn.execute("SELECT * FROM collections ORDER BY name")]
     out["alias_policies"] = [{k: p[k] for k in ("name", "profile", "mode", "follow", "metric", "category", "min_gain", "fit",
                                                  "soak_hours")} for p in conn.execute("SELECT * FROM alias_policies ORDER BY name")]
+    out["machines"] = [{k: r[k] for k in ("name", "vram_gb", "ram_gb", "gpu", "unified", "is_default", "source")}
+                       for r in conn.execute("SELECT * FROM machines ORDER BY name")]
     out["aliases"] = [dict(a) for a in conn.execute(
         "SELECT a.name, a.profile, m.key AS model, r.revision FROM aliases a "
         "JOIN revisions r ON r.id=a.revision_id JOIN models m ON m.id=r.model_id ORDER BY a.name, a.profile")]

@@ -68,7 +68,8 @@
     {% elif b.mode != 'off' and b.summary %}<div class="score"><span>Scores</span> {{ b.summary }}</div>{% endif %}
     <div class="meta">
       {{ fitbadge(f) }}
-      {% if m.upstream_state not in ('ok', '', None) %}<span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
+      {% if not m.track %}<span class="pill locked" title="Locked: no update checks">{{ icon('lock') }} locked</span>
+      {% elif m.upstream_state not in ('ok', '', None) %}<span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
       {% if m.status not in ('active',) %}<span class="pill s-{{ m.status }}">{{ m.status }}</span>{% endif %}
       {% for a in (m.aliases or '').split(', ') if a %}<span class="tag alias">{{ a }}</span>{% endfor %}
       <span class="size" style="margin-left:auto">{{ m.size|human }}</span>
@@ -89,7 +90,7 @@
       <td class="sub">{{ m.category }}</td>
       <td>{{ fitbadge(f) }}</td>
       <td class="small">{% if b.mode == 'off' %}<span class="muted">off</span>{% else %}{% if b.mode == 'local' %}<span class="pill ev-local" title="{{ b.tip }}">{{ 'local' if b.local else 'local · pending' }}</span> {% endif %}<span title="{{ b.tip }}">{{ b.summary }}</span>{% if b.url %} <a href="{{ b.url }}" target="_blank" rel="noreferrer noopener" title="Open the source">↗</a>{% endif %}{% endif %}</td>
-      <td><span class="pill u-{{ m.upstream_state }}">{{ (m.upstream_state or 'unchecked').replace('-', ' ') }}</span></td>
+      <td>{% if not m.track %}<span class="pill locked">{{ icon('lock') }} locked</span>{% else %}<span class="pill u-{{ m.upstream_state }}">{{ (m.upstream_state or 'unchecked').replace('-', ' ') }}</span>{% endif %}</td>
       <td>{% for a in (m.aliases or '').split(', ') if a %}<span class="tag alias">{{ a }}</span> {% endfor %}</td>
       <td class="num">{{ m.size|human }}</td>
     </tr>

@@ -1,15 +1,40 @@
 name: test
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -c requirements.lock ".[test,s3]"
+      - run: pytest -q
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install -c requirements.lock ".[test,s3]"
-      - run: pytest -q
+      - run: pip install ruff
+      - run: ruff check --select E9,F63,F7,F82 --output-format=github .
+      - name: No private hosts or secrets in the tree
+        run: |
+          if git grep -nIE '(ghp_|github_pat_|hf_[A-Za-z0-9]{30}|sk-ant-|AKIA[0-9A-Z]{16})' -- . ':!AGENTS.md' ':!.github/workflows/test.yml'; then
+            echo "::error::Something that looks like a token is in the tree"; exit 1; fi
   docker:
     runs-on: ubuntu-latest
     steps:
@@ -21,3 +46,5 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

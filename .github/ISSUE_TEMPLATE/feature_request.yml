@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest something Modellocker should do.
+description: Suggest something ModelLocker should do.
 labels: [enhancement]
 body:
   - type: textarea

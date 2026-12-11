@@ -1,6 +1,6 @@
 # Development
 
-Modellocker is Python 3.11+ (FastAPI, Jinja templates, SQLite) with no front-end build step.
+ModelLocker is Python 3.11+ (FastAPI, Jinja templates, SQLite) with no front-end build step.
 
 ## Run the tests
 
@@ -44,7 +44,7 @@ docker run --rm -v "$PWD":/src:ro python:3.13-slim sh -c '
 
 1. Bump the version in `modellocker/__init__.py` and `pyproject.toml`.
 2. Add a section to `CHANGELOG.md` (the release notes are taken from it).
-3. `git tag v0.2.1 && git push origin v0.2.1`.
+3. `git tag v0.3.0 && git push origin v0.3.0`.
 
 CI runs the tests, builds amd64 and arm64 images to `ghcr.io/spoisseroux/modellocker` (tagged with the version,
 `<major>.<minor>` and `latest`) and publishes a GitHub release.

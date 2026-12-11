@@ -1,0 +1,37 @@
+# Claude reviews each pull request from a branch of this repository when it opens or is marked ready.
+# Pull requests from forks get no secrets: comment "@claude review" on them instead.
+name: claude review
+on:
+  pull_request:
+    types: [opened, ready_for_review, reopened]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+  id-token: write
+jobs:
+  review:
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          track_progress: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request against AGENTS.md. Look for, in order: bugs and regressions; anything that
+            weakens file verification or runs downloaded content; schema changes without a migration, export and
+            recovery support; missing tests for changed behaviour; settings missing from docs/configuration.md;
+            user-facing text that is unclear or jargon-heavy; a missing CHANGELOG.md bullet for changes users notice.
+            Leave inline comments only for real problems, with a concrete fix. Finish with one short summary
+            comment; if nothing needs changing, say so in one line.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"

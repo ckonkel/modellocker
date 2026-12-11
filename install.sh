@@ -1,5 +1,5 @@
 #!/bin/sh
-# One-command install of Modellocker with Docker Compose:
+# One-command install of ModelLocker with Docker Compose:
 #   curl -fsSL https://raw.githubusercontent.com/spoisseroux/modellocker/main/install.sh | sh
 # Settings: MODELLOCKER_DIR (default ~/modellocker), MODELLOCKER_PORT (8770), MODELLOCKER_BIND (127.0.0.1).
 # Re-running it upgrades: it pulls the newest image and keeps your .env, secrets and data.
@@ -40,6 +40,6 @@ docker compose pull
 docker compose up -d
 port=$(sed -n 's/^MODELLOCKER_PORT=//p' .env)
 say ""
-say "Modellocker is running: http://localhost:${port:-8770}"
+say "ModelLocker is running: http://localhost:${port:-8770}"
 say "Settings: $DIR/.env   Secrets (HF token, password): $DIR/modellocker.env"
 say "Upgrade later by running this installer again, or: cd $DIR && docker compose pull && docker compose up -d"

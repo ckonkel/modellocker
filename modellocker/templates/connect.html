@@ -40,7 +40,7 @@
       <p class="sub">huggingface_hub, transformers, vLLM, SGLang and the <code>hf</code> CLI read <code>HF_ENDPOINT</code>:</p>
       {{ cmd('export HF_ENDPOINT=' ~ base ~ '/hf') }}
       {{ cmd('hf download library/<alias>          # or any archived org/repo') }}
-      <p class="sub">Aliases are repos named <code>library/&lt;alias&gt;</code>; <code>--revision &lt;profile&gt;</code> picks a hardware profile.</p>
+      <p class="sub">Aliases are repos named <code>library/&lt;alias&gt;</code>; <code>--revision &lt;machine&gt;</code> chooses which machine's pick you get.</p>
     </div>
     <div class="tabpane" data-pane="llamacpp">
       {{ cmd('MODEL_ENDPOINT=' ~ base ~ '/hf/ llama-server -hf <org>/<repo>:<quant>') }}

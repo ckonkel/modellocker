@@ -19,6 +19,15 @@ docker build -t modellocker:local .
 docker run --rm --entrypoint python modellocker:local -m pytest -q
 ```
 
+## Using an AI agent
+
+Agents are welcome. [AGENTS.md](AGENTS.md) has the map, the commands and the house rules; Claude Code, Codex and
+most other agents read it automatically. You are still responsible for what you submit: run the tests, read the
+diff, and say in the pull request if an agent wrote most of it.
+
+Maintainers can mention `@claude` in an issue or pull request to have Claude answer, review or push a fix, and
+pull requests from branches in this repository get an automatic review.
+
 ## Pull requests
 
 - Keep each pull request to one change, with a test when it changes behaviour.

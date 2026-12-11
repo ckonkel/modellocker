@@ -4,9 +4,20 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 `ghcr.io/spoisseroux/modellocker:<version>`, `:<major>.<minor>` and `:latest`. Upgrade notes are in
 [docs/upgrading.md](docs/upgrading.md).
 
-## 0.2.1
+## 0.3.0
 
-- **Renamed to Modellocker** (was ai-library): the package, command, image, settings (`MODELLOCKER_*`) and
+- **Machines.** List the computers that run your models, by hand or with one command on each
+  (`curl …/machines/report.sh | sh`, or `irm …/machines/report.ps1 | iex` on Windows). Fit marks are per machine,
+  with a picker in the sidebar, and each model page shows the fit on every machine. Alias profiles are now
+  machines. `MODELLOCKER_RUNNER_*` only creates the first machine. New MCP tool `list_machines`, and a `machine`
+  argument on `search_library` ([docs](docs/machines.md)).
+- **Aliases page redesigned**: one card per alias, a row per machine with its Ollama command and URL, and a plain
+  description of how it stays current.
+- **Lock a model** to keep the version you have: no upstream checks and never offered an update. One button on
+  the model page, a checkbox when adding (also in Explore), and `lock` on the MCP `add_model` tool plus a new
+  `lock_model` tool. Replaces the *Check upstream weekly* checkbox.
+- **New logo**, and the display name is now ModelLocker.
+- **Renamed to ModelLocker** (was ai-library): the package, command, image, settings (`MODELLOCKER_*`) and
   per-revision manifest (`modellocker-manifest.json`). Import and `rebuild` still read the old `ai-library-manifest.json`.
 - **The registry can be recovered.** Daily snapshots of the registry go next to the models (and to S3 when it is
   set up), a copy is kept before an upgrade migrates it, and `python -m modellocker rebuild` re-registers every

@@ -94,6 +94,13 @@ def run(settings: Settings, verified: Path | None = None) -> str:
         conn.execute("UPDATE models SET upstream_state='update-available', upstream_sha=? WHERE id=?",
                      ("f" * 40, model_id(r)))
         db.event(conn, "new-revision", "hf:unsloth/gemma-4-12b-it-GGUF: new upstream ffffffffffff", model_id(r))
+    # a model kept exactly as it is
+    if (r := pick("UltraSharp")):
+        conn.execute("UPDATE models SET track=0, upstream_state='ok' WHERE id=?", (model_id(r),))
+    # a desktop (the default) and a laptop: fit marks and aliases are per machine
+    from . import machines
+    machines.ensure(conn, settings)
+    machines.save(conn, "laptop", 12.0, 16.0, "Apple M3", source="reported", unified=True)
     for name, profile, needles in (("best-general", "default", ("Qwen3.5-9B",)), ("best-coding", "default", ("Qwen4-35B",)),
                                    ("best-general", "laptop", ("gemma-4-E4B",)), ("embeddings", "default", ("Embedding",)),
                                    ("speech", "default", ("whisper",))):

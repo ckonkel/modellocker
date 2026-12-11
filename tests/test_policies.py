@@ -84,7 +84,7 @@ def test_category_best_score_gated_on_fit_and_gain(env):
                                       "min_gain": "2", "fit": "gpu", "soak_hours": "24"}, headers=H, follow_redirects=False)
     assert r.status_code == 303 and target(conn, "best-coding") == better
     page = c.get("/aliases").text
-    assert "auto: best in category by LiveCodeBench" in page and "Roll back" in page
+    assert "Switches by itself when a model in the same category scores higher on LiveCodeBench by 2.0+" in page and "Roll back" in page
     assert db.export(conn)["alias_policies"][0]["metric"] == "LiveCodeBench"
     assert "Huge" not in conn.execute("SELECT GROUP_CONCAT(detail) FROM events").fetchone()[0]
 

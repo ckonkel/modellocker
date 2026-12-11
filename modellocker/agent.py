@@ -23,7 +23,7 @@ from . import db
 SCOPES = ("read", "queue", "mutate")
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
-    "Modellocker: a self-hosted archive of open-weight models. Every model here is verified (SHA-256) and served "
+    "ModelLocker: a self-hosted archive of open-weight models. Every model here is verified (SHA-256) and served "
     "on the local network. Typical flow: search_library (optionally fits_only) -> model_details -> how_to_use, "
     "then run the returned command in the harness. Aliases such as best-coding are stable names that always "
     "point at the current pick; prefer them. Downloads and pushes are queued jobs: poll job_status.")
@@ -94,11 +94,13 @@ def _s(t: str, d: str, **kw) -> dict:
 TOOLS: list[dict] = [
     {"name": "search_library", "scope": "read", "readOnly": True,
      "description": "List archived models. Filter by text, category prefix (llm, llm/coding, image, audio...) and "
-                    "whether they fit the configured GPU machine. Returns id, repo, category, size, fit, scores, aliases.",
+                    "whether they fit a machine (default: the default machine; see list_machines). Returns id, repo, "
+                    "category, size, fit, scores, aliases.",
      "inputSchema": {"type": "object", "properties": {
          "query": _s("string", "Text to match in name, repo, publisher, base model or notes"),
          "category": _s("string", "Category or prefix, e.g. llm/coding"),
-         "fits_only": _s("boolean", "Only models that run on the configured GPU machine (fully or with offload)"),
+         "fits_only": _s("boolean", "Only models that run on the machine (fully on the GPU or with offload)"),
+         "machine": _s("string", "Machine name to check fit for (from list_machines); default: the default machine"),
          "collection": _s("string", "Only models in this collection (name or slug)"),
          "limit": _s("integer", "Max results (default 50)")}}},
     {"name": "model_details", "scope": "read", "readOnly": True,
@@ -112,7 +114,11 @@ TOOLS: list[dict] = [
          "model": _s("string", "alias (best-coding, best-coding@laptop) or repo id"),
          "harness": _s("string", "Only this harness, e.g. ollama or llama.cpp")}}},
     {"name": "list_aliases", "scope": "read", "readOnly": True,
-     "description": "Stable names (best-coding, best-chat...) and the model each points at, per hardware profile.",
+     "description": "Stable names (best-coding, best-chat...) and the model each points at, per machine "
+                    "(profile 'default' is the default machine).",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "list_machines", "scope": "read", "readOnly": True,
+     "description": "The computers models run on, with GPU memory and RAM. Fit marks are per machine.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "job_status", "scope": "read", "readOnly": True,
      "description": "One job by id, or the most recent jobs (downloads, verifications, pushes).",
@@ -166,12 +172,19 @@ TOOLS += [
          "files": {"type": "array", "items": {"type": "string"}, "description": "Exact file names to keep"},
          "category": _s("string", "e.g. llm/coding (default: guessed)"),
          "revision": _s("string", "Commit to pin (default: latest)"),
+         "lock": _s("boolean", "Lock this version: never check it for updates"),
          "notes": _s("string", "Why it is archived")}}},
+    {"name": "lock_model", "scope": "mutate",
+     "description": "Lock a model so it stays at the version you have (no update checks, never offered an update), "
+                    "or unlock it.",
+     "inputSchema": {"type": "object", "required": ["model"], "properties": {
+         "model": _s("string", "Model id or repo"),
+         "locked": _s("boolean", "true to lock (default), false to unlock")}}},
 ]
 TOOLS += [
     {"name": "scan_imports", "scope": "read", "readOnly": True,
      "description": "List models found in the configured import folders (Hugging Face caches, Ollama model stores, "
-                    "other Modellocker archives, plain GGUF/safetensors folders) and whether each is already archived.",
+                    "other ModelLocker archives, plain GGUF/safetensors folders) and whether each is already archived.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "import_models", "scope": "queue",
      "description": "Import candidates from scan_imports by id: files are hashed, checked against the source's "
@@ -260,18 +273,18 @@ def _latest_rev(ctx: Ctx, m):
     return rev
 
 
-def _summary(ctx: Ctx, m) -> dict:
+def _summary(ctx: Ctx, m, runner=None) -> dict:
     conn = ctx.conn
     size = conn.execute("SELECT COALESCE(SUM(size),0) FROM revisions WHERE model_id=? AND status='present'",
                         (m["id"],)).fetchone()[0]
     aliases = [f"{a['name']}" + ("" if a["profile"] == "default" else f"@{a['profile']}") for a in conn.execute(
         "SELECT a.name, a.profile FROM aliases a JOIN revisions r ON r.id=a.revision_id WHERE r.model_id=?", (m["id"],))]
-    fit = ctx.fit(m)
+    fit = ctx.fit(m, runner) if runner is not None else ctx.fit(m)
     sc = ctx.scores(m, fit)
     return {"id": m["id"], "repo": m["repo_id"], "name": m["name"], "category": m["category"], "status": m["status"],
             "size_gb": round(size / 1e9, 1), "fit": {"level": fit.get("level"), "note": (fit.get("tip") or "").splitlines()[0] if fit.get("tip") else ""},
             "scores": sc.get("summary") or None, "aliases": aliases,
-            "upstream": m["upstream_state"] or None}
+            "upstream": m["upstream_state"] or None, "locked": not m["track"]}
 
 
 def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
@@ -288,10 +301,18 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
         if args.get("category"):
             sql += " AND (category=? OR category LIKE ?)"
             qa += [args["category"], args["category"].rstrip("/") + "/%"]
-        rows = [_summary(ctx, m) for m in conn.execute(sql + " ORDER BY category, name", qa)]
+        from . import machines
+        if args.get("machine"):
+            mc = machines.by_name(conn, str(args["machine"]))
+            if mc is None:
+                raise ToolError(f"no machine called {args['machine']}; see list_machines")
+        else:
+            mc = machines.default(conn)
+        runner = machines.runner(mc)
+        rows = [_summary(ctx, m, runner) for m in conn.execute(sql + " ORDER BY category, name", qa)]
         if args.get("fits_only"):
             rows = [r for r in rows if r["fit"]["level"] in ("gpu", "offload")]
-        return {"runner": ctx.settings.runner_name, "models": rows[: int(args.get("limit") or 50)]}
+        return {"machine": runner.name, "models": rows[: int(args.get("limit") or 50)]}
     if name == "model_details":
         m = _model(ctx, args.get("model"))
         out = _summary(ctx, m)
@@ -319,6 +340,10 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
             if not info["use"]:
                 raise ToolError(f"no {h} route for this model")
         return info
+    if name == "list_machines":
+        from . import machines
+        return [{"name": r["name"], "gpu": r["gpu"], "vram_gb": r["vram_gb"], "ram_gb": r["ram_gb"],
+                 "unified_memory": bool(r["unified"]), "default": bool(r["is_default"])} for r in machines.all_machines(conn)]
     if name == "list_aliases":
         return [{"alias": a["name"], "profile": a["profile"], "model": a["repo_id"], "revision": a["revision"]}
                 for a in conn.execute("SELECT a.*, r.revision, m.repo_id FROM aliases a JOIN revisions r ON "
@@ -337,8 +362,17 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
     if name == "check_updates":
         return {"last_check": db.kv_get(conn, "last_watch"),
                 "models": [{"id": m["id"], "repo": m["repo_id"], "state": m["upstream_state"]} for m in conn.execute(
-                    "SELECT * FROM models WHERE upstream_state IN ('update-available','removed','gated','disabled',"
-                    "'check-failed') ORDER BY name")]}
+                    "SELECT * FROM models WHERE track=1 AND upstream_state IN ('update-available','removed','gated',"
+                    "'disabled','check-failed') ORDER BY name")]}
+    if name == "lock_model":
+        m = _model(ctx, args.get("model"))
+        locked = args.get("locked", True) not in (False, "false", 0, "0")
+        conn.execute("UPDATE models SET track=? WHERE id=?", (0 if locked else 1, m["id"]))
+        if locked:
+            conn.execute("UPDATE models SET upstream_state='ok' WHERE id=? AND upstream_state IN "
+                         "('update-available','check-failed')", (m["id"],))
+        db.event(conn, "locked" if locked else "unlocked", m["key"], m["id"])
+        return {"model": m["repo_id"], "locked": locked}
     if name == "download_model":
         m = _model(ctx, args.get("model"))
         return {"job_id": ctx.queue("download", m["id"], str(args.get("revision") or "").strip()), "model": m["repo_id"]}

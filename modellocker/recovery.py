@@ -254,6 +254,11 @@ def _restore_extras(conn, saved: dict, saved_models: dict, new_keys: set[str], r
             continue
         for b in (saved_models.get(key) or {}).get("benchmarks", []):
             _insert(conn, "benchmarks", {**b, "model_key": key, "imported_at": db.now()})
+    had_machines = conn.execute("SELECT 1 FROM machines").fetchone() is not None
+    for mc in saved.get("machines", []):
+        if not conn.execute("SELECT 1 FROM machines WHERE name=?", (mc["name"],)).fetchone():
+            _insert(conn, "machines", {**mc, "is_default": 0 if had_machines else mc.get("is_default", 0),
+                                       "updated_at": db.now()})
     for a in saved.get("aliases", []):
         if conn.execute("SELECT 1 FROM aliases WHERE name=? AND profile=?", (a["name"], a["profile"])).fetchone():
             continue

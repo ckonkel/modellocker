@@ -244,3 +244,35 @@ details.saveview .pop { position: absolute; right: 0; top: 2.3rem; z-index: 5; b
 details.policy > summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
 details.policy[open] { min-width: 22rem; }
 details.policy form { margin-top: .5rem; }
+
+/* machines */
+.machines-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: .85rem; margin-bottom: 1rem; }
+.machines-grid .panel { margin: 0; }
+.machine .spec { margin: .2rem 0; font-size: 1.02rem; }
+.machine-pick { display: flex; flex-direction: column; gap: .25rem; }
+.machine-pick label { font-size: .78rem; color: var(--muted); }
+.machine-pick select { width: 100%; }
+table.fit-machines { margin: .7rem 0 .4rem; box-shadow: none; }
+table.fit-machines td { padding: .3rem .6rem; }
+table.fit-machines tr.here td { background: var(--accent-soft); }
+
+/* aliases */
+.alias-list { display: flex; flex-direction: column; gap: .85rem; }
+.alias-card h3 { font-family: var(--mono); font-size: 1.05rem; margin: 0 0 .5rem; }
+.alias-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr) auto; gap: .5rem 1rem; align-items: start;
+  padding: .6rem 0; border-top: 1px solid var(--line); }
+.alias-row:first-of-type { border-top: 0; }
+.alias-row .for { font-size: .85rem; color: var(--muted); }
+.alias-row .for b { color: var(--ink); }
+.alias-row .what a { font-weight: 600; }
+.alias-row .what .sub { display: block; margin-top: .15rem; word-break: break-all; }
+.alias-row .policy-line { font-size: .85rem; margin-top: .35rem; }
+.alias-row details.policy summary { cursor: pointer; color: var(--accent); font-size: .85rem; list-style: none; }
+.alias-row details.policy summary::-webkit-details-marker { display: none; }
+.alias-row details.policy[open] summary { margin-bottom: .5rem; }
+.alias-row details.policy form { background: var(--raise); padding: .8rem; border-radius: 8px; max-width: 560px; }
+@media (max-width: 800px) { .alias-row { grid-template-columns: 1fr; } }
+
+/* locked models */
+.pill.locked { color: var(--ink); background: var(--raise); }
+.pill.locked svg { width: 12px; height: 12px; }

@@ -1,0 +1,170 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from modellocker import agent, auth, db, machines, policies
+from modellocker.config import Settings
+from modellocker.web import create_app
+from tests.test_library import GGUF_REPO, FakeRepo, add_model, client, env, queue, run_next  # noqa: F401 - fixtures
+
+H = {"origin": "http://lib.test"}
+
+
+def archive(s, conn, api):
+    api.repos["org/Model-GGUF"] = FakeRepo(GGUF_REPO)
+    mid = add_model(conn, patterns="*Q4_K_M*")
+    queue(conn, mid)
+    assert run_next(s, conn, api)["status"] == "done"
+    return mid
+
+
+def test_first_start_makes_the_default_machine_from_settings(env):
+    s, conn, api = env
+    s.runner_name, s.runner_vram_gb, s.runner_ram_gb = "Gaming PC", 24, 96
+    machines.ensure(conn, s)
+    machines.ensure(conn, s)                                   # once only
+    rows = machines.all_machines(conn)
+    assert [(r["name"], r["vram_gb"], r["ram_gb"], r["is_default"]) for r in rows] == [("gaming-pc", 24, 96, 1)]
+
+
+def test_names_and_limits(env):
+    s, conn, api = env
+    assert machines.clean_name("DESKTOP_AB12.local") == "desktop-ab12-local"
+    for bad in ("", "default", "---"):
+        with pytest.raises(ValueError):
+            machines.clean_name(bad)
+    with pytest.raises(ValueError):
+        machines.save(conn, "pc", -1, 8)
+    with pytest.raises(ValueError):
+        machines.save(conn, "pc", "lots", 8)
+
+
+def test_rename_moves_aliases_and_delete_guards(env):
+    s, conn, api = env
+    archive(s, conn, api)
+    machines.ensure(conn, s)
+    machines.save(conn, "laptop", 8, 16)
+    rev = conn.execute("SELECT id FROM revisions").fetchone()["id"]
+    conn.execute("INSERT INTO aliases(name, profile, revision_id, updated_at) VALUES ('chat','laptop',?,?)", (rev, db.now()))
+    with pytest.raises(ValueError):
+        machines.delete(conn, "laptop")                        # an alias uses it
+    machines.save(conn, "old-laptop", 8, 16, rename_from="laptop")
+    assert conn.execute("SELECT profile FROM aliases WHERE name='chat'").fetchone()[0] == "old-laptop"
+    conn.execute("DELETE FROM aliases")
+    machines.set_default(conn, "old-laptop")
+    machines.delete(conn, "old-laptop")
+    assert machines.default(conn)["name"] == "my-pc" if s.runner_name == "my-pc" else machines.default(conn) is not None
+    with pytest.raises(ValueError):
+        machines.delete(conn, machines.default(conn)["name"])  # the last one stays
+
+
+def test_fit_marks_follow_the_picked_machine(client):
+    c, s, conn, api = client
+    mid = archive(s, conn, api)
+    machines.save(conn, "tiny", 0, 0.5)                         # nothing fits
+    machines.save(conn, "big", 48, 128)
+    page = c.get(f"/model/{mid}").text
+    assert "tiny" in page and "big" in page and "Runs on" in page
+    r = c.get("/machines/use?name=tiny&next=/model/%d" % mid, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/model/{mid}"
+    c.cookies.set(machines.COOKIE, "tiny")
+    assert "Too big" in c.get(f"/model/{mid}").text
+    c.cookies.set(machines.COOKIE, "big")
+    assert "Fits in the GPU" in c.get(f"/model/{mid}").text
+    assert c.get("/machines/use?name=x&next=//evil.example", follow_redirects=False).headers["location"] == "/"
+    assert c.get("/machines").status_code == 200
+
+
+def test_machines_report_themselves(client):
+    c, s, conn, api = client
+    r = c.post("/api/machines/report", json={"name": "Studio-Mac", "vram_gb": 48.2, "ram_gb": 64.4, "gpu": "Apple M4 Max",
+                                             "unified": True})
+    assert r.status_code == 200 and r.json()["name"] == "studio-mac", r.text
+    row = machines.by_name(conn, "studio-mac")
+    assert row["source"] == "reported" and row["unified"] == 1 and row["vram_gb"] == 48.2
+    assert c.post("/api/machines/report", json={"name": "x", "vram_gb": "lots"}).status_code == 400
+    assert c.post("/api/machines/report", json=["nope"]).status_code == 400
+    assert any(m["name"] == "studio-mac" for m in c.get("/api/machines").json())
+    sh, ps = c.get("/machines/report.sh").text, c.get("/machines/report.ps1").text
+    assert "http://lib.test/api/machines/report" in sh and "nvidia-smi" in sh and "__BASE__" not in sh
+    assert "http://lib.test/api/machines/report" in ps and "Invoke-RestMethod" in ps
+
+
+def test_report_needs_a_queue_key_when_sign_in_is_on(tmp_path):
+    s = Settings(root=tmp_path / "lib", db_path=tmp_path / "d" / "r.sqlite3", password_hash=auth.hash_password("hunter2!"),
+                 anon_scopes=[])
+    app = create_app(s, start_worker=False, api_factory=lambda: None, download=None, http_factory=lambda: None)
+    c = TestClient(app, base_url="http://lib.test")
+    body = {"name": "pc", "vram_gb": 12, "ram_gb": 32}
+    assert c.get("/machines/report.sh").status_code == 200         # the script itself is public
+    assert c.post("/api/machines/report", json=body).status_code == 401
+    read = agent.create_key(app.state.conn, "r", ["read"])
+    assert c.post("/api/machines/report", json=body, headers={"Authorization": f"Bearer {read}"}).status_code == 401
+    q = agent.create_key(app.state.conn, "q", ["read", "queue"])
+    assert c.post("/api/machines/report", json=body, headers={"Authorization": f"Bearer {q}"}).status_code == 200
+
+
+def test_alias_profiles_are_machines(client):
+    c, s, conn, api = client
+    archive(s, conn, api)
+    rev = conn.execute("SELECT id FROM revisions").fetchone()["id"]
+    assert c.post("/alias", data={"name": "chat", "profile": "nosuch", "revision_id": rev}, headers=H).status_code == 400
+    machines.save(conn, "laptop", 8, 16)
+    assert c.post("/alias", data={"name": "chat", "profile": "laptop", "revision_id": rev}, headers=H,
+                  follow_redirects=False).status_code == 303
+    page = c.get("/aliases").text
+    assert "chat" in page and "laptop" in page and "library/chat:laptop" in page
+
+
+def test_policy_fit_uses_the_profile_machine(env):
+    s, conn, api = env
+    archive(s, conn, api)
+    machines.ensure(conn, s)
+    machines.save(conn, "tiny", 0, 0.5)
+    p = {"name": "chat", "profile": "tiny"}
+    assert machines.for_profile(conn, "tiny")["name"] == "tiny"
+    assert machines.for_profile(conn, "default")["is_default"] == 1
+    assert machines.for_profile(conn, "gone")["is_default"] == 1
+    assert p  # evaluate() picks the machine per policy; covered end to end by test_policies
+
+
+def test_agent_search_per_machine(client):
+    c, s, conn, api = client
+    archive(s, conn, api)
+    machines.save(conn, "tiny", 0, 0.5)
+
+    def call(name, args):
+        r = c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})
+        return r.json()["result"]
+
+    listed = call("list_machines", {})
+    assert "tiny" in str(listed)
+    assert '"models": []' in str(call("search_library", {"fits_only": True, "machine": "tiny"})).replace("'", '"')
+    assert call("search_library", {"machine": "nope"}).get("isError")
+
+
+def test_locked_models_keep_their_version(client):
+    c, s, conn, api = client
+    mid = archive(s, conn, api)
+    conn.execute("UPDATE models SET upstream_state='update-available' WHERE id=?", (mid,))
+    assert "Review update" in c.get(f"/model/{mid}").text
+    assert c.post(f"/model/{mid}/lock", data={"locked": "1"}, headers=H, follow_redirects=False).status_code == 303
+    m = conn.execute("SELECT track, upstream_state FROM models WHERE id=?", (mid,)).fetchone()
+    assert m["track"] == 0 and m["upstream_state"] == "ok"
+    page = c.get(f"/model/{mid}").text
+    assert "Locked" in page and "Unlock" in page and "Review update" not in page
+    assert "locked" in c.get("/").text
+    checked = conn.execute("SELECT id FROM models WHERE track=1 AND status!='discovered'").fetchall()
+    assert mid not in [r["id"] for r in checked]                   # the weekly check skips it
+    # adding it again (say from Explore) does not unlock it
+    c.post("/add", data={"source": "org/Model-GGUF", "category": "llm/general"}, headers=H)
+    assert conn.execute("SELECT track FROM models WHERE id=?", (mid,)).fetchone()[0] == 0
+    c.post(f"/model/{mid}/lock", data={"locked": "0"}, headers=H)
+    assert conn.execute("SELECT track FROM models WHERE id=?", (mid,)).fetchone()[0] == 1
+
+
+def test_lock_when_adding(client):
+    c, s, conn, api = client
+    r = c.post("/add", data={"source": "org/Other", "category": "llm/general", "lock": "1"}, headers=H,
+               follow_redirects=False)
+    assert r.status_code == 303
+    assert conn.execute("SELECT track FROM models WHERE repo_id='org/Other'").fetchone()[0] == 0

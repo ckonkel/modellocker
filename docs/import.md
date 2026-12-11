@@ -9,7 +9,7 @@ Recognized layouts:
   checks work. LFS files are checked against the hash in the cache.
 - **Ollama models folder** (`manifests/` + `blobs/`): each model becomes `ollama:<name>:<tag>`, blobs checked
   against their digest, servable back to Ollama byte for byte.
-- **A Modellocker archive folder** (with `modellocker-manifest.json`): re-imported with its recorded hashes.
+- **A ModelLocker archive folder** (with `modellocker-manifest.json`): re-imported with its recorded hashes.
 - **Loose files**: each GGUF/safetensors file, or a folder with `config.json`/`model_index.json`, becomes one model.
 
 Every file is hashed; a mismatch with a known hash fails as "damaged" instead of importing a bad copy. By default

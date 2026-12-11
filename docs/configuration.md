@@ -20,7 +20,7 @@ After changing either file, run `docker compose up -d`.
 | `MODELLOCKER_ENV_FILE` | `.env` | `./modellocker.env` | where the secrets file is |
 | `MODELLOCKER_MEM_LIMIT` | `.env` | `3g` | container memory limit |
 | `MODELLOCKER_PUBLIC_URL` | `.env` | | base URL other machines use, for copyable commands |
-| `MODELLOCKER_RUNNER_NAME`, `_VRAM_GB`, `_RAM_GB` | `.env` | my-pc, 12, 64 | the machine you run models on, for the fit marks |
+| `MODELLOCKER_RUNNER_NAME`, `_VRAM_GB`, `_RAM_GB` | `.env` | my-pc, 12, 64 | the first machine, created on first start; after that, use the **Machines** page ([machines](machines.md)) |
 | `MODELLOCKER_EVALS` | `.env` | published | `published`, `local` or `off` (each model can override it) |
 | `MODELLOCKER_OLLAMA` | `.env` | | Ollama servers you can push to, `name=url,...` |
 | `MODELLOCKER_DOWNLOADS` | `.env` | open | `key`: pulls by tools need an API key |

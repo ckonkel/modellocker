@@ -6,6 +6,13 @@ Every `MODELLOCKER_WATCH_HOURS` (default weekly) the archive checks each tracked
 gating or a license change, and lists new releases from `MODELLOCKER_WATCH_AUTHORS` under **Discovered**. Nothing
 downloads by itself. `MODELLOCKER_NOTIFY_URL` receives a short summary.
 
+## Locking a model
+
+Some models you want exactly as they are: a known-good build, a version a project depends on, something likely to
+be withdrawn upstream. **Lock version** on a model page (or *Lock this version* when adding it, also in Explore)
+keeps it as downloaded: it is skipped by the upstream checks, never listed under **Updates**, and shows a
+**locked** badge in the library. **Unlock** turns checks back on. Agents can do the same with `lock_model`.
+
 ## Review before updating
 
 **Review changes** on a model or on **Updates** compares the new commit with your copy, for the files you archive:
@@ -19,7 +26,7 @@ can keep itself current:
 
 - **Follow the model**: move to the newest verified revision of the same model.
 - **Follow a category**: move to the downloaded model with the highest score on a benchmark you name (say
-  `LiveCodeBench`) that fits your GPU (or fits with offload), and only if it wins by at least N points.
+  `LiveCodeBench`) that fits the alias's machine (or fits with offload), and only if it wins by at least N points.
 
 *Tell me* records an event; *switch the alias* moves it and keeps the previous pick for **Roll back**, which also
 drops the policy to *tell me* so it does not flip straight back. A new revision must be at least `soak` hours old

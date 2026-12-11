@@ -20,7 +20,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import db, fit as fitmod, prune
+from . import db, fit as fitmod, machines, prune
 from .config import Settings
 
 MODES = ("manual", "notify", "auto")
@@ -110,10 +110,10 @@ def candidate(conn, p, runner: fitmod.Runner, now: datetime) -> tuple[Any, str]:
 
 def evaluate(conn: sqlite3.Connection, settings: Settings, now: datetime | None = None) -> list[dict]:
     now = now or datetime.now(timezone.utc)
-    runner = fitmod.Runner(settings.runner_name, settings.runner_vram_gb, settings.runner_ram_gb)
+    machines.ensure(conn, settings)
     out = []
     for p in conn.execute("SELECT * FROM alias_policies WHERE mode IN ('notify','auto')").fetchall():
-        rev, reason = candidate(conn, p, runner, now)
+        rev, reason = candidate(conn, p, machines.runner(machines.for_profile(conn, p["profile"])), now)
         label = p["name"] + ("" if p["profile"] == "default" else f"@{p['profile']}")
         decision = f"{rev['id']}:{reason}" if rev is not None else reason
         if rev is not None and p["mode"] == "auto":

@@ -15,6 +15,6 @@ Only the latest release gets security fixes. Upgrading is `docker compose pull &
 
 ## Scope
 
-Modellocker is built to run on a private network. Exposing it to the internet without a password and a reverse
+ModelLocker is built to run on a private network. Exposing it to the internet without a password and a reverse
 proxy with TLS is not a supported setup. How it is hardened, and what it trusts, is described in
 [docs/security.md](docs/security.md).
