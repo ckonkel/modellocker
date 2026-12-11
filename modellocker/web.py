@@ -137,7 +137,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     machinesmod.ensure(conn, settings)
     visualsmod.ensure(conn)
     sourcekeys.apply(conn, settings)
-    app = FastAPI(title="ModelLocker", docs_url=None, redoc_url=None, openapi_url=None)
+    # The schema only: FastAPI's docs pages load scripts from a CDN, and pages here load nothing from other sites.
+    app = FastAPI(title="ModelLocker", version=__version__, docs_url=None, redoc_url=None,
+                  openapi_url="/api/openapi.json")
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["human"] = human
@@ -1277,4 +1279,19 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     def api_export():
         return JSONResponse(db.export(conn))
 
+    def openapi_schema():
+        """Routes that answer GET and HEAD share one operation id; give each method its own."""
+        if app.openapi_schema is None:
+            import warnings
+            from fastapi.openapi.utils import get_openapi
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
+            for path, ops in schema.get("paths", {}).items():
+                for method, op in ops.items():
+                    if isinstance(op, dict) and "operationId" in op:
+                        op["operationId"] = f"{method}_{path}".replace("/", "_").replace("{", "").replace("}", "")
+            app.openapi_schema = schema
+        return app.openapi_schema
+    app.openapi = openapi_schema
     return app

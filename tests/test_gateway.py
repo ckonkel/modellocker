@@ -175,3 +175,11 @@ def test_llms_txt(gw):
     c, *_ = gw
     t = c.get("/llms.txt").text
     assert "http://lib.test/mcp" in t and "/v1" in t and "server_status" in t
+
+
+def test_openapi_schema(gw):
+    c, *_ = gw
+    paths = c.get("/api/openapi.json").json()["paths"]
+    assert "/v1/models" in paths and "/api/status" in paths
+    ids = [op["operationId"] for ops in paths.values() for op in ops.values() if isinstance(op, dict)]
+    assert len(ids) == len(set(ids))

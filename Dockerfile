@@ -1,5 +1,7 @@
 FROM python:3.13-slim
 
+# The MCP registry checks this label against server.json
+LABEL io.modelcontextprotocol.server.name="io.github.spoisseroux/modellocker"
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1 HF_HOME=/tmp/hf
 WORKDIR /app
 

@@ -38,6 +38,7 @@ services:
       MODELLOCKER_HOST_LIBRARY: ${MODELLOCKER_MODELS_DIR:-}  # where the archive is on this computer, for tools running here
       MODELLOCKER_MAINTENANCE_HOURS: ${MODELLOCKER_MAINTENANCE_HOURS:-}   # e.g. 2-6: re-hashing and pruning only then
       MODELLOCKER_UPDATE_CHECK: ${MODELLOCKER_UPDATE_CHECK:-1}            # look for a new ModelLocker release once a day
+      MODELLOCKER_TRUSTED_PROXIES: ${MODELLOCKER_TRUSTED_PROXIES:-127.0.0.1,::1,172.16.0.0/12}   # whose X-Forwarded-For to believe
       # hf-xet sizes its download buffers from the host's RAM, not this container's memory limit.
       # These caps keep large downloads inside mem_limit below.
       HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"

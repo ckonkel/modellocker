@@ -23,6 +23,11 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 - **Light, dark or automatic**, from a switch at the bottom of the sidebar. Calmer styling: no coloured strips
   or rainbow accents.
 - Unlocking a model asks for confirmation instead of a countdown.
+- `X-Forwarded-For` is only believed from localhost and Docker networks (`MODELLOCKER_TRUSTED_PROXIES` adds
+  more). Before, anyone reaching the port could fake their address and get around the sign-in rate limit.
+- The HTTP API is described at `/api/openapi.json`. Release images carry an SBOM, build provenance and the MCP
+  registry label. New guides: [reverse proxy](docs/reverse-proxy.md), [dashboards and monitoring](docs/integrations.md),
+  [network connections](docs/privacy.md). A CasaOS app template is in `deploy/casaos/`.
 - **Machines.** List the computers that run your models, by hand or with one command on each
   (`curl …/machines/report.sh | sh`, or `irm …/machines/report.ps1 | iex` on Windows). Fit marks are per machine,
   with a picker in the sidebar, and each model page shows the fit on every machine. Alias profiles are now

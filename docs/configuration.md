@@ -31,6 +31,7 @@ After changing either file, run `docker compose up -d`.
 | `MODELLOCKER_PRUNE`, `_PRUNE_GRACE_DAYS` | `.env` | off, 7 | scheduled pruning ([keeping current](keeping-current.md)) |
 | `MODELLOCKER_REGISTRY_SNAPSHOTS` | `.env` | 14 | daily registry copies kept, 0 = off ([storage](storage.md#if-the-registry-is-lost)) |
 | `MODELLOCKER_UPDATE_CHECK` | `.env` | 1 | look for a new ModelLocker release once a day, 0 = off ([upgrading](upgrading.md)) |
+| `MODELLOCKER_TRUSTED_PROXIES` | `.env` | `127.0.0.1,::1,172.16.0.0/12` | addresses whose `X-Forwarded-For` is believed: add your reverse proxy if it runs on another machine ([reverse proxy](reverse-proxy.md)) |
 | `MODELLOCKER_MAINTENANCE_HOURS` | `.env` | any time | e.g. `2-6`: re-hashing, pruning and snapshots only then ([same machine](same-machine.md)) |
 | `MODELLOCKER_HOST_LIBRARY` | Compose | `MODELLOCKER_MODELS_DIR` | the archive's path on the host, for **This computer** commands |
 | `MODELLOCKER_PASSWORD_HASH` | `modellocker.env` | | enables sign-in; wrap the hash in single quotes ([security](security.md)) |

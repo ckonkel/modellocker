@@ -29,20 +29,17 @@ Until it's in the icon packs, link the file directly:
 
 Once accepted, the short names will be `di:modellocker` (dashboard-icons) and `sh:modellocker` (selfh.st).
 
-## Submissions (drafts, not sent)
+## Submitting to the icon packs
 
-**homarr-labs/dashboard-icons**: via the "Add icon" form at dashboardicons.com/submit, or an issue using the
-icon-request template.
+Both need the repository to be public first.
 
-> **Icon name:** modellocker
-> **Website:** https://github.com/spoisseroux/modellocker
-> **Description:** ModelLocker is a self-hosted archive for open-weight AI models (Ollama, llama.cpp, Hugging
-> Face). MIT-licensed; the icon is the project's own and may be redistributed.
-> **Files:** modellocker.svg (colour), modellocker-light.svg and modellocker-dark.svg (single colour). PNG and
-> WebP at 512×512 attached.
-> **Categories:** AI, self-hosted, storage
+- **dashboard-icons** (`di:` in Glance, Homarr): the form at https://dashboardicons.com/submit, signed in with
+  GitHub. SVG only; they generate PNG and WebP. Send `modellocker.svg` plus `modellocker-light.svg` (for dark
+  backgrounds) and `modellocker-dark.svg` (for light backgrounds).
+- **selfh.st icons** (`sh:` in Glance, Homepage): a request in the repository's GitHub Discussions
+  (https://github.com/selfhst/icons/discussions). Their `-dark` icons are pure black and `-light` pure white, which
+  these are. Suggested text:
 
-**selfhst/icons**: an issue with the "Icon request" template.
-
-> ModelLocker (https://github.com/spoisseroux/modellocker), a self-hosted archive for open-weight AI models.
-> Colour SVG plus `-light` and `-dark` single-colour variants attached, all the project's own artwork under MIT.
+  > ModelLocker (https://github.com/spoisseroux/modellocker), a self-hosted archive for open-weight AI models.
+  > Colour SVG and single-colour `-light` and `-dark` SVGs are in docs/brand/icons, MIT-licensed and the
+  > project's own artwork.

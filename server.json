@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.spoisseroux/modellocker",
+  "title": "ModelLocker",
+  "description": "Search, download and load open-weight AI models from your own self-hosted model archive.",
+  "version": "0.3.0",
+  "websiteUrl": "https://github.com/spoisseroux/modellocker",
+  "repository": {
+    "url": "https://github.com/spoisseroux/modellocker",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/spoisseroux/modellocker:0.3.0",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://localhost:8770/mcp"
+      }
+    }
+  ]
+}

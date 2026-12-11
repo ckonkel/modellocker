@@ -88,4 +88,7 @@ except PermissionError as exc:
              f"can write to (compose sets the user from PUID/PGID; chown the folder to match). See docs/install.md.")
 uvicorn.run(app, host=os.environ.get("MODELLOCKER_LISTEN_HOST", "0.0.0.0"),
             port=int(os.environ.get("MODELLOCKER_LISTEN_PORT", "8080")),
-            proxy_headers=True, forwarded_allow_ips="*")
+            proxy_headers=True,
+            # X-Forwarded-For is believed only from these: a proxy on this host or in Docker by default.
+            # Trusting everyone would let anyone reaching the port fake their IP and dodge the sign-in limit.
+            forwarded_allow_ips=os.environ.get("MODELLOCKER_TRUSTED_PROXIES", "127.0.0.1,::1,172.16.0.0/12"))
