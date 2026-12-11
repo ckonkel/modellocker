@@ -44,7 +44,8 @@ Any other host: point `MODELLOCKER_MODELS_DIR` at the share (an NFS or SMB mount
 
 The default listens on `127.0.0.1` only. To use it from your LAN or tailnet, set `MODELLOCKER_BIND` to that
 address (or `0.0.0.0`), set `MODELLOCKER_PUBLIC_URL=http://nas:8770` so copyable commands use the right host, and
-either set a password ([security](security.md)) or keep the network private.
+either set a password ([security](security.md)) or keep the network private. With Tailscale, see
+[Tailscale](tailscale.md): it can serve it over HTTPS with no port opened.
 
 ## Try it with demo data
 

@@ -13,7 +13,7 @@ then needs the password (signed session cookie, rate-limited login, *Sign out ev
 API keys from the Connect page. Pulls (Ollama, `/hf`, file URLs) stay open on your network unless you set
 `MODELLOCKER_DOWNLOADS=key`; then they need a key too (`Authorization: Bearer ...`).
 
-Without a password, keep the app on localhost or a private network (Tailscale works well), or put a reverse proxy
+Without a password, keep the app on localhost or a private network ([Tailscale](tailscale.md) works well), or put a reverse proxy
 with authentication in front.
 
 ## The container

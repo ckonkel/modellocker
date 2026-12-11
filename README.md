@@ -35,7 +35,8 @@ curl -fsSL https://raw.githubusercontent.com/spoisseroux/modellocker/main/instal
 
 Then open http://localhost:8770. It installs to `~/modellocker`, and running it again upgrades without touching
 your settings. The [install guide](docs/install.md) covers doing it by hand, choosing where models are stored,
-and reaching it from other machines (it only listens on localhost until you change that). Templates for
+and reaching it from other machines (it only listens on localhost until you change that;
+[Tailscale](docs/tailscale.md) is the easy way). Templates for
 **Unraid, TrueNAS SCALE and Synology** are in [deploy/](deploy/).
 
 ## Built to keep models for years
@@ -112,15 +113,6 @@ and reaching it from other machines (it only listens on localhost until you chan
 - **Artifact registries (Artifactory, Nexus)** can proxy Hugging Face, but they're built for company package
   management, not a homelab with a few GPUs.
 
-## How it's built
-
-ModelLocker is written with heavy use of AI coding agents (mostly Claude Code), directed by its maintainer, who
-decides what gets built and runs it at home. Every change runs the test suite (150+ tests
-against fakes of every upstream, no network) in CI. Security-relevant code (sign-in,
-API keys, path handling, the read-only archive) is covered by tests and described in [security](docs/security.md).
-Nothing the app downloads is ever executed. It has no telemetry, and every outside connection it makes is
-listed in [network connections](docs/privacy.md).
-
 ## Upgrading
 
 ```sh
@@ -136,7 +128,7 @@ The registry migrates itself on start and keeps a copy of the old one first. Not
 [Machines](docs/machines.md) · [Sources](docs/sources.md) · [Import](docs/import.md) · [Keeping current](docs/keeping-current.md) ·
 [Storage and backups](docs/storage.md) · [Security](docs/security.md) · [Configuration](docs/configuration.md) ·
 [Harnesses (OpenAI API)](docs/harnesses.md) · [Same machine](docs/same-machine.md) ·
-[Reverse proxy](docs/reverse-proxy.md) · [Dashboards and monitoring](docs/integrations.md) ·
+[Tailscale](docs/tailscale.md) · [Reverse proxy](docs/reverse-proxy.md) · [Dashboards and monitoring](docs/integrations.md) ·
 [Network connections](docs/privacy.md) · [Upgrading](docs/upgrading.md) · [Development](docs/development.md)
 
 ## Contributing

@@ -1,0 +1,27 @@
+# Puts ModelLocker on your tailnet as its own device, with HTTPS: https://modellocker.<your-tailnet>.ts.net
+# Copy next to compose.yaml, put TS_AUTHKEY=... in .env, then:
+#   docker compose -f compose.yaml -f compose.tailscale.yaml up -d
+# Guide: docs/tailscale.md
+services:
+  tailscale:
+    image: tailscale/tailscale:latest
+    hostname: modellocker                      # the device name, and the start of the HTTPS address
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?put TS_AUTHKEY in .env}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "false"
+    volumes:
+      - ./tailscale/state:/var/lib/tailscale
+      - ./tailscale/serve.json:/config/serve.json:ro
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+
+  modellocker:
+    network_mode: service:tailscale            # share the tailnet device's network
+    ports: !reset []                           # reachable only through Tailscale
+    depends_on:
+      - tailscale

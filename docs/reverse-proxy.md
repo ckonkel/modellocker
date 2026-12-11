@@ -70,6 +70,6 @@ ModelLocker's own sign-in and API keys protect those paths already (see [securit
 
 ## On the internet?
 
-ModelLocker is built for a home or office network. To use it from outside, prefer Tailscale or another VPN over
+ModelLocker is built for a home or office network. To use it from outside, prefer [Tailscale](tailscale.md) or another VPN over
 opening it to the internet. Tunnels and CDNs such as Cloudflare's aren't made for multi-gigabyte downloads: check
 their limits and terms before sending model files through them.
