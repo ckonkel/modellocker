@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 import logging
 import re
 from pathlib import PurePosixPath
@@ -343,7 +344,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return {"job_ids": jobs}
 
     @app.get("/model/{model_id}", response_class=HTMLResponse)
-    def model_page(request: Request, model_id: int):
+    def model_page(request: Request, model_id: int, lock: str = ""):
         m = model_or_404(model_id)
         revs = conn.execute("SELECT * FROM revisions WHERE model_id=? ORDER BY downloaded_at DESC", (model_id,)).fetchall()
         files = {r["id"]: conn.execute("SELECT * FROM files WHERE revision_id=? ORDER BY relpath", (r["id"],)).fetchall()
@@ -369,7 +370,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                 "WHERE cm.model_id=? ORDER BY c.name", (model_id,)).fetchall()
         backed = {b["revision_id"]: b["target"] for b in conn.execute(
             "SELECT b.* FROM backups b JOIN revisions r ON r.id=b.revision_id WHERE r.model_id=?", (model_id,))}
-        return render(request, "model.html", fit=fit, fit_all=fit_all, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
+        return render(request, "model.html", lock_note=lock, lock_cooldown=LOCK_COOLDOWN, fit=fit, fit_all=fit_all, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
                       size=size, backed=backed, in_colls=in_colls,
                       ollama_targets=settings.ollama_targets, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs)
 
@@ -400,12 +401,21 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         db.write_manifest(conn, settings.root)
         return back(f"/model/{model_id}")
 
+    LOCK_COOLDOWN = 5   # seconds between lock and unlock, so a double click does not undo itself
+
     @app.post("/model/{model_id}/lock")
     def lock_model(model_id: int, locked: str = Form("1")):
         """Locked: keep this version as it is. No upstream checks, nothing offered as an update."""
         m = model_or_404(model_id)
-        set_lock(m, locked == "1")
-        return back(f"/model/{model_id}")
+        want = locked == "1"
+        if want == (not m["track"]):                                     # already that way: a repeated click
+            return back(f"/model/{model_id}")
+        last = conn.execute("SELECT at FROM events WHERE model_id=? AND kind IN ('locked','unlocked') "
+                            "ORDER BY id DESC LIMIT 1", (model_id,)).fetchone()
+        if last and (datetime.now(timezone.utc) - datetime.fromisoformat(last["at"])).total_seconds() < LOCK_COOLDOWN:
+            return back(f"/model/{model_id}?lock=wait")
+        set_lock(m, want)
+        return back(f"/model/{model_id}?lock={'locked' if want else 'unlocked'}")
 
     def set_lock(m, locked: bool) -> None:
         if locked:

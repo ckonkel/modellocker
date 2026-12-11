@@ -22,3 +22,15 @@ document.querySelectorAll("[data-tabs]").forEach((group) => {
   const btn = want && group.querySelector(`[data-tab="${want}"]`);
   if (btn) btn.click();
 });
+
+// A button that just did something stays disabled for a few seconds, so a double click can't undo it.
+document.querySelectorAll("button[data-cooldown]").forEach((btn) => {
+  const label = btn.querySelector("[data-label]") || btn;
+  const text = label.textContent;
+  let left = parseInt(btn.dataset.cooldown, 10) || 0;
+  const tick = () => {
+    if (left <= 0) { btn.disabled = false; label.textContent = text; return; }
+    btn.disabled = true; label.textContent = `${text} (${left})`; left -= 1; setTimeout(tick, 1000);
+  };
+  tick();
+});

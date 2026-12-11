@@ -276,3 +276,14 @@ table.fit-machines tr.here td { background: var(--accent-soft); }
 /* locked models */
 .pill.locked { color: var(--ink); background: var(--raise); }
 .pill.locked svg { width: 12px; height: 12px; }
+
+/* hover help, used by the lock button */
+.tip-wrap { position: relative; display: inline-flex; }
+.tip { position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; width: 300px; padding: .65rem .8rem;
+  background: var(--ink); color: var(--surface); border-radius: 8px; font-size: .82rem; line-height: 1.45;
+  box-shadow: var(--shadow); opacity: 0; visibility: hidden; transition: opacity .12s ease .25s; pointer-events: none; }
+.tip b { color: inherit; }
+.tip-wrap:hover .tip, .tip-wrap:focus-within .tip { opacity: 1; visibility: visible; }
+.lock-note { font-size: .82rem; color: var(--muted); }
+.lock-note.warn { color: var(--warn); background: none; }
+button[data-cooldown]:disabled { cursor: progress; }

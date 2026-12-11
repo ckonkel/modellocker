@@ -20,9 +20,18 @@
   </div>
   <div class="actions">
     {% if m.status != 'discovered' %}
-    <form method="post" action="/model/{{ m.id }}/lock" class="inline" title="{{ 'Check for updates again' if not m.track else 'Keep this version as it is: no update checks' }}">
+    <form method="post" action="/model/{{ m.id }}/lock" class="inline lock-form">
       <input type="hidden" name="locked" value="{{ '0' if not m.track else '1' }}">
-      <button class="ghost">{{ icon('lock') }} {{ 'Unlock' if not m.track else 'Lock version' }}</button>
+      <span class="tip-wrap">
+        <button class="ghost" aria-describedby="lock-tip" {% if lock_note in ('locked', 'unlocked') %}data-cooldown="{{ lock_cooldown }}"{% endif %}>{{ icon('lock') }} <span data-label>{{ 'Unlock' if not m.track else 'Lock version' }}</span></button>
+        <span class="tip" role="tooltip" id="lock-tip">{% if m.track %}<b>Lock this version.</b> ModelLocker stops checking
+          for updates to this model and never offers one, so what you have stays exactly as it is. Nothing is deleted,
+          and you can unlock it any time.{% else %}<b>Unlock.</b> ModelLocker checks this model for updates again
+          and lists new versions under Updates. Nothing downloads by itself.{% endif %}</span>
+      </span>
+      {% if lock_note == 'locked' %}<span class="lock-note">Locked. It stays at this version.</span>
+      {% elif lock_note == 'unlocked' %}<span class="lock-note">Unlocked. Update checks are back on.</span>
+      {% elif lock_note == 'wait' %}<span class="lock-note warn">Just changed. Wait a few seconds before switching back.</span>{% endif %}
     </form>{% endif %}
     {% if not m.track %}
     {% elif m.upstream_state == 'update-available' %}<a class="btn" href="/model/{{ m.id }}/changes">Review update</a>
