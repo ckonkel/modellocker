@@ -21,6 +21,15 @@
   (mount each folder into the container). {% endif %}Move a revision from its model page; every file is re-hashed at the destination
   before the old copy is removed.</p>
 
+<h2>Integrity checks</h2>
+{% if verify_days %}
+<p>Every file is re-hashed every {{ verify_days }} days and compared with the hash recorded when it was archived, a
+  revision at a time in the background. {{ fixity.fresh or 0 }} of {{ fixity.n }} revision{{ 's' if fixity.n != 1 }} checked
+  in that window{% if fixity.oldest %}; the oldest check was {{ fixity.oldest[:10] }}{% endif %}.</p>
+{% else %}<p>Scheduled checks are off (<code>MODELLOCKER_VERIFY_DAYS=0</code>). Re-verify revisions from their model page.</p>{% endif %}
+{% if fixity.bad %}<p class="error">{{ fixity.bad }} revision{{ 's are' if fixity.bad != 1 else ' is' }} damaged. Their model pages
+  say which files; restore them from an off-site copy or download them again.</p>{% endif %}
+
 <h2>Off-site copy</h2>
 {% if s3 %}
 <p><code>{{ s3 }}</code> · {{ backed[0] }} revision{{ 's' if backed[0] != 1 }} backed up ({{ backed[1]|human }}){% if s3_auto %} · new revisions are backed up automatically{% endif %}.</p>

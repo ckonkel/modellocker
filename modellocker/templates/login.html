@@ -8,7 +8,7 @@
 </head>
 <body class="login">
 <main class="login-box">
-  <div class="brand"><img class="logo" src="/static/logo.svg" alt=""> ModelLocker</div>
+  <div class="brand"><img class="logo" src="/static/logo.svg" alt=""><span class="wordmark">{% include "_wordmark.svg" %}</span></div>
   {% if not auth_on %}<p>Sign-in is off. <a href="/">Open the library</a>.</p>{% else %}
   <form method="post" action="/login" class="stack">
     <input type="hidden" name="next" value="{{ next }}">

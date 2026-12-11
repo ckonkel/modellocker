@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 import re
 from pathlib import PurePosixPath
@@ -963,7 +963,13 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     def storage_page(request: Request, error: str = ""):
         from . import storage as storagemod
         backed = conn.execute("SELECT COUNT(*), COALESCE(SUM(bytes),0) FROM backups").fetchone()
-        return render(request, "storage.html", usage=prune.usage(conn, settings),
+        fixity = conn.execute(
+            "SELECT COUNT(*) AS n, SUM(CASE WHEN last_verified >= ? THEN 1 ELSE 0 END) AS fresh, "
+            "MIN(COALESCE(last_verified, downloaded_at)) AS oldest, "
+            "(SELECT COUNT(*) FROM revisions WHERE status='corrupt') AS bad FROM revisions WHERE status='present'",
+            ((datetime.now(timezone.utc) - timedelta(days=settings.verify_days or 36500)).replace(microsecond=0).isoformat(),)
+        ).fetchone()
+        return render(request, "storage.html", fixity=fixity, verify_days=settings.verify_days, usage=prune.usage(conn, settings),
                       locations=storagemod.usage_by_location(settings, conn), s3=settings.s3_url, s3_auto=settings.s3_auto,
                       backed=backed,
                       cands=prune.candidates(conn, settings.keep_revisions), keep=settings.keep_revisions, error=error,

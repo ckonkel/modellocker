@@ -571,7 +571,8 @@ def verify_revision(settings: Settings, conn: sqlite3.Connection, revision_id: i
             bad.append(f["relpath"])
     if bad:
         conn.execute("UPDATE revisions SET status='corrupt' WHERE id=?", (revision_id,))
-        db.event(conn, "corrupt", f"{rev['path']}: {', '.join(bad)}", rev["model_id"])
+        db.event(conn, "corrupt", f"{rev['path']}: damaged or missing on disk: {', '.join(bad)}. Restore it from "
+                 "an off-site copy or download it again.", rev["model_id"])
         return f"CORRUPT: {', '.join(bad)}"
     conn.execute("UPDATE revisions SET status='present', last_verified=? WHERE id=?", (db.now(), revision_id))
     return "verified ok"

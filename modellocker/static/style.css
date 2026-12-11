@@ -287,3 +287,5 @@ table.fit-machines tr.here td { background: var(--accent-soft); }
 .lock-note { font-size: .82rem; color: var(--muted); }
 .lock-note.warn { color: var(--warn); background: none; }
 button[data-cooldown]:disabled { cursor: progress; }
+.brand .wordmark { display: inline-flex; color: var(--ink); }
+.brand .wordmark svg { height: 12.5px; width: auto; display: block; }

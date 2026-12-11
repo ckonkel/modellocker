@@ -171,6 +171,24 @@ def requeue_interrupted(conn) -> int:
                         (db.now(),)).rowcount
 
 
+def queue_fixity(conn, days: int, now: datetime | None = None) -> int | None:
+    """Queue a re-hash of the revision checked longest ago, if it is older than `days`. One at a time, so the
+    whole archive is re-read gradually and downloads are never held up for long. -> job id or None."""
+    if days <= 0:
+        return None
+    if conn.execute("SELECT 1 FROM jobs WHERE kind='verify' AND status IN ('queued','running')").fetchone():
+        return None
+    cutoff = ((now or datetime.now(timezone.utc)) - timedelta(days=days)).replace(microsecond=0).isoformat()
+    rev = conn.execute("SELECT id, model_id FROM revisions WHERE status='present' AND "
+                       "COALESCE(last_verified, downloaded_at, '') < ? ORDER BY COALESCE(last_verified, downloaded_at, '') "
+                       "LIMIT 1", (cutoff,)).fetchone()
+    if rev is None:
+        return None
+    return conn.execute("INSERT INTO jobs(kind, model_id, revision_id, requested_revision, params, created_at, updated_at) "
+                        "VALUES ('verify',?,?,'','{\"scheduled\": true}',?,?)",
+                        (rev["model_id"], rev["id"], db.now(), db.now())).lastrowid
+
+
 def watch_due(conn, hours: int) -> bool:
     last = db.kv_get(conn, "last_watch")
     if not last:
@@ -222,6 +240,8 @@ class Worker(threading.Thread):
                         db.event(conn, "snapshot-failed", f"registry snapshot failed: {exc}")
                 elif policies.prune_due(conn, self.settings):
                     policies.prune_plan(conn, self.settings)
+                elif queue_fixity(conn, self.settings.verify_days):
+                    continue
             except Exception:
                 log.exception("worker loop error")
                 time.sleep(30)

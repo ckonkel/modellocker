@@ -6,8 +6,9 @@
 </p>
 
 <p align="center">
-  <b>Your own verified archive of open-weight AI models.</b><br>
-  Pinned, checksummed, and served to Ollama, llama.cpp, Hugging Face tools and agents from your own server.
+  <b>Download AI models once. Keep them for good.</b><br>
+  A self-hosted archive for open-weight models: verified, read-only copies on your own disks, ready for Ollama,
+  llama.cpp, Hugging Face tools and agents.
 </p>
 
 <p align="center">
@@ -16,10 +17,11 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
-Models disappear. Repos get deleted, gated or relicensed, and "latest" quietly changes under you. ModelLocker keeps
-your own copy: every file is pinned to an upstream commit, checked against the publisher's SHA-256, and stored
-read-only. It runs as one small container next to your NAS, shows what fits your GPU and how each model scores,
-and lets every machine on your network load models from it instead of the internet.
+Models disappear. Repos get deleted, gated, relicensed or rewritten, and "latest" quietly changes under you. If you
+want a model next year, the only copy you can count on is your own. ModelLocker keeps it: every file is pinned to
+an upstream commit, checked against the publisher's SHA-256, stored read-only, and re-checked on a schedule so disk
+damage can't hide. It runs as one small container on your NAS or server, and every machine on your network loads
+models from it instead of the internet.
 
 ![The library](docs/library.png)
 
@@ -35,6 +37,19 @@ Then open http://localhost:8770. It installs to `~/modellocker`, and running it 
 your settings. The [install guide](docs/install.md) covers doing it by hand, choosing where models are stored,
 and reaching it from other machines (it only listens on localhost until you change that). Templates for
 **Unraid, TrueNAS SCALE and Synology** are in [deploy/](deploy/).
+
+## Built to keep models for years
+
+- **Exact copies.** Each revision is pinned to an upstream commit and every file is hashed on arrival. The model
+  card, license, config, tokenizer and chat template are kept with the weights.
+- **Checked, not just stored.** Files are made read-only, and every file is re-hashed every 90 days. Damage is
+  reported with the exact file and how to fix it.
+- **Lock what matters.** A locked model is never checked for updates or offered one: it stays the version you chose.
+- **Survives upstream.** When a repo is deleted, gated or changes license, you're told, and your copy stays.
+- **Readable without ModelLocker.** Plain folders of the original files, each with a JSON manifest of hashes and
+  sources. The registry can be rebuilt from the folders alone.
+- **More than one copy.** Several storage locations with verified moves, and off-site backups to any S3-compatible
+  storage.
 
 ## What it does
 

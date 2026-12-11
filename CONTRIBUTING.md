@@ -25,8 +25,8 @@ Agents are welcome. [AGENTS.md](AGENTS.md) has the map, the commands and the hou
 most other agents read it automatically. You are still responsible for what you submit: run the tests, read the
 diff, and say in the pull request if an agent wrote most of it.
 
-Maintainers can mention `@claude` in an issue or pull request to have Claude answer, review or push a fix, and
-pull requests from branches in this repository get an automatic review.
+Maintainers can mention `@claude` in an issue or pull request to have Claude answer, review or push a fix, or add
+the `claude-review` label to a pull request for a review. Only maintainers can start either.
 
 ## Pull requests
 

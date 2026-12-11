@@ -176,3 +176,27 @@ def test_lock_when_adding(client):
                follow_redirects=False)
     assert r.status_code == 303
     assert conn.execute("SELECT track FROM models WHERE repo_id='org/Other'").fetchone()[0] == 0
+
+
+def test_scheduled_integrity_checks(env):
+    from datetime import datetime, timedelta, timezone
+    from modellocker import worker
+    s, conn, api = env
+    archive(s, conn, api)
+    rev = conn.execute("SELECT * FROM revisions").fetchone()
+    assert worker.queue_fixity(conn, 90) is None                          # just downloaded: not due
+    later = datetime.now(timezone.utc) + timedelta(days=91)
+    job = worker.queue_fixity(conn, 90, now=later)
+    assert job and worker.queue_fixity(conn, 90, now=later) is None      # one at a time
+    assert worker.queue_fixity(conn, 0, now=later) is None               # 0 = off
+    assert run_next(s, conn, api)["status"] == "done"
+    assert conn.execute("SELECT last_verified FROM revisions WHERE id=?", (rev["id"],)).fetchone()[0] >= rev["last_verified"]
+    # damage a file: the next check marks the revision damaged and says what to do
+    conn.execute("UPDATE revisions SET last_verified='2000-01-01T00:00:00+00:00' WHERE id=?", (rev["id"],))
+    path = next(p for p in (s.root / rev["path"]).iterdir() if p.suffix == ".gguf")
+    path.chmod(0o644)
+    path.write_bytes(b"bit rot")
+    worker.queue_fixity(conn, 90)
+    run_next(s, conn, api)
+    assert conn.execute("SELECT status FROM revisions WHERE id=?", (rev["id"],)).fetchone()[0] == "corrupt"
+    assert "off-site copy" in conn.execute("SELECT detail FROM events WHERE kind='corrupt'").fetchone()[0]

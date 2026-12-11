@@ -1,6 +1,7 @@
 # Mention @claude in an issue, a pull request or a review comment to have Claude Code answer, review or push a
-# fix. Only people with write access can trigger it. Needs the CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret
-# (run /install-github-app in Claude Code to set it up).
+# fix. Only the owner, members and collaborators can trigger it (checked here and again by the action), so nobody
+# else can spend the account's usage. Needs the CLAUDE_CODE_OAUTH_TOKEN (your Claude plan) or ANTHROPIC_API_KEY
+# (API billing) secret: run /install-github-app in Claude Code to set it up.
 name: claude
 on:
   issue_comment:
@@ -10,20 +11,27 @@ on:
   pull_request_review:
     types: [submitted]
   issues:
-    types: [opened, assigned]
+    types: [opened]
 permissions:
   contents: write
   pull-requests: write
   issues: write
   id-token: write
   actions: read
+concurrency:
+  group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
 jobs:
   claude:
     if: |
-      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
-      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
-      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
-      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
+      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
+      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.review.author_association)) ||
+      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -42,4 +50,5 @@ jobs:
           additional_permissions: |
             actions: read
           claude_args: |
+            --max-turns 40
             --allowedTools "Bash(pytest:*),Bash(python -m pytest:*),Bash(ruff:*),Bash(git:*),Bash(python -m modellocker:*)"

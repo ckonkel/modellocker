@@ -109,6 +109,7 @@ class Settings:
     notify_url: str | None = None
     watch_authors: list[str] = field(default_factory=list)
     watch_interval_hours: int = 24 * 7
+    verify_days: int = 90                   # re-hash every archived file this often (0 = never)
     evals: str = "published"              # default eval mode; a model can override it
     runner_name: str = "your PC"          # the machine models are meant to run on
     runner_vram_gb: float = 12.8
@@ -155,6 +156,7 @@ class Settings:
             notify_url=os.environ.get("MODELLOCKER_NOTIFY_URL") or None,
             watch_authors=authors,
             watch_interval_hours=_int("MODELLOCKER_WATCH_HOURS", 24 * 7),
+            verify_days=_int("MODELLOCKER_VERIFY_DAYS", 90),
             evals=_choice("MODELLOCKER_EVALS", EVAL_MODES, "published"),
             runner_name=os.environ.get("MODELLOCKER_RUNNER_NAME", "").strip() or "your PC",
             runner_vram_gb=_float("MODELLOCKER_RUNNER_VRAM_GB", 12),

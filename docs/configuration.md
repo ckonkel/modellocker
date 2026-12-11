@@ -35,6 +35,7 @@ After changing either file, run `docker compose up -d`.
 | `MODELLOCKER_CAP_GB` | `modellocker.env` | 1000 | downloads stop before the archive passes this size |
 | `MODELLOCKER_KEEP_REVISIONS` | `modellocker.env` | 2 | revisions kept per model before pruning is suggested |
 | `MODELLOCKER_WATCH_HOURS` | `modellocker.env` | 168 | how often to check upstream for changes |
+| `MODELLOCKER_VERIFY_DAYS` | `modellocker.env` | 90 | re-hash every archived file this often to catch disk damage; 0 turns it off |
 | `MODELLOCKER_WATCH_AUTHORS` | `modellocker.env` | | Hugging Face orgs whose new releases show under Discovered |
 | `MODELLOCKER_NOTIFY_URL` | `modellocker.env` | | incoming webhook for the weekly summary (Slack, Discord, Mattermost) |
 | `HF_TOKEN`, `CIVITAI_TOKEN` | `modellocker.env` | | for gated repos and some Civitai files |

@@ -13,10 +13,12 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
   argument on `search_library` ([docs](docs/machines.md)).
 - **Aliases page redesigned**: one card per alias, a row per machine with its Ollama command and URL, and a plain
   description of how it stays current.
+- **Scheduled integrity checks.** Every archived file is re-hashed every 90 days (`MODELLOCKER_VERIFY_DAYS`), one
+  revision at a time in the background. Damage marks the revision and says which files; **Storage** shows progress.
 - **Lock a model** to keep the version you have: no upstream checks and never offered an update. One button on
   the model page, a checkbox when adding (also in Explore), and `lock` on the MCP `add_model` tool plus a new
   `lock_model` tool. Replaces the *Check upstream weekly* checkbox.
-- **New logo**, and the display name is now ModelLocker.
+- **New logo and wordmark**, and the display name is now ModelLocker.
 - **Renamed to ModelLocker** (was ai-library): the package, command, image, settings (`MODELLOCKER_*`) and
   per-revision manifest (`modellocker-manifest.json`). Import and `rebuild` still read the old `ai-library-manifest.json`.
 - **The registry can be recovered.** Daily snapshots of the registry go next to the models (and to S3 when it is
