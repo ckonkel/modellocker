@@ -9,6 +9,8 @@ harness ──/v1──▶ ModelLocker ──▶ model server on a machine ─�
                  picks a machine   LM Studio, vLLM
 ```
 
+![Harness setup on the Connect page](screenshots/harnesses.png)
+
 ModelLocker doesn't run models. It knows what you have and which computer can run it; the model server on that
 computer does the inference. Nothing is downloaded from the internet: the model server loads from the archive.
 

@@ -5,3 +5,8 @@ data/
 __pycache__/
 .pytest_cache/
 *.egg-info/
+tools/media/work/
+tools/media/out/
+tools/media/video/node_modules/
+tools/media/video/public/
+tools/media/video/out/

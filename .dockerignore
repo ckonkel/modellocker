@@ -7,3 +7,4 @@ data
 docs
 **/__pycache__
 **/.pytest_cache
+tools/media

@@ -207,7 +207,7 @@ dl.facts dd.mono { font-family: var(--mono); }
 .stackform .row2 > * { flex: 1; min-width: 0; }
 
 /* use-it panel: tabs + copyable commands */
-.tabs { display: flex; gap: .2rem; border-bottom: 1px solid var(--line); margin: -.2rem 0 .8rem; overflow-x: auto; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0 .2rem; border-bottom: 1px solid var(--line); margin: -.2rem 0 .8rem; }
 .tabs button { background: none; color: var(--muted); border: 0; border-bottom: 2px solid transparent; border-radius: 0;
   padding: .45rem .7rem; font-weight: 550; }
 .tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
@@ -473,7 +473,8 @@ details.fitmore summary { cursor: pointer; color: var(--muted); }
 .way span { font-size: .8rem; color: var(--muted); }
 @media (max-width: 900px) { .ways { grid-template-columns: 1fr; } }
 .use-head > span:first-child { white-space: nowrap; }
-.use-head .sub { text-align: right; }
+.panel h3.use-head { display: block; }
+.panel h3.use-head .sub { display: block; text-align: left; font-weight: 400; font-size: .82rem; margin-top: .2rem; }
 
 /* theme switch */
 .theme { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; margin-top: .7rem; }
