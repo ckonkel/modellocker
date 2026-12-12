@@ -9,7 +9,8 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1b1d" media="(prefers-color-scheme: dark)">
-<script>try { const r = document.documentElement, t = localStorage.getItem("ml-theme"), a = localStorage.getItem("ml-accent");
+<script>document.documentElement.style.setProperty("--ml-spin", -(Date.now() % 12000) + "ms");   /* the logo turns on the clock, so it carries on across pages */
+try { const r = document.documentElement, t = localStorage.getItem("ml-theme"), a = localStorage.getItem("ml-accent");
   if (t === "light" || t === "dark") r.dataset.theme = t;
   if ({{ ACCENTS|tojson }}.includes(a)) r.dataset.accent = a;
   if (a === "custom") { const c = JSON.parse(localStorage.getItem("ml-accent-custom") || "null");

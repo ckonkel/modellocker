@@ -55,8 +55,8 @@
   <button type="button" class="note-x" aria-label="Dismiss until there are more" title="Dismiss until there are more">{{ icon('x') }}</button></p>
 <script>try { const n = document.getElementById("disc-note"); if (localStorage.getItem("ml-disc-dismissed") === n.dataset.key) n.hidden = true; } catch (_) {}</script>{% endif %}
 
-{% macro avatar(m, size='') -%}{% set lg = logo_of(m) -%}
-<span class="avatar {{ size }}" title="{{ lg.name }}">{% if lg.url %}<img src="{{ lg.url }}" alt="" loading="lazy">{% else %}<span class="mono">{{ lg.initials }}</span>{% endif %}</span>
+{% macro avatar(m, size='', eager=false) -%}{% set lg = logo_of(m) -%}
+<span class="avatar {{ size }}" title="{{ lg.name }}">{% if lg.url %}<img src="{{ lg.url }}" alt=""{% if not eager %} loading="lazy"{% endif %}>{% else %}<span class="mono">{{ lg.initials }}</span>{% endif %}</span>
 {%- endmacro %}
 {% macro seal(m) -%}
 {% if m.ncorrupt %}<span class="seal bad" title="A file no longer matches its SHA-256. Open the model to repair it.">{{ icon('shield') }} damaged</span>
@@ -74,7 +74,7 @@
   {% set k = kind_of(m.category) %}
   <a class="mcard" href="/model/{{ m.id }}" style="--k: {{ k.color }}">
     {% if not m.track %}<span class="lockmark" title="Locked: this version is kept, no update checks" aria-label="Locked">{{ icon('lock') }}</span>{% endif %}
-    <div class="mtop">{{ avatar(m) }}
+    <div class="mtop">{{ avatar(m, '', loop.index <= 12) }}
       <div class="who"><div class="org">{{ source_org(m.source, m.repo_id) }}</div><div class="name">{{ m.name }}</div></div>
     </div>
     <div class="specs"><span class="kind">{{ icon(k.icon) }}{{ k.label }}{% if k.sub %} · {{ k.sub }}{% endif %}</span></div>
@@ -99,7 +99,7 @@
   <tbody>
   {% for m in models %}{% set f = fits[m.id] %}{% set b = benches[m.id] %}
     <tr>
-      <td class="model"><div class="mrow">{{ avatar(m, 'sm') }}<div><a href="/model/{{ m.id }}"><div class="nm">{{ m.name }}{% if not m.track %} <span class="lockmark-sm" title="Locked: this version is kept, no update checks" aria-label="Locked">{{ icon('lock') }}</span>{% endif %}</div></a>
+      <td class="model"><div class="mrow">{{ avatar(m, 'sm', loop.index <= 16) }}<div><a href="/model/{{ m.id }}"><div class="nm">{{ m.name }}{% if not m.track %} <span class="lockmark-sm" title="Locked: this version is kept, no update checks" aria-label="Locked">{{ icon('lock') }}</span>{% endif %}</div></a>
         {% set up = upstream_url(m.source, m.repo_id) %}
         <div class="org">{% if up %}<a class="muted" href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ source_label(m.source, m.repo_id) }} ↗</a>{% else %}{{ source_label(m.source, m.repo_id) }}{% endif %}</div>
         {% if m.notes %}<div class="desc" title="{{ m.notes }}">{{ m.notes }}</div>{% endif %}

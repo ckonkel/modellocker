@@ -73,4 +73,4 @@ def test_first_frame_is_never_unstyled(lib):
     assert "body { visibility: hidden; }" in page
     assert 'class="logo" width="26" height="26"' in page and 'width="103" height="12.5"' in page
     css = lib["c"].get("/static/style.css").text
-    assert "body { visibility: visible; }" in css
+    assert "body { visibility: visible; }" in css and "font-display: swap" not in css
