@@ -39,6 +39,9 @@ FIELDS = [
           "General", choices=tuple(EVAL_MODES)),
     Field("MODELLOCKER_PICTURES", "fetch_pictures", "bool", "Publisher logos",
           "Fetch each publisher's logo once and keep it in the archive.", "General"),
+    Field("MODELLOCKER_HINTS", "hints", "bool", "Explain terms",
+          "Dotted-underlined words like Q4_K_M, Offload or mmproj show what they mean when you hover or tap them.",
+          "General"),
     Field("MODELLOCKER_UPDATE_CHECK", "update_check", "bool", "Check for new ModelLocker versions",
           "Once a day, from GitHub. Nothing about your library is sent.", "General"),
 

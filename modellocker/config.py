@@ -137,6 +137,7 @@ class Settings:
     fetch_pictures: bool = True             # publisher logos, stored in <library>/assets
     starter_list: Path | None = STARTER_LIST  # vetted models offered on /starter
     update_check: bool = True               # look for a newer ModelLocker once a day
+    hints: bool = True                      # tooltips that explain jargon (quants, fit, file types)
     host_library: str = ""                  # where /library is on the host, for tools running on the same computer
     maintenance_hours: tuple[int, int] | None = None   # (start, end) local hours for re-hashing, pruning, snapshots
     evals: str = "published"              # default eval mode; a model can override it
@@ -188,6 +189,7 @@ class Settings:
             verify_days=_int("MODELLOCKER_VERIFY_DAYS", 90),
             fetch_pictures=_bool("MODELLOCKER_PICTURES", True),
             update_check=_bool("MODELLOCKER_UPDATE_CHECK", True),
+            hints=_bool("MODELLOCKER_HINTS", True),
             host_library=os.environ.get("MODELLOCKER_HOST_LIBRARY", "").strip().rstrip("/"),
             maintenance_hours=_hours(os.environ.get("MODELLOCKER_MAINTENANCE_HOURS", "")),
             starter_list=Path(os.environ["MODELLOCKER_STARTER_LIST"]) if os.environ.get("MODELLOCKER_STARTER_LIST") else STARTER_LIST,

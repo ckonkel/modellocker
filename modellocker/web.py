@@ -23,7 +23,7 @@ from . import __version__
 from .config import CATEGORIES, EVAL_MODES, STATUSES, VARIANTS, Settings
 from .worker import Worker
 from . import benchmarks as benchmod
-from . import appsettings
+from . import appsettings, glossary
 from . import evals as evalmod
 from . import ollama as ollamamod
 from . import serve
@@ -151,7 +151,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                  SOURCE_NAMES=sources.NAMES, LOCATIONS=list(settings.all_locations()),
                                  S3_ON=bool(settings.s3_url))
     templates.env.globals.update(kind_of=visualsmod.kind, logo_of=lambda m: visualsmod.logo(conn, m),
-                                 ago=ago, when=when,
+                                 ago=ago, when=when, term=lambda key, text=None: glossary.term(lambda: settings.hints, key, text),
                                  machines_configured=lambda: conn.execute(
                                      "SELECT 1 FROM machines WHERE source!='settings'").fetchone() is not None,
                                  specs_of=lambda m: visualsmod.specs(conn, m))
@@ -312,7 +312,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         everything = conn.execute(sql + " ORDER BY m.name").fetchall()
         here = runner_for(request)
         fits = {m["id"]: model_fit(m, here) for m in everything}
-        fitcount = {"gpu": 0, "offload": 0}
+        fitcount = {"gpu": 0, "offload": 0, "no": 0}
         tops: dict[str, int] = {}
         for m in everything:
             tops[m["category"].split("/")[0]] = tops.get(m["category"].split("/")[0], 0) + 1
@@ -357,7 +357,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
 
     @app.get("/add", response_class=HTMLResponse)
     def add_form(request: Request, error: str = ""):
-        return render(request, "add.html", error=error)
+        return render(request, "add.html", error=error, HF_TOKEN_SET=bool(settings.hf_token),
+                      CIVITAI_TOKEN_SET=bool(settings.civitai_token))
 
     def add_model(source: str, category: str, include_patterns: str = "", variant: str = "", priority: str = "normal",
                   notes: str = "", download_now: bool = True, revision: str = "", lock: bool = False) -> int:
@@ -1180,8 +1181,13 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
 
     @app.get("/discovered", response_class=HTMLResponse)
     def discovered_page(request: Request):
-        rows = conn.execute("SELECT * FROM models WHERE status='discovered' ORDER BY created_at DESC").fetchall()
-        return render(request, "discovered.html", rows=rows)
+        rows = [dict(m) for m in conn.execute("SELECT * FROM models WHERE status='discovered' ORDER BY created_at DESC")]
+        for m in rows:
+            looks_llm = re.search(r"gguf|instruct|-it\b|chat|coder|qwen|llama|mistral|gemma|glm|deepseek|kimi|phi-?\d",
+                                  m["repo_id"].lower())
+            gguf_tag = ["gguf"] if looks_llm else []
+            m["guess"] = m["category"] if m["category"] != "other" else exploremod.guess_category(m["repo_id"], None, gguf_tag)
+        return render(request, "discovered.html", rows=rows, watching=bool(settings.watch_authors))
 
     @app.get("/jobs", response_class=HTMLResponse)
     def jobs_page(request: Request):

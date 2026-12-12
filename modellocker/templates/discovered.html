@@ -1,27 +1,23 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Discovered{% endblock %}
 {% block body %}
-<h1>Discovered</h1>
-<p class="hint">New repos from watched authors. Nothing here is downloaded until you approve it.</p>
-{% if not rows %}<p class="empty">Nothing new.</p>{% else %}
-<table>
-  <thead><tr><th>Repo</th><th>Found</th><th>Approve into</th><th></th></tr></thead>
-  {% for m in rows %}
-  <tr>
-    <td><a href="https://huggingface.co/{{ m.repo_id }}" target="_blank" rel="noreferrer noopener">{{ m.repo_id }}</a></td>
-    <td class="sub">{{ m.created_at[:10] }}</td>
-    <td>
-      <form method="post" action="/add" class="inline">
-        <input type="hidden" name="source" value="{{ m.repo_id }}">
-        <select name="category">{% for c in CATEGORIES %}<option>{{ c }}</option>{% endfor %}</select>
-        <input name="include_patterns" placeholder="*Q4_K_M*.gguf" size="14">
-        <label class="check"><input type="checkbox" name="download_now" value="1"> download</label>
-        <button>Approve</button>
-      </form>
-    </td>
-    <td><form method="post" action="/model/{{ m.id }}/dismiss"><button class="ghost">Dismiss</button></form></td>
-  </tr>
+<div class="page-head"><div>
+  <h1>Discovered</h1>
+  <p class="lede">New models from the publishers you watch (<a href="/settings">Settings</a>). Nothing is downloaded
+    until you open one and pick what to keep.</p>
+</div></div>
+{% if not rows %}<p class="empty">Nothing new.{% if not watching %} Add publishers to watch in <a href="/settings">Settings</a>.{% endif %}</p>{% else %}
+<div class="drows">
+  {% for m in rows %}{% set k = kind_of(m.guess) %}
+  <div class="drow" data-row style="--k: {{ k.color }}">
+    <a class="dname" href="/explore/{{ m.repo_id }}"><span class="org">{{ m.repo_id.split('/')[0] }}/</span>{{ m.repo_id.split('/', 1)[1] }}</a>
+    <span class="kind" title="Guessed from the repo; you can change it when you add it">{{ icon(k.icon) }}{{ k.label }}{% if k.sub %} · {{ k.sub }}{% endif %}</span>
+    <span class="sub">{{ ago(m.created_at) }}</span>
+    <a class="btn small" href="/explore/{{ m.repo_id }}">Review</a>
+    <form method="post" action="/model/{{ m.id }}/dismiss" data-inline><button class="ghost small" title="Hide it; it won't be suggested again">Dismiss</button></form>
+  </div>
   {% endfor %}
-</table>
+</div>
 {% endif %}
 {% endblock %}

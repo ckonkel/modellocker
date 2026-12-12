@@ -7,11 +7,17 @@
     <h1>{{ d.repo.split('/')[1] }}</h1>
     <p class="lede"><a href="https://huggingface.co/{{ d.repo }}" target="_blank" rel="noreferrer noopener">{{ d.repo }} ↗</a>
       · {{ d.pipeline or 'no task tag' }}{% if d.license %} · {{ d.license }}{% endif %} · {{ '{:,}'.format(d.downloads) }} downloads
-      {% if d.gated %}<span class="pill">gated: accept the license on Hugging Face and set HF_TOKEN</span>{% endif %}</p>
+</p>
   </div>
   {% if d.in_library %}<a class="btn ghost" href="/model/{{ d.in_library }}">Open in library</a>{% endif %}
 </div>
 
+{% if d.gated %}
+<p class="note warn" role="alert"><b>This model is gated.</b> Accept its license on
+  <a href="https://huggingface.co/{{ d.repo }}" target="_blank" rel="noreferrer noopener">Hugging Face</a>{% if not HF_TOKEN_SET %},
+  then add a Hugging Face token on <a href="/connect#sources">Connect</a>: without one the download will fail{% else %}
+  with the account your token belongs to, or the download will fail{% endif %}.</p>
+{% endif %}
 <form method="post" action="/add" class="explore-pick">
   <input type="hidden" name="source" value="huggingface.co/{{ d.repo }}/tree/{{ d.sha }}">
   <input type="hidden" name="download_now" value="1">
@@ -21,16 +27,16 @@
     <h2>{{ 'Pick a quant' if d.kind == 'gguf' else 'Files' }}</h2>
     {% if not d.variants %}<p class="empty">This repo has no weight files.</p>{% else %}
     <table class="list pick">
-      <thead><tr><th></th><th>{{ 'Quant' if d.kind == 'gguf' else 'Set' }}</th><th class="num">Size</th><th>On {{ RUNNER }}</th><th></th></tr></thead>
+      <thead><tr><th></th><th>{{ term('quant', 'Quant') if d.kind == 'gguf' else 'Set' }}</th><th class="num">Size</th><th>On {{ RUNNER }}</th><th></th></tr></thead>
       <tbody>
       {% for v in d.variants %}
       <tr class="{{ 'rec' if v.recommended }}">
         <td><input type="radio" name="include_patterns" value="{{ v.files|join(', ') if v.files else '' }}" id="v{{ loop.index }}" {{ 'checked' if v.recommended }} required></td>
-        <td><label for="v{{ loop.index }}"><b>{{ v.label }}</b>{% if v.shards > 1 and d.kind == 'gguf' %} <span class="muted">{{ v.shards }} shards</span>{% endif %}
-          {% if v.recommended %}<span class="pill ok">best fit</span>{% endif %}</label></td>
+        <td><label for="v{{ loop.index }}"><b>{{ term('quant:' ~ v.label, v.label) if d.kind == 'gguf' else v.label }}</b>{% if v.shards > 1 and d.kind == 'gguf' %} <span class="muted">{{ term('shards', v.shards ~ ' shards') }}</span>{% endif %}
+          {% if v.recommended %}<span class="pill ok">{{ term('best-fit', 'best fit') }}</span>{% endif %}</label></td>
         <td class="num">{{ v.size|human }}</td>
-        <td><span class="pill fit-badge fit-{{ v.level }}">{{ {'gpu': 'GPU', 'offload': 'Offload', 'no': 'Too big'}[v.level] }}</span></td>
-        <td>{% if v.first %}<a href="?peek_file={{ v.first|urlencode }}&category={{ d.category }}" class="muted">peek</a>{% endif %}</td>
+        <td><span class="pill fit-badge fit-{{ v.level }}">{{ term(v.level, {'gpu': 'GPU', 'offload': 'With RAM', 'no': 'Too big'}[v.level]) }}</span></td>
+        <td>{% if v.first %}<a href="?peek_file={{ v.first|urlencode }}&category={{ d.category }}" class="muted">{{ term('peek', 'peek') }}</a>{% endif %}</td>
       </tr>
       {% endfor %}
       </tbody>
@@ -38,9 +44,9 @@
     {% endif %}
     {% if d.projectors %}
     <label class="check"><input type="checkbox" name="projector" value="{{ d.projectors[0].file }}" checked>
-      Include the vision projector <code>{{ d.projectors[0].file }}</code> ({{ d.projectors[0].size|human }})</label>
+      Include the {{ term('mmproj', 'vision projector') }} <code>{{ d.projectors[0].file }}</code> ({{ d.projectors[0].size|human }})</label>
     {% endif %}
-    <p class="hint">Model cards, licenses, configs and tokenizers always come along. The download is pinned to commit <code>{{ d.sha[:12] }}</code>.</p>
+    <p class="hint">Model cards, licenses, configs and tokenizers always come along. The download is pinned to {{ term('commit', 'commit') }} <code>{{ d.sha[:12] }}</code>.</p>
   </section>
   </div>
   <aside>
@@ -48,7 +54,7 @@
       <h3>Add to library</h3>
       <label>Category <select name="category">{% for c in CATEGORIES %}<option {{ 'selected' if c == d.category }}>{{ c }}</option>{% endfor %}</select></label>
       <label>Notes <textarea name="notes" rows="2" placeholder="Why it's here"></textarea></label>
-      <label class="check"><input type="checkbox" name="lock" value="1"> Lock this version (no update checks)</label>
+      <label class="check"><input type="checkbox" name="lock" value="1"> {{ term('lock', 'Lock this version') }} (no update checks)</label>
       <button {{ 'disabled' if not d.variants }}>Download</button>
     </section>
     {% if peek %}
@@ -58,8 +64,8 @@
       <dl class="facts">
         <dt>Architecture</dt><dd>{{ peek.architecture or '?' }}</dd>
         <dt>Parameters</dt><dd>{{ peek.parameter_size or '?' }}</dd>
-        <dt>Quant</dt><dd>{{ peek.file_type or '?' }}</dd>
-        <dt>Context</dt><dd>{{ '{:,}'.format(peek.context_length) if peek.context_length else '?' }}</dd>
+        <dt>{{ term('quant', 'Quant') }}</dt><dd>{{ peek.file_type or '?' }}</dd>
+        <dt>{{ term('context', 'Context') }}</dt><dd>{{ '{:,}'.format(peek.context_length) if peek.context_length else '?' }}</dd>
         <dt>Chat template</dt><dd>{{ 'yes' if peek.chat_template else 'no' }}</dd>
       </dl>
       <p class="hint">Read from the first {{ peek.read_bytes|human }} of the file, nothing downloaded.</p>

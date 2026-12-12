@@ -117,3 +117,38 @@ document.querySelectorAll("[data-theme-switch]").forEach((group) => {
   });
   show();
 });
+
+// Actions without a page load. A form with data-inline posts in the background and removes its [data-row];
+// any other form that comes back to the same page keeps the scroll position. Without JS both still work.
+document.addEventListener("submit", (e) => {
+  const form = e.target;
+  if (e.defaultPrevented || (form.method || "get").toLowerCase() !== "post") return;
+  if (!form.matches("[data-inline]")) {
+    try { sessionStorage.setItem("ml-scroll", JSON.stringify({ path: location.pathname + location.search, y: scrollY })); } catch (_) {}
+    return;
+  }
+  e.preventDefault();
+  const row = form.closest("[data-row]");
+  form.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+  fetch(form.action, { method: "POST", body: new FormData(form), redirect: "manual" })
+    .then((r) => {
+      if (r.type !== "opaqueredirect" && !r.ok) throw new Error(r.status);
+      if (!row) return location.reload();
+      row.classList.add("leaving");
+      const badge = document.querySelector('nav a[href="' + location.pathname + '"] .count');
+      if (badge) { const n = parseInt(badge.textContent, 10) - 1; if (n > 0) badge.textContent = n; else badge.remove(); }
+      setTimeout(() => {
+        const list = row.parentElement;
+        row.remove();
+        if (list && !list.querySelector("[data-row]")) location.reload();   // last one: show the empty state
+      }, 180);
+    })
+    .catch(() => form.submit());
+});
+(() => {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("ml-scroll") || "null");
+    sessionStorage.removeItem("ml-scroll");
+    if (saved && saved.path === location.pathname + location.search) scrollTo(0, saved.y);
+  } catch (_) {}
+})();

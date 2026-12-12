@@ -83,6 +83,14 @@ def check_other(conn: sqlite3.Connection, m: sqlite3.Row, http: Any) -> str:
     return state
 
 
+def _guess(info) -> str:
+    from .explore import guess_category
+    tags = list(getattr(info, "tags", None) or [])
+    if "gguf" in info.id.lower():
+        tags.append("gguf")
+    return guess_category(info.id, getattr(info, "pipeline_tag", None), tags)
+
+
 def discover(settings: Settings, conn: sqlite3.Connection, api: Any, per_author: int = 15, max_age_days: int = 45) -> list[str]:
     """Recent repos from watched authors become 'discovered' entries. Nothing is downloaded."""
     found = []
@@ -104,7 +112,7 @@ def discover(settings: Settings, conn: sqlite3.Connection, api: Any, per_author:
             conn.execute(
                 "INSERT INTO models(key, source, repo_id, name, category, publisher, status, track, created_at) "
                 "VALUES (?,?,?,?,?,?,?,?,?)",
-                (key, "hf", info.id, info.id.split("/")[-1], "other", author, "discovered", 0, db.now()))
+                (key, "hf", info.id, info.id.split("/")[-1], _guess(info), author, "discovered", 0, db.now()))
             db.event(conn, "discovered", f"{info.id} (new from {author})")
             found.append(info.id)
     return found

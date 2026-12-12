@@ -6,6 +6,13 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## 0.3.0
 
+- **Plainer interface.** Library filters sit on one scrollable line, fit filters say "Fits on GPU" and "Fits with
+  RAM", and *Save view* only appears once there's a search or filter to save. Discovered lists one model per row with
+  a guessed category: *Review* opens it with the quant picker; *Dismiss* works in place. Gated models warn when no
+  Hugging Face token is set. Actions that come back to the same page keep your scroll position, and pages change
+  without a white flash in browsers that support view transitions.
+- **Terms explained.** Quants (Q4_K_M, IQ2_S...), fit, vision projectors, commits and locks show a plain-language
+  tooltip; turn them off with *Explain terms* in Settings.
 - **Settings page.** Size limit, checks, pruning, maintenance hours, the webhook, watched publishers and more can be
   changed in the app, and apply right away. An environment variable still wins and shows as locked. Agents can
   use `list_settings` and `set_settings`.

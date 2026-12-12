@@ -17,7 +17,9 @@
   <p class="hint">Hugging Face <code>org/name</code> · <code>civitai.com/models/123</code> · <code>modelscope.cn/models/org/name</code>
     (or <code>ms:org/name</code>) · <code>ollama.com/library/qwen3:8b</code> (or <code>ollama:qwen3:8b</code>) · any
     <code>https://…/model.gguf</code>, optionally with <code>#sha256=…</code> so the download is checked.
-    Browsing Hugging Face is easier in <a href="/explore">Explore</a>.</p>
+    Browsing Hugging Face is easier in <a href="/explore">Explore</a>. Gated Hugging Face models and some Civitai
+    files need a token: {% if HF_TOKEN_SET or CIVITAI_TOKEN_SET %}you have {{ 'Hugging Face' if HF_TOKEN_SET }}{{ ' and ' if HF_TOKEN_SET and CIVITAI_TOKEN_SET }}{{ 'Civitai' if CIVITAI_TOKEN_SET }}
+    set{% else %}none set yet{% endif %} (<a href="/connect#sources">Connect</a>).</p>
   <label>Category
     <select name="category" required>{% for c in CATEGORIES %}<option>{{ c }}</option>{% endfor %}</select>
   </label>
@@ -25,7 +27,7 @@
     <input name="include_patterns" placeholder="*Q4_K_M*.gguf, *mmproj*">
   </label>
   <p class="hint">Model cards, licenses, configs, tokenizers and chat templates are always kept. For GGUF repos,
-    pick one quant (e.g. <code>*Q4_K_M*</code>) or the whole repo will be downloaded.</p>
+    pick one {{ term('quant', 'quant') }} (e.g. <code>*Q4_K_M*</code>) or the whole repo will be downloaded.</p>
   <div class="row">
     <label>Variant <select name="variant">{% for v in VARIANTS %}<option value="{{ v }}">{{ v or 'not set' }}</option>{% endfor %}</select></label>
     <label>Priority
@@ -34,8 +36,8 @@
   </div>
   <label>Notes <textarea name="notes" rows="3" placeholder="Why it's here, what it's good at"></textarea></label>
   <label class="check"><input type="checkbox" name="download_now" value="1" checked> Download now</label>
-  <label class="check"><input type="checkbox" name="lock" value="1"> Lock this version: keep it exactly as downloaded
+  <label class="check"><input type="checkbox" name="lock" value="1"> {{ term('lock', 'Lock this version') }}: keep it exactly as downloaded
     and never check for updates</label>
-  <button>Add</button>
+  <div class="actions"><button>Add</button></div>
 </form>
 {% endblock %}

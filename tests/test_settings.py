@@ -69,3 +69,24 @@ def test_mcp_settings(lib, monkeypatch):  # noqa: F811
     monkeypatch.setenv("MODELLOCKER_PRUNE", "report")
     assert "environment" in call({"MODELLOCKER_PRUNE": "auto"})["errors"]["MODELLOCKER_PRUNE"]
     assert call({"MODELLOCKER_VERIFY_DAYS": "-1"})["errors"]["MODELLOCKER_VERIFY_DAYS"]
+
+
+def test_explain_terms_toggle(lib):  # noqa: F811
+    from modellocker import glossary
+    assert "4 bits" in glossary.quant_tip("Q4_K_M") and "i-quant" in glossary.quant_tip("IQ2_S")
+    assert "16-bit" in glossary.quant_tip("BF16")
+    c, s = lib["c"], lib["s"]
+    assert 'class="term"' in c.get("/add").text
+    c.post("/settings", headers=SAME, data=_form(s, MODELLOCKER_HINTS="0"))
+    assert s.hints is False and 'class="term"' not in c.get("/add").text
+
+
+def test_discovered_review_and_dismiss(lib):  # noqa: F811
+    c, conn = lib["c"], lib["conn"]
+    mid = conn.execute("INSERT INTO models(key, source, repo_id, name, category, status, created_at) "
+                       "VALUES ('hf:pub/Thing-Coder-7B-GGUF','hf','pub/Thing-Coder-7B-GGUF','Thing','other','discovered',?)",
+                       (db.now(),)).lastrowid
+    page = c.get("/discovered").text
+    assert 'href="/explore/pub/Thing-Coder-7B-GGUF"' in page and "coding" in page.lower()    # guessed from the name
+    r = c.post(f"/model/{mid}/dismiss", headers=SAME, follow_redirects=False)
+    assert r.status_code == 303 and db.kv_get(conn, "dismissed:hf:pub/Thing-Coder-7B-GGUF")

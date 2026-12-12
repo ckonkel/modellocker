@@ -9,7 +9,6 @@
     {% else %}<h1>Library</h1>
     <p class="lede">{% if total %}{{ total }} model{{ 's' if total != 1 }}, every file pinned to a commit and checked against the publisher's SHA-256.{% else %}Nothing archived yet.{% endif %}</p>{% endif %}
   </div>
-  <a class="btn ghost" href="/connect">{{ icon('connect') }} Load models elsewhere</a>
 </div>
 
 {% if total == 0 and not coll and not q and not category and not fit %}
@@ -19,7 +18,7 @@
   <div><div class="k">Storage</div><div class="v">{{ usage.used|human }} <small>of {{ usage.cap|human }} cap</small></div>
     <div class="meter"><div style="width: {{ [100, (usage.used / usage.cap * 100) if usage.cap else 0]|min }}%"></div></div></div>
   <div><div class="k">Run on {{ RUNNER }}'s GPU</div><div class="v">{{ fitcount.gpu }} <small>+ {{ fitcount.offload }} with RAM</small></div></div>
-  <div><div class="k">Updates waiting</div><div class="v">{{ updates }}{% if discovered %} <small>+ {{ discovered }} new</small>{% endif %}</div></div>
+  <div><div class="k">Updates waiting</div><div class="v">{{ updates }} <small>{{ 'model' if updates == 1 else 'models' }} with a newer version</small></div></div>
   <div><div class="k">Activity</div><div class="v">{{ running_jobs }} <small>job{{ 's' if running_jobs != 1 }} queued or running</small></div></div>
 </div>
 
@@ -33,10 +32,10 @@
     {% for key, label in [('name','Name'),('size','Size'),('recent','Recent')] %}
     <a href="?{{ qs(sort=key) }}" class="{{ 'on' if sort == key }}">{{ label }}</a>{% endfor %}
   </div>
-  <details class="saveview"><summary class="btn ghost small">Save view</summary>
+  {% if q or category or fit or coll %}<details class="saveview" title="Keep this search and these filters as a shortcut in the sidebar"><summary class="btn ghost small">Save view</summary>
     <form method="post" action="/views" class="inline pop"><input type="hidden" name="query" value="{{ current_query }}">
       <input name="name" placeholder="name, e.g. Coding on GPU" required aria-label="View name"><button class="small">Save</button></form>
-  </details>
+  </details>{% endif %}
   <div class="seg" aria-label="View">
     <a href="?{{ qs(view='cards') }}" class="{{ 'on' if view == 'cards' }}">Cards</a>
     <a href="?{{ qs(view='rows') }}" class="{{ 'on' if view == 'rows' }}">Rows</a>
@@ -47,12 +46,12 @@
   <a class="chip {{ 'on' if not category }}" href="?{{ qs(category='') }}">All <span class="n">{{ total }}</span></a>
   {% for top, n in tops %}{% set k = kind_of(top) %}<a class="chip kchip {{ 'on' if category == top or category.startswith(top ~ '/') }}" style="--k: {{ k.color }}" href="?{{ qs(category=top) }}">{{ icon(k.icon) }}{{ k.label }} <span class="n">{{ n }}</span></a>{% endfor %}
   <span class="sep"></span>
-  <a class="chip {{ 'on' if fit == 'gpu' }}" href="?{{ qs(fit='' if fit == 'gpu' else 'gpu') }}">Runs on GPU <span class="n">{{ fitcount.gpu }}</span></a>
-  <a class="chip {{ 'on' if fit == 'any' }}" href="?{{ qs(fit='' if fit == 'any' else 'any') }}">Runs at all <span class="n">{{ fitcount.gpu + fitcount.offload }}</span></a>
+  <a class="chip {{ 'on' if fit == 'gpu' }}" href="?{{ qs(fit='' if fit == 'gpu' else 'gpu') }}" title="Fits entirely in {{ RUNNER }}'s GPU memory: the fastest way to run it">Fits on GPU <span class="n">{{ fitcount.gpu }}</span></a>
+  <a class="chip {{ 'on' if fit == 'any' }}" href="?{{ qs(fit='' if fit == 'any' else 'any') }}" title="Fits in GPU memory plus system RAM (slower). {{ fitcount.no }} {{ 'is' if fitcount.no == 1 else 'are' }} too big for {{ RUNNER }} even then">Fits with RAM <span class="n">{{ fitcount.gpu + fitcount.offload }}</span></a>
   {% if subcats %}<span class="sep"></span>{% for c, n in subcats %}<a class="chip {{ 'on' if category == c }}" href="?{{ qs(category=c) }}">{{ c.split('/', 1)[1] }} <span class="n">{{ n }}</span></a>{% endfor %}{% endif %}
 </div>
 
-{% if discovered %}<p class="note"><a href="/discovered">{{ discovered }} new model{{ 's' if discovered != 1 }} from authors you follow</a> waiting for review.</p>{% endif %}
+{% if discovered %}<p class="note">{{ discovered }} new model{{ 's' if discovered != 1 }} from publishers you watch. <a href="/discovered">Review {{ 'it' if discovered == 1 else 'them' }}</a></p>{% endif %}
 
 {% macro avatar(m, size='') -%}{% set lg = logo_of(m) -%}
 <span class="avatar {{ size }}" title="{{ lg.name }}">{% if lg.url %}<img src="{{ lg.url }}" alt="" loading="lazy">{% else %}<span class="mono">{{ lg.initials }}</span>{% endif %}</span>

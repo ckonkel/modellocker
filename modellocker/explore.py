@@ -254,7 +254,7 @@ def router(conn, settings, render: Callable, runner: fitmod.Runner | Callable, a
         target = peek_file or next((v["first"] for v in d["variants"] if v.get("recommended") and v["first"]), "")
         if target and target.lower().endswith(".gguf"):
             pk = peek(conn, http(), d["repo"], d["sha"], target, settings.hf_token)
-        return render(request, "explore_repo.html", d=d, peek=pk, peek_file=target)
+        return render(request, "explore_repo.html", d=d, peek=pk, peek_file=target, HF_TOKEN_SET=bool(settings.hf_token))
 
     @r.get("/api/explore")
     def api_explore(q: str = "", sort: str = "trending", gguf_only: bool = False):
