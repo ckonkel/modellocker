@@ -879,7 +879,7 @@ a:not([class])[title="Open the source"] { text-decoration: none; }
 :where(a, button, summary, select, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Recommended or current rows: tint plus a bar, not tint alone. */
 .tabs button.on { font-weight: 600; }
-table.pick tr.rec td:first-child, table.fit-machines tr.here td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+table.pick tr.rec td:first-child, table.fit-machines tr.here td:first-child { font-weight: 600; }
 
 /* Appearance (light/dark and accent) stays pinned to the bottom of the sidebar, so it's visible on short screens. */
 .side .appearance { position: sticky; bottom: -1.1rem; margin: -.4rem -.9rem -1.1rem; padding: .7rem 1.3rem 1rem;
@@ -889,7 +889,6 @@ table.pick tr.rec td:first-child, table.fit-machines tr.here td:first-child { bo
 .side .appearance .theme { margin-top: 0; }
 .side .appearance .ver { margin-top: 0; }
 /* The current sidebar page: tint, bold and a bar. */
-.side nav a.on { box-shadow: inset 3px 0 0 var(--accent); }
 /* Accent picker on the Settings page: this browser's choice; picking the server default clears it. */
 .accents { display: flex; flex-wrap: wrap; gap: .35rem; }
 .accents button { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; cursor: pointer; --sw-dot: var(--sw);

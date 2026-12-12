@@ -49,3 +49,18 @@ def test_every_preset_has_light_and_dark_colours():
         for var in ("--al", "--al-ink", "--al-soft", "--ad", "--ad-ink", "--ad-soft"):
             assert re.search(r"%s: #[0-9a-f]{3}(?:[0-9a-f]{3})?;" % var, block.group(1)), (a, var)
     assert "red" not in ACCENTS and "green" not in ACCENTS and "amber" not in ACCENTS   # those mean status
+
+
+def test_static_assets_are_fingerprinted_and_cached(lib):
+    """Pages link the stylesheet and script by content hash, cached for a year; Firefox would otherwise
+    revalidate them on every page and flash a blank frame."""
+    import re
+    page = lib["c"].get("/").text
+    css = re.search(r'href="(/static/style\.css\?v=[0-9a-f]{10})"', page)
+    js = re.search(r'src="(/static/app\.js\?v=[0-9a-f]{10})"', page)
+    assert css and js
+    assert '<meta name="color-scheme" content="light dark">' in page
+    r = lib["c"].get(css.group(1))
+    assert r.status_code == 200 and "immutable" in r.headers["cache-control"]
+    font = lib["c"].get("/static/inter-bold.woff2")
+    assert font.headers["cache-control"] == "public, max-age=86400"

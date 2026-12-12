@@ -1,6 +1,7 @@
 """Web UI and JSON API."""
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 import logging
@@ -58,6 +59,29 @@ EDITABLE = ["name", "category", "publisher", "base_model", "variant", "modality"
             "status", "retention_reason", "notes", "include_patterns", "eval_mode", "location"]
 log = logging.getLogger("modellocker.web")
 
+
+
+class _Static(StaticFiles):
+    """Static files that browsers may keep. A fingerprinted URL (asset() below) never changes content, so it is cached
+    for a year; anything else (fonts and icons the stylesheet names) for a day. Without this, Firefox re-asks for the
+    stylesheet on every page and shows a blank frame while it waits."""
+
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        if resp.status_code == 200:
+            fresh = b"v=" in (scope.get("query_string") or b"")
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable" if fresh else "public, max-age=86400"
+        return resp
+
+
+_ASSETS: dict[str, str] = {}
+
+
+def asset(name: str) -> str:
+    """/static/<name>?v=<content hash>: a new URL whenever the file changes, so it can be cached for good."""
+    if name not in _ASSETS:
+        _ASSETS[name] = hashlib.sha256((HERE / "static" / name).read_bytes()).hexdigest()[:10]
+    return f"/static/{name}?v={_ASSETS[name]}"
 
 def when(iso: str | None) -> str:
     """A readable local-ish time: 'today 07:08', 'yesterday 18:20', 'Dec 3, 07:08', 'Dec 3 2025'."""
@@ -151,7 +175,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     # The schema only: FastAPI's docs pages load scripts from a CDN, and pages here load nothing from other sites.
     app = FastAPI(title="ModelLocker", version=__version__, docs_url=None, redoc_url=None,
                   openapi_url="/api/openapi.json")
-    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    app.mount("/static", _Static(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["human"] = human
     templates.env.globals.update(CATEGORIES=CATEGORIES, STATUSES=STATUSES, VARIANTS=VARIANTS, EVAL_MODES=EVAL_MODES,
@@ -163,7 +187,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                  watching=lambda org: org.lower() in {a.lower() for a in settings.watch_authors},
                                  WATCH_LOCKED=appsettings.locked(appsettings.BY_ENV["MODELLOCKER_WATCH_AUTHORS"]),
                                  ago=ago, when=when, term=lambda key, text=None: glossary.term(lambda: settings.hints, key, text),
-                                 accent_default=lambda: settings.accent, ACCENTS=ACCENTS,
+                                 accent_default=lambda: settings.accent, ACCENTS=ACCENTS, asset=asset,
                                  machines_configured=lambda: conn.execute(
                                      "SELECT 1 FROM machines WHERE source!='settings'").fetchone() is not None,
                                  specs_of=lambda m: visualsmod.specs(conn, m))
