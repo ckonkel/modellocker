@@ -14,8 +14,8 @@
     <a class="dname" href="/explore/{{ m.repo_id }}"><span class="org">{{ m.repo_id.split('/')[0] }}/</span>{{ m.repo_id.split('/', 1)[1] }}</a>
     <span class="kind" title="Guessed from the repo; you can change it when you add it">{{ icon(k.icon) }}{{ k.label }}{% if k.sub %} · {{ k.sub }}{% endif %}</span>
     <span class="sub">{{ ago(m.created_at) }}</span>
-    <a class="btn small" href="/explore/{{ m.repo_id }}">Review</a>
-    <form method="post" action="/model/{{ m.id }}/dismiss" data-inline><button class="ghost small" title="Hide it; it won't be suggested again">Dismiss</button></form>
+    <a class="btn small" href="/explore/{{ m.repo_id }}">Review <span class="arr" aria-hidden="true">→</span></a>
+    <form method="post" action="/model/{{ m.id }}/dismiss" data-inline data-done="Dismissed {{ m.repo_id }}"><button class="ghost small" title="Hide it; it won't be suggested again">Dismiss</button></form>
   </div>
   {% endfor %}
 </div>

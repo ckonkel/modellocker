@@ -6,6 +6,12 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## 0.3.0
 
+- **Small motions.** Copy buttons swap to a drawn check; confirmations (settings saved, watching a publisher,
+  dismissed) are toasts that leave faster than they arrive; refused fields and error messages shake once; search
+  boxes have a clear button; the search on Add shows skeleton rows and what it is asking while it waits; popovers
+  and the confirm dialog grow out of place; checkboxes draw their check; library numbers pop in once per visit.
+  All of it is off when the system asks for reduced motion.
+- **Fix:** Copy buttons did nothing over plain http (e.g. `http://nas:8770`); they now fall back to a selection copy.
 - **Quieter design.** The library opens as a table (Cards is still one click away). Formats and quants are one
   line of text instead of pills, fit and status only use colour when something needs attention (needs RAM,
   won't fit, damaged, removed upstream), stats sit on a plain line instead of boxes, cards have no outlines,

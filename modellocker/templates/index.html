@@ -51,7 +51,7 @@
   {% if subcats %}<span class="sep"></span>{% for c, n in subcats %}<a class="chip {{ 'on' if category == c }}" href="?{{ qs(category=c) }}">{{ c.split('/', 1)[1] }} <span class="n">{{ n }}</span></a>{% endfor %}{% endif %}
 </div>
 
-{% if discovered %}<p class="note">{{ discovered }} new model{{ 's' if discovered != 1 }} from publishers you watch. <a href="/discovered">Review {{ 'it' if discovered == 1 else 'them' }}</a></p>{% endif %}
+{% if discovered %}<p class="note">{{ discovered }} new model{{ 's' if discovered != 1 }} from publishers you watch. <a href="/discovered">Review {{ 'it' if discovered == 1 else 'them' }} <span class="arr" aria-hidden="true">→</span></a></p>{% endif %}
 
 {% macro avatar(m, size='') -%}{% set lg = logo_of(m) -%}
 <span class="avatar {{ size }}" title="{{ lg.name }}">{% if lg.url %}<img src="{{ lg.url }}" alt="" loading="lazy">{% else %}<span class="mono">{{ lg.initials }}</span>{% endif %}</span>

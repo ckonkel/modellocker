@@ -8,7 +8,7 @@
     (<a href="https://github.com/spoisseroux/modellocker/blob/main/docs/configuration.md">configuration</a>);
     source tokens are on <a href="/connect#sources">Connect</a>, downloads at once on <a href="/jobs">Activity</a>.</p>
 </div></div>
-{% if saved %}<p class="note" role="status">Saved.</p>{% endif %}
+{% if saved %}<p class="note" role="status" data-toast="Settings saved">Saved.</p>{% endif %}
 {% if errors %}<div class="note warn" role="alert">Nothing was saved. Fix:
   {% for r in rows if errors.get(r.f.env) %}<a href="#set-{{ r.f.env|lower }}">{{ r.f.label }}</a> (needs {{ errors[r.f.env] }}){{ ', ' if not loop.last else '.' }}{% endfor %}</div>{% endif %}
 

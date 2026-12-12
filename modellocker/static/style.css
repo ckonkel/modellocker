@@ -675,3 +675,100 @@ table td > a:only-child:not(.btn) { color: var(--ink); }
 table td > a:only-child:not(.btn):hover { color: var(--accent); }
 .mhead .specs { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .9rem; }
 .mhead .tags:not(:has(*)) { display: none; }
+
+/* ---- Motion: small, quick, and off for reduced motion ---- */
+:root { --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.3, 1.35, .5, 1); }
+
+/* toasts arrive with a little spring and leave faster than they came */
+.toasts { position: fixed; left: 50%; bottom: 1.4rem; translate: -50% 0; z-index: 50; display: flex; flex-direction: column;
+  align-items: center; gap: .45rem; pointer-events: none; }
+.toast { display: inline-flex; align-items: center; gap: .5rem; padding: .5rem .9rem .5rem .7rem; border-radius: 999px;
+  background: var(--ink); color: var(--surface); font-size: .86rem; font-weight: 500; box-shadow: 0 6px 24px rgba(0,0,0,.18);
+  animation: toast-in .32s var(--ease-spring) both; }
+.toast.out { animation: toast-out .16s ease-in both; }
+.toast.bad { background: var(--bad); color: #fff; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(.96); filter: blur(3px); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(6px) scale(.97); filter: blur(2px); } }
+
+/* a check that draws itself (toasts, copy buttons) */
+.tick { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round;
+  stroke-linejoin: round; }
+.tick path { stroke-dasharray: 16; stroke-dashoffset: 16; animation: tick-draw .34s .08s var(--ease-out) forwards; }
+@keyframes tick-draw { to { stroke-dashoffset: 0; } }
+
+/* text that swaps through a soft blur */
+.swap-out { animation: swap-out .12s ease-in forwards; }
+.swap-in { animation: swap-in .2s var(--ease-out) both; }
+@keyframes swap-out { to { opacity: 0; filter: blur(3px); transform: translateY(-2px); } }
+@keyframes swap-in { from { opacity: 0; filter: blur(3px); transform: translateY(2px); } }
+[data-copy] { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; min-width: 4.6rem; }
+[data-copy].done { color: var(--ok); }
+
+/* errors shake, the last shake smaller than the first */
+.shake { animation: shake .42s var(--ease-out); }
+@keyframes shake { 0%, 100% { transform: none; } 15% { transform: translateX(-6px); } 35% { transform: translateX(5px); }
+  55% { transform: translateX(-3.5px); } 75% { transform: translateX(2px); } 90% { transform: translateX(-.8px); } }
+input[aria-invalid="true"], .field-bad input, .field-bad select { border-color: var(--bad); }
+
+/* search boxes: a clear button; the text dissolves */
+.search .clear { position: absolute; right: .45rem; top: 50%; translate: 0 -50%; width: 22px; height: 22px; padding: 0;
+  border-radius: 50%; background: var(--raise); color: var(--muted); border: 0; justify-content: center;
+  opacity: 0; scale: .8; pointer-events: none; transition: opacity .15s, scale .2s var(--ease-spring); }
+.search .clear svg { position: static; translate: none; transform: none; width: 12px; color: currentColor; }
+.search.has-text .clear { opacity: 1; scale: 1; pointer-events: auto; }
+.search.has-text input { padding-right: 2.2rem; }
+.search input.dissolve { animation: dissolve .18s ease-in forwards; }
+@keyframes dissolve { to { color: transparent; filter: blur(4px); letter-spacing: .08em; } }
+
+/* skeleton rows and shimmering text while the slow search runs */
+.skel { display: flex; flex-direction: column; border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.skel-row { display: grid; grid-template-columns: 6rem minmax(0, 1fr) 9rem 6rem; gap: 1rem; padding: .85rem 1rem; }
+.skel-row + .skel-row { border-top: 1px solid var(--line); }
+.skel-row i { display: block; height: .7rem; border-radius: 4px; background: var(--raise); }
+.skel-row i:nth-child(2) { width: 70%; } .skel-row:nth-child(2n) i:nth-child(2) { width: 52%; }
+.skel-row i { background: linear-gradient(90deg, var(--raise) 0, color-mix(in srgb, var(--raise) 60%, var(--line-strong)) 50%, var(--raise) 100%);
+  background-size: 200% 100%; animation: skel 1.3s linear infinite; }
+@keyframes skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.shimmer { color: var(--muted); background: linear-gradient(100deg, var(--muted) 35%, var(--ink) 50%, var(--muted) 65%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: shimmer 1.6s linear infinite; }
+@keyframes shimmer { from { background-position: 125% 0; } to { background-position: -125% 0; } }
+.searching { margin: .2rem 0 .8rem; font-size: .9rem; }
+.srow-hit.loading .go { -webkit-text-fill-color: transparent; }
+
+/* popovers and the confirm dialog grow out of where they came from */
+details[open] > .pop { animation: grow .18s var(--ease-out) both; transform-origin: top right; }
+dialog[open] { animation: grow .2s var(--ease-out) both; }
+dialog[open]::backdrop { animation: fade .2s ease-out both; }
+@keyframes grow { from { opacity: 0; transform: scale(.96) translateY(-4px); filter: blur(2px); } }
+@keyframes fade { from { opacity: 0; } }
+
+/* "Review →": the arrow leans in on hover */
+.arr { display: inline-block; transition: transform .2s var(--ease-spring); }
+a:hover .arr, .btn:hover .arr { transform: translateX(3px); }
+
+/* checkboxes draw their check */
+input[type="checkbox"] { appearance: none; -webkit-appearance: none; width: 1.05rem; height: 1.05rem; margin: 0; flex: none;
+  border: 1.5px solid var(--line-strong); border-radius: 4px; background-color: var(--surface); cursor: pointer;
+  display: inline-grid; place-content: center; vertical-align: -3px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: left center; background-size: 0% 100%;
+  transition: background-color .15s, border-color .15s, background-size .22s var(--ease-out) .04s; }
+input[type="checkbox"]:checked { background-color: var(--ink); border-color: var(--ink); background-size: 100% 100%; }
+:root[data-theme="dark"] input[type="checkbox"] { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%23131312' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) input[type="checkbox"] { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%23131312' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); } }
+input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
+
+/* numbers pop in, digit by digit */
+.digit { display: inline-block; animation: digit .42s var(--ease-spring) both; }
+@keyframes digit { from { opacity: 0; transform: translateY(.45em); filter: blur(2px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast, .toast.out, .tick path, .swap-out, .swap-in, .shake, .search input.dissolve, .skel-row i, .shimmer,
+  details[open] > .pop, dialog[open], dialog[open]::backdrop, .digit { animation: none !important; }
+  .tick path { stroke-dashoffset: 0; }
+  .swap-out { opacity: 0; }
+  .shimmer { -webkit-text-fill-color: currentColor; background: none; }
+  .arr, .search .clear, input[type="checkbox"] { transition: none; }
+}
