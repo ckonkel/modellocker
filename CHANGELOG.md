@@ -6,6 +6,10 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## 0.3.0
 
+- **Quieter design.** The library opens as a table (Cards is still one click away). Formats and quants are one
+  line of text instead of pills, fit and status only use colour when something needs attention (needs RAM,
+  won't fit, damaged, removed upstream), stats sit on a plain line instead of boxes, cards have no outlines,
+  numbers line up, and the dark theme uses warmer greys with a calmer accent.
 - **One search on Add.** Explore and Add are one page: a single box searches Hugging Face, Ollama, ModelScope and
   Civitai at once (Civitai without adult content), or takes a pasted link. Hugging Face repos open the quant picker,
   Ollama models open a tag picker with sizes and fit, and the rest open the filled-in Add form. `/explore` redirects

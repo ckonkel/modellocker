@@ -125,6 +125,7 @@ def test_seal_on_cards(env):
     m = model(conn, "org/sealed")
     conn.execute("INSERT INTO revisions(model_id, revision, path, size, downloaded_at, last_verified) VALUES (?,?,?,?,?,?)",
                  (m["id"], "b" * 40, "models/y", 1, db.now(), db.now()))
-    assert "verified today" in c.get("/").text
+    assert "verified today" in c.get("/?view=cards").text
+    assert "Every file matched its SHA-256 today" in c.get("/?view=rows").text     # the table: icon and age only
     conn.execute("UPDATE revisions SET status='corrupt'")
-    assert "damaged" in c.get("/").text
+    assert "damaged" in c.get("/?view=cards").text and "damaged" in c.get("/?view=rows").text

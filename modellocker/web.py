@@ -298,7 +298,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, q: str = "", category: str = "", status: str = "", fit: str = "", view: str = "",
               sort: str = "name", collection: str = ""):
-        view = view if view in ("cards", "rows") else request.cookies.get("ail_view", "cards")
+        view = view if view in ("cards", "rows") else request.cookies.get("ail_view", "rows")
         sql = ("SELECT m.*, (SELECT COALESCE(SUM(size),0) FROM revisions r WHERE r.model_id=m.id AND r.status!='deleted') AS size, "
                "(SELECT COUNT(*) FROM revisions r WHERE r.model_id=m.id AND r.status!='deleted') AS nrev, "
                "(SELECT MAX(r.downloaded_at) FROM revisions r WHERE r.model_id=m.id) AS newest, "
