@@ -850,3 +850,12 @@ main table { max-width: 100%; }
 .tablewrap { overflow-x: auto; }
 @media (max-width: 1200px) { table.lib .c-format { display: none; } }
 @media (max-width: 700px) { table.lib th:not(:first-child), table.lib td:not(.model) { display: none; } }
+
+/* filters stay on one line: they scroll sideways when the window is narrow, with a fade at the edge */
+.chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: .35rem;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent); }
+.chips::-webkit-scrollbar { display: none; }
+.chips .chip { flex: none; padding: .24rem .62rem; }
+.chips .chip:last-child { margin-right: 2rem; }
+/* meters are capsules, the fill too */
+.meter, .meter > div { border-radius: 999px; }
