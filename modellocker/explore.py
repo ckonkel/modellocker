@@ -10,7 +10,7 @@ from typing import Any, Callable
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import db, fit as fitmod, gguf
 from .config import CATEGORIES
@@ -234,14 +234,10 @@ def router(conn, settings, render: Callable, runner: fitmod.Runner | Callable, a
             state["http"] = http_factory()
         return state["http"]
 
-    @r.get("/explore", response_class=HTMLResponse)
-    def explore(request: Request, q: str = "", sort: str = "trending", gguf_only: str = "1"):
-        error, hits = "", []
-        try:
-            hits = search(conn, api(), q, sort, gguf_only == "1", token=settings.hf_token)
-        except Exception as exc:  # noqa: BLE001
-            error = f"Hugging Face search failed: {exc.__class__.__name__}: {exc}"
-        return render(request, "explore.html", hits=hits, q=q, sort=sort, gguf_only=gguf_only == "1", error=error)
+    @r.get("/explore")
+    def explore(q: str = ""):
+        """Explore became the search on Add."""
+        return RedirectResponse(f"/add?src=hf&q={quote(q)}" if q else "/add", status_code=307)
 
     @r.get("/explore/{org}/{name}", response_class=HTMLResponse)
     def explore_repo(request: Request, org: str, name: str, category: str = "", peek_file: str = ""):

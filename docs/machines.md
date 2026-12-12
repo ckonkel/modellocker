@@ -68,7 +68,7 @@ curl -X POST http://nas:8770/api/machines/report -H 'Content-Type: application/j
 
 ## Which machine you're looking at
 
-The picker at the bottom of the sidebar chooses the machine whose fit marks you see on the library, Explore and
+The picker at the bottom of the sidebar chooses the machine whose fit marks you see on the library, search results and
 model pages. It is remembered per browser, so each computer can show its own fit. Each model page also lists the
 fit on every machine.
 

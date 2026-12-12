@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% from "_watch.html" import watch %}
 {% block title %}{{ m.name }}{% endblock %}
 {% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy>Copy</button></div>{% endmacro %}
 {% block body %}
@@ -11,7 +12,7 @@
     <div class="who-head"><span class="avatar lg" title="{{ lg.name }}">{% if lg.url %}<img src="{{ lg.url }}" alt="">{% else %}<span class="mono">{{ lg.initials }}</span>{% endif %}</span>
     <h1>{{ m.name }}</h1></div>
     <div class="src">{% if up %}<a href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ source_label(m.source, m.repo_id) }} ↗</a>{% else %}{{ source_label(m.source, m.repo_id) }}{% endif %}
-      {% if m.license %} · {{ m.license }}{% endif %}</div>
+      {% if m.license %} · {{ m.license }}{% endif %}{% if m.source == 'hf' and '/' in m.repo_id %} {{ watch(m.repo_id.split('/')[0]) }}{% endif %}</div>
     <div class="specs" style="margin:.55rem 0 .2rem"><span class="kind" style="--k: {{ k.color }}">{{ icon(k.icon) }}{{ k.label }}{% if k.sub %} · {{ k.sub }}{% endif %}</span>
       {% for s in specs_of(m) %}<span class="spec">{{ s }}</span>{% endfor %}
       {% set checked = revs|selectattr('status', 'equalto', 'present')|map(attribute='last_verified')|reject('none')|reject('equalto', '')|list %}

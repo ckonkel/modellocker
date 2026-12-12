@@ -14,8 +14,31 @@
 </div>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
+{% if latest %}
+<details class="panel new-alias" {{ 'open' if not rows or error }}>
+  <summary><b>New alias</b> <span class="sub">or point an existing one somewhere else</span></summary>
+  <form method="post" action="/alias" class="alias-form">
+    <input type="hidden" name="next" value="/aliases">
+    <label>Name <input name="name" required pattern="[a-z0-9][a-z0-9._\-]{0,63}" placeholder="best-coding"
+      list="alias-names" autocomplete="off" title="lowercase letters, digits, dots, dashes, underscores"></label>
+    <label>Points at <select name="revision_id" required>
+      {% for cat, group in latest|groupby('category') %}<optgroup label="{{ cat }}">
+        {% for r in group %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</optgroup>{% endfor %}
+    </select></label>
+    <label>For <select name="profile">
+      <option value="default">every machine</option>
+      {% for mc in machines %}<option value="{{ mc.name }}">only {{ mc.name }}</option>{% endfor %}
+    </select></label>
+    <button>Save alias</button>
+  </form>
+  <p class="hint">Points at the model's newest downloaded revision. Using a name that already exists moves it.
+    "Only" a machine overrides the every-machine target there, so a laptop can get a smaller model.</p>
+  <datalist id="alias-names">{% for name, g in rows|groupby('name') %}<option value="{{ name }}">{% endfor %}</datalist>
+</details>
+{% endif %}
+
 {% if not rows %}
-<p class="empty">No aliases yet. Open a model, and under one of its revisions choose <b>Set alias</b>.</p>
+<p class="empty">{% if latest %}No aliases yet. Make one above, or from a model page under one of its revisions.{% else %}No aliases yet. Once a model is downloaded you can give it one here.{% endif %}</p>
 {% else %}
 <div class="alias-list">
 {% for name, group in rows|groupby('name') %}

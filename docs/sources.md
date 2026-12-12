@@ -1,6 +1,6 @@
 # Sources
 
-Paste any of these on **Add**, or browse Hugging Face on **Explore**.
+Search all four sources from **Add**, or paste any of these there.
 
 | Source | Example | Verified against |
 |---|---|---|
@@ -10,12 +10,14 @@ Paste any of these on **Add**, or browse Hugging Face on **Explore**.
 | Ollama library | `ollama.com/library/qwen3:8b` or `ollama:qwen3:8b` | each blob's SHA-256 digest |
 | Any file | `https://example.com/model-Q4_K_M.gguf#sha256=<64 hex>` | the hash you give (without one, it is recorded, not checked) |
 
-GGUF repos: set a pattern such as `*Q4_K_M*`, or pick a quant on Explore, or you get every quant.
+GGUF repos: set a pattern such as `*Q4_K_M*`, or pick a quant in the picker (open the repo from a search), or you get every quant.
 
-## Explore
+## Searching
 
-Search Hugging Face by name, sort by downloads, likes or recency, and open a repo. Every quantization is listed
-with its size and whether it fits your GPU machine; the largest that fits is preselected. **Peek** reads a GGUF's
+The box on **Add** searches Hugging Face, Ollama, Civitai and ModelScope at once (or one of them). Civitai results
+leave out adult content. Opening a Hugging Face repo lists every quantization with its size and whether it fits
+your GPU machine, with the largest that fits preselected; an Ollama model lists its tags the same way. Civitai and
+ModelScope results open the Add form, filled in. Agents and scripts can use `GET /api/search?q=...&src=all`. **Peek** reads a GGUF's
 header with a few range requests (architecture, parameters, quantization, context length) without downloading it.
 Vision projectors are offered as a checkbox.
 

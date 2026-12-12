@@ -1,12 +1,13 @@
 {% extends "base.html" %}
+{% from "_watch.html" import watch %}
 {% block title %}{{ d.repo }}{% endblock %}
 {% block body %}
-<div class="crumbs"><a href="/explore">Explore</a> / {{ d.repo.split('/')[0] }}</div>
+<div class="crumbs"><a href="/add?src=hf&q={{ d.repo.split('/')[1]|urlencode }}">Add</a> / Hugging Face / {{ d.repo.split('/')[0] }}</div>
 <div class="page-head">
   <div>
     <h1>{{ d.repo.split('/')[1] }}</h1>
     <p class="lede"><a href="https://huggingface.co/{{ d.repo }}" target="_blank" rel="noreferrer noopener">{{ d.repo }} ↗</a>
-      · {{ d.pipeline or 'no task tag' }}{% if d.license %} · {{ d.license }}{% endif %} · {{ '{:,}'.format(d.downloads) }} downloads
+      · {{ d.pipeline or 'no task tag' }}{% if d.license %} · {{ d.license }}{% endif %} · {{ '{:,}'.format(d.downloads) }} downloads {{ watch(d.repo.split('/')[0]) }}
 </p>
   </div>
   {% if d.in_library %}<a class="btn ghost" href="/model/{{ d.in_library }}">Open in library</a>{% endif %}

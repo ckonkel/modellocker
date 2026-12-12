@@ -3,41 +3,79 @@
 {% block title %}Add model{% endblock %}
 {% block body %}
 <div class="page-head"><div><h1>Add a model</h1>
-  <p class="lede">Paste a name or link below, or pick one of the easier ways in.</p></div></div>
+  <p class="lede">Search Hugging Face, Ollama, Civitai and ModelScope at once, or paste a link.</p></div></div>
+
+<form method="get" action="/add" class="finder">
+  <div class="search big">{{ icon('search') }}
+    <input name="q" value="{{ q or source }}" placeholder="Search, e.g. qwen coder, or paste a link or org/name"
+      aria-label="Search or paste a link" {{ 'autofocus' if not source }}></div>
+  <input type="hidden" name="src" value="{{ src }}">
+  <div class="seg" aria-label="Where to search">
+    {% for key, label in [('all', 'All')] + SOURCE_LABELS.items()|list %}
+    <a href="?src={{ key }}{{ '&q=' ~ q|urlencode if q }}" class="{{ 'on' if src == key }}">{{ label }}</a>{% endfor %}
+  </div>
+</form>
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+{% if q %}
+  {% if errors %}<p class="note warn">{% for s, e in errors.items() %}{{ SOURCE_LABELS[s] }} didn't answer ({{ e }}). {% endfor %}</p>{% endif %}
+  {% if results %}
+  <div class="srows">
+    {% for r in results %}{% set k = kind_of(r.category) %}
+    <a class="srow-hit" href="{{ ('/model/' ~ r.in_library) if r.in_library else r.href }}{{ ('&category=' ~ r.category|urlencode) if r.href.startswith('/add?') }}" style="--k: {{ k.color }}">
+      <span class="src src-{{ r.source }}">{{ SOURCE_LABELS[r.source] }}</span>
+      <span class="hname">{% if r.org %}<span class="org">{{ r.org }}/</span>{% endif %}{{ r.title }}</span>
+      <span class="kind">{{ icon(k.icon) }}{{ k.label }}{% if k.sub %} · {{ k.sub }}{% endif %}</span>
+      <span class="sub">{{ r.note }}</span>
+      <span class="sub num">{% if r.downloads %}{{ '{:,}'.format(r.downloads) }} ↓{% endif %}</span>
+      <span class="go">{% if r.in_library %}<span class="pill ok">in library</span>{% else %}{{ 'Pick files' if r.source in ('hf', 'ollama') else 'Add' }} →{% endif %}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% elif not errors %}<p class="empty">Nothing found for “{{ q }}”.</p>{% endif %}
+
+{% elif source %}
+<form method="post" action="/add" class="stack addform">
+  <input type="hidden" name="source" value="{{ source }}">
+  <section class="panel">
+    <h3>Add <code>{{ source }}</code></h3>
+    <label>Category
+      <select name="category" required>{% for c in CATEGORIES %}<option {{ 'selected' if c == category }}>{{ c }}</option>{% endfor %}</select>
+    </label>
+    <label>Notes <textarea name="notes" rows="2" placeholder="Why it's here, what it's good at"></textarea></label>
+    <details class="more"><summary>More options</summary>
+      <label>Files to keep <span class="sub">comma-separated patterns; empty keeps every weight file</span>
+        <input name="include_patterns" placeholder="*Q4_K_M*.gguf, *mmproj*">
+      </label>
+      <p class="hint">Model cards, licenses, configs, tokenizers and chat templates are always kept. For a GGUF repo,
+        pick one {{ term('quant', 'quant') }} (e.g. <code>*Q4_K_M*</code>) or the whole repo will be downloaded.
+        {% set hfrepo = source.split('huggingface.co/')[-1] %}{% if hfrepo.count('/') == 1 and ':' not in hfrepo %}<a href="/explore/{{ hfrepo }}">The quant picker</a> is easier.{% endif %}</p>
+      <div class="row">
+        <label>Variant <select name="variant">{% for v in VARIANTS %}<option value="{{ v }}">{{ v or 'not set' }}</option>{% endfor %}</select></label>
+        <label>Priority
+          <select name="priority"><option>normal</option><option>high</option><option>critical</option><option>low</option></select>
+        </label>
+      </div>
+    </details>
+    <label class="check"><input type="checkbox" name="download_now" value="1" checked> Download now</label>
+    <label class="check"><input type="checkbox" name="lock" value="1"> {{ term('lock', 'Lock this version') }}: keep it
+      exactly as downloaded and never check for updates</label>
+    <div class="actions"><button>Add</button><a class="btn ghost" href="/add">Cancel</a></div>
+  </section>
+  <p class="hint">Gated Hugging Face models and some Civitai files need a token:
+    {% if HF_TOKEN_SET or CIVITAI_TOKEN_SET %}you have {{ 'Hugging Face' if HF_TOKEN_SET }}{{ ' and ' if HF_TOKEN_SET and CIVITAI_TOKEN_SET }}{{ 'Civitai' if CIVITAI_TOKEN_SET }}
+    set{% else %}none set yet{% endif %} (<a href="/connect#sources">Connect</a>).</p>
+</form>
+
+{% else %}
 <div class="ways">
   <a class="way" href="/starter">{{ icon('shield') }}<b>Starter list</b><span>Open models we checked by hand, with fit and speed for your machine</span></a>
-  <a class="way" href="/explore">{{ icon('search') }}<b>Explore Hugging Face</b><span>Search, compare quants by size and fit, pick the files</span></a>
   <a class="way" href="/import">{{ icon('import') }}<b>Import what you have</b><span>Hugging Face caches, Ollama and folders of GGUF or safetensors</span></a>
 </div>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
-<form method="post" action="/add" class="stack">
-  <label>Source
-    <input name="source" required placeholder="org/name, or a Hugging Face, Civitai, ModelScope, Ollama or file link">
-  </label>
-  <p class="hint">Hugging Face <code>org/name</code> · <code>civitai.com/models/123</code> · <code>modelscope.cn/models/org/name</code>
-    (or <code>ms:org/name</code>) · <code>ollama.com/library/qwen3:8b</code> (or <code>ollama:qwen3:8b</code>) · any
-    <code>https://…/model.gguf</code>, optionally with <code>#sha256=…</code> so the download is checked.
-    Browsing Hugging Face is easier in <a href="/explore">Explore</a>. Gated Hugging Face models and some Civitai
-    files need a token: {% if HF_TOKEN_SET or CIVITAI_TOKEN_SET %}you have {{ 'Hugging Face' if HF_TOKEN_SET }}{{ ' and ' if HF_TOKEN_SET and CIVITAI_TOKEN_SET }}{{ 'Civitai' if CIVITAI_TOKEN_SET }}
-    set{% else %}none set yet{% endif %} (<a href="/connect#sources">Connect</a>).</p>
-  <label>Category
-    <select name="category" required>{% for c in CATEGORIES %}<option>{{ c }}</option>{% endfor %}</select>
-  </label>
-  <label>Files to keep <span class="sub">comma-separated patterns; empty keeps every weight file</span>
-    <input name="include_patterns" placeholder="*Q4_K_M*.gguf, *mmproj*">
-  </label>
-  <p class="hint">Model cards, licenses, configs, tokenizers and chat templates are always kept. For GGUF repos,
-    pick one {{ term('quant', 'quant') }} (e.g. <code>*Q4_K_M*</code>) or the whole repo will be downloaded.</p>
-  <div class="row">
-    <label>Variant <select name="variant">{% for v in VARIANTS %}<option value="{{ v }}">{{ v or 'not set' }}</option>{% endfor %}</select></label>
-    <label>Priority
-      <select name="priority"><option>normal</option><option>high</option><option>critical</option><option>low</option></select>
-    </label>
-  </div>
-  <label>Notes <textarea name="notes" rows="3" placeholder="Why it's here, what it's good at"></textarea></label>
-  <label class="check"><input type="checkbox" name="download_now" value="1" checked> Download now</label>
-  <label class="check"><input type="checkbox" name="lock" value="1"> {{ term('lock', 'Lock this version') }}: keep it exactly as downloaded
-    and never check for updates</label>
-  <div class="actions"><button>Add</button></div>
-</form>
+<p class="hint">You can paste Hugging Face <code>org/name</code> or links, <code>civitai.com/models/123</code>,
+  <code>modelscope.cn/models/org/name</code> (or <code>ms:org/name</code>), <code>ollama.com/library/qwen3:8b</code>
+  (or <code>ollama:qwen3:8b</code>) and any <code>https://…/model.gguf</code>, optionally with
+  <code>#sha256=…</code> so the download is checked.</p>
+{% endif %}
 {% endblock %}

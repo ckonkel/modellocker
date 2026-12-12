@@ -152,3 +152,21 @@ document.addEventListener("submit", (e) => {
     if (saved && saved.path === location.pathname + location.search) scrollTo(0, saved.y);
   } catch (_) {}
 })();
+
+// Watch / unwatch a publisher in place.
+document.addEventListener("submit", (e) => {
+  const form = e.target;
+  if (e.defaultPrevented || !form.matches("[data-inline-toggle]")) return;
+  e.preventDefault();
+  const b = form.querySelector("button"), on = form.querySelector('[name="on"]');
+  const org = form.querySelector('[name="org"]').value;
+  b.disabled = true;
+  fetch(form.action, { method: "POST", body: new FormData(form), redirect: "manual" }).then((r) => {
+    if (r.type !== "opaqueredirect" && !r.ok) throw new Error(r.status);
+    const now = on.value === "1";
+    on.value = now ? "0" : "1";
+    b.textContent = (now ? "Watching " : "Watch ") + org;
+    b.classList.toggle("on", now);
+    b.disabled = false;
+  }).catch(() => form.submit());
+});

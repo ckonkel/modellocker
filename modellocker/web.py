@@ -23,7 +23,7 @@ from . import __version__
 from .config import CATEGORIES, EVAL_MODES, STATUSES, VARIANTS, Settings
 from .worker import Worker
 from . import benchmarks as benchmod
-from . import appsettings, glossary
+from . import appsettings, finder, glossary
 from . import evals as evalmod
 from . import ollama as ollamamod
 from . import serve
@@ -151,6 +151,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                  SOURCE_NAMES=sources.NAMES, LOCATIONS=list(settings.all_locations()),
                                  S3_ON=bool(settings.s3_url))
     templates.env.globals.update(kind_of=visualsmod.kind, logo_of=lambda m: visualsmod.logo(conn, m),
+                                 watching=lambda org: org.lower() in {a.lower() for a in settings.watch_authors},
+                                 WATCH_LOCKED=appsettings.locked(appsettings.BY_ENV["MODELLOCKER_WATCH_AUTHORS"]),
                                  ago=ago, when=when, term=lambda key, text=None: glossary.term(lambda: settings.hints, key, text),
                                  machines_configured=lambda: conn.execute(
                                      "SELECT 1 FROM machines WHERE source!='settings'").fetchone() is not None,
@@ -356,9 +358,56 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return resp
 
     @app.get("/add", response_class=HTMLResponse)
-    def add_form(request: Request, error: str = ""):
-        return render(request, "add.html", error=error, HF_TOKEN_SET=bool(settings.hf_token),
-                      CIVITAI_TOKEN_SET=bool(settings.civitai_token))
+    def add_form(request: Request, error: str = "", q: str = "", src: str = "all", source: str = "", category: str = ""):
+        q = q.strip()
+        if q and finder.looks_like_source(q):          # a link or org/name: straight to the form
+            source, q = q, ""
+        src = src if src in finder.SOURCES else "all"
+        results, errors = [], {}
+        if q:
+            def hf() -> list[dict]:
+                return [{"source": "hf", "id": h.id, "title": h.id.split("/", 1)[1], "org": h.id.split("/", 1)[0],
+                         "downloads": h.downloads, "category": h.category, "size": 0,
+                         "note": " · ".join(x for x in ("GGUF" if h.gguf else "", "gated" if h.gated else "") if x),
+                         "href": f"/explore/{h.id}", "in_library": h.in_library}
+                        for h in exploremod.search(conn, api_factory(), q, "trending", False, limit=20,
+                                                   token=settings.hf_token)]
+            results, errors = finder.search_all(q, list(finder.SOURCES) if src == "all" else [src], hf,
+                                                http_factory(), settings.civitai_token)
+        if source and not category:
+            try:
+                s = sources.parse(source)
+                if s.source == "hf":
+                    category = exploremod.guess_category(s.repo_id, None,
+                                                         ["gguf"] if "gguf" in s.repo_id.lower() else [])
+            except Exception:  # noqa: BLE001 - offline or unknown: the user picks
+                pass
+        return render(request, "add.html", error=error, q=q, src=src, results=results, errors=errors,
+                      SOURCE_LABELS=finder.SOURCES, source=source, category=category,
+                      HF_TOKEN_SET=bool(settings.hf_token), CIVITAI_TOKEN_SET=bool(settings.civitai_token))
+
+    @app.get("/add/ollama/{name}", response_class=HTMLResponse)
+    def add_ollama(request: Request, name: str):
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,80}", name):
+            raise HTTPException(404)
+        http = http_factory()
+        try:
+            tags = finder.ollama_tags(conn, http, name, runner_for(request)) if http is not None else []
+            error = ""
+        except Exception as exc:  # noqa: BLE001
+            tags, error = [], f"Couldn't read the tags from ollama.com: {exc.__class__.__name__}"
+        return render(request, "add_ollama.html", oname=name, tags=tags, error=error,
+                      category=exploremod.guess_category(name, None, ["gguf"]))
+
+    @app.get("/api/search")
+    def api_search(q: str, src: str = "all"):
+        """Search every source (or one: hf, ollama, civitai, modelscope). Results link to the picker or Add form."""
+        def hf() -> list[dict]:
+            return [dict(h.__dict__, source="hf") for h in exploremod.search(conn, api_factory(), q, "trending", False,
+                                                                             limit=20, token=settings.hf_token)]
+        results, errors = finder.search_all(q, list(finder.SOURCES) if src == "all" else [src], hf,
+                                            http_factory(), settings.civitai_token)
+        return {"results": results, "errors": errors}
 
     def add_model(source: str, category: str, include_patterns: str = "", variant: str = "", priority: str = "normal",
                   notes: str = "", download_now: bool = True, revision: str = "", lock: bool = False) -> int:
@@ -398,7 +447,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             model_id = add_model(source, category, include_patterns, variant, priority, notes, bool(download_now),
                                  lock=bool(lock))
         except ValueError as exc:
-            return back(f"/add?error={quote(str(exc))}")
+            return back(f"/add?error={quote(str(exc))}&source={quote(source)}&category={quote(category)}")
         return back(f"/model/{model_id}")
 
     @app.get("/import", response_class=HTMLResponse)
@@ -566,19 +615,27 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return back("/jobs")
 
     @app.post("/alias")
-    def set_alias(name: str = Form(...), profile: str = Form("default"), revision_id: int = Form(...)):
+    def set_alias(name: str = Form(...), profile: str = Form("default"), revision_id: int = Form(...),
+                  next: str = Form("")):  # noqa: A002 - form field name
         rev = conn.execute("SELECT * FROM revisions WHERE id=? AND status='present'", (revision_id,)).fetchone()
         name, profile = name.strip().lower(), (profile.strip().lower() or "default")
+        problem = ""
         if rev is None or not name:
-            raise HTTPException(400, "alias needs a name and a present revision")
-        if profile != "default" and machinesmod.by_name(conn, profile) is None:
-            raise HTTPException(400, f"no machine called {profile}: add it on the Machines page first")
+            problem = "an alias needs a name and a downloaded model"
+        elif not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", name):
+            problem = "alias names use lowercase letters, digits, dots, dashes and underscores"
+        elif profile != "default" and machinesmod.by_name(conn, profile) is None:
+            problem = f"no machine called {profile}: add it on the Machines page first"
+        if problem:
+            if next == "/aliases":
+                return back(f"/aliases?error={quote(problem)}")
+            raise HTTPException(400, problem)
         conn.execute("INSERT INTO aliases(name, profile, revision_id, updated_at) VALUES (?,?,?,?) "
                      "ON CONFLICT(name, profile) DO UPDATE SET revision_id=excluded.revision_id, updated_at=excluded.updated_at",
                      (name, profile, revision_id, db.now()))
         db.event(conn, "alias", f"{name} [{profile}] -> {rev['path']}", rev["model_id"])
         db.write_manifest(conn, settings.root)
-        return back(f"/model/{rev['model_id']}")
+        return back("/aliases" if next == "/aliases" else f"/model/{rev['model_id']}")
 
     @app.post("/revision/{rev_id}/ollama")
     def push_to_ollama(request: Request, rev_id: int, target: str = Form(...), name: str = Form(...),
@@ -962,7 +1019,12 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         pols = {(p["name"], p["profile"]): p for p in conn.execute("SELECT * FROM alias_policies")}
         metrics = [r[0] for r in conn.execute("SELECT name FROM benchmarks GROUP BY lower(name) ORDER BY COUNT(*) DESC LIMIT 40")]
         dm = machinesmod.default(conn)
+        latest = conn.execute(
+            "SELECT r.id, m.name, m.category, r.revision FROM revisions r JOIN models m ON m.id=r.model_id "
+            "WHERE r.status='present' AND r.id = (SELECT MAX(r2.id) FROM revisions r2 "
+            "WHERE r2.model_id=r.model_id AND r2.status='present') ORDER BY m.category, lower(m.name)").fetchall()
         return render(request, "aliases.html", rows=rows, base=base, pols=pols, metrics=metrics, error=error,
+                      latest=latest, machines=machinesmod.all_machines(conn),
                       host=urlparse(base).netloc, insecure=" --insecure" if base.startswith("http://") else "",
                       default_machine=dm["name"] if dm else "default")
 
@@ -1074,6 +1136,19 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         errors = appsettings.save(conn, settings, form)
         templates.env.globals["EVAL_DEFAULT"] = settings.evals
         return {"ok": not errors, "errors": errors}
+
+    @app.post("/watch")
+    def watch_toggle(request: Request, org: str = Form(...), on: str = Form("1")):
+        org = org.strip()
+        if not re.fullmatch(r"[\w.-]{1,96}", org):
+            raise HTTPException(400, "not a publisher name")
+        now = [a for a in settings.watch_authors if a.lower() != org.lower()]
+        if on == "1":
+            now.append(org)
+        res = set_settings({"MODELLOCKER_WATCH_AUTHORS": ", ".join(now)})
+        if not res["ok"]:
+            raise HTTPException(409, "; ".join(res["errors"].values()))
+        return back(request.headers.get("referer") or "/discovered")
 
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(request: Request, saved: int = 0):

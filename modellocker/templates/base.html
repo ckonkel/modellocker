@@ -24,7 +24,6 @@
   <label for="navt" class="navbtn" aria-hidden="true"><span></span><span></span><span></span></label>
   <nav>
     <a href="/" class="{{ 'on' if path == '/' or path.startswith('/model') }}">{{ icon('library') }} Library</a>
-    <a href="/explore" class="{{ 'on' if path.startswith('/explore') }}">{{ icon('search') }} Explore</a>
     <a href="/import" class="{{ 'on' if path.startswith('/import') }}">{{ icon('import') }} Import</a>
     <a href="/connect" class="{{ 'on' if path.startswith('/connect') }}">{{ icon('connect') }} Connect</a>
     <a href="/machines" class="{{ 'on' if path.startswith('/machines') }}">{{ icon('machine') }} Machines</a>

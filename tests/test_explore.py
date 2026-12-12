@@ -87,8 +87,8 @@ def test_explore_pages_and_add_pins_commit(tmp_path):
     app = create_app(s, start_worker=False, api_factory=lambda: api, download=None,
                      http_factory=lambda: Http(tiny_gguf() + b"\0" * 100))
     c = TestClient(app, base_url="http://lib.test")
-    page = c.get("/explore?q=coder").text
-    assert "Coder-9B-GGUF" in page and api.calls[-1]["search"] == "coder" and api.calls[-1]["filter"] == "gguf"
+    page = c.get("/explore?q=coder").text                     # Explore is now the search on Add
+    assert "Coder-9B-GGUF" in page and api.calls[-1]["search"] == "coder" and 'href="/explore/unsloth/Coder-9B-GGUF"' in page
     page = c.get("/explore/unsloth/Coder-9B-GGUF").text
     assert "Q8_0" in page and "best fit" in page and "gemma4" in page and "llm/coding" in page
     r = c.post("/add", data={"source": "huggingface.co/unsloth/Coder-9B-GGUF/tree/" + "c" * 40, "category": "llm/coding",
@@ -99,7 +99,7 @@ def test_explore_pages_and_add_pins_commit(tmp_path):
     m = conn.execute("SELECT * FROM models").fetchone()
     assert m["include_patterns"] == "Coder-9B-Q8_0.gguf, mmproj-F16.gguf"
     assert conn.execute("SELECT requested_revision FROM jobs").fetchone()[0] == "c" * 40
-    assert "in library" in c.get("/explore?q=coder").text
+    assert "in library" in c.get("/add?q=coder&src=hf").text
 
 
 def test_agent_finds_inspects_and_adds_a_quant(tmp_path):

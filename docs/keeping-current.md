@@ -9,7 +9,7 @@ downloads by itself. `MODELLOCKER_NOTIFY_URL` receives a short summary.
 ## Locking a model
 
 Some models you want exactly as they are: a known-good build, a version a project depends on, something likely to
-be withdrawn upstream. **Lock version** on a model page (or *Lock this version* when adding it, also in Explore)
+be withdrawn upstream. **Lock version** on a model page (or *Lock this version* when adding it)
 keeps it as downloaded: it is skipped by the upstream checks, never listed under **Updates**, and shows a
 **locked** badge in the library. **Unlock** turns checks back on. Agents can do the same with `lock_model`.
 

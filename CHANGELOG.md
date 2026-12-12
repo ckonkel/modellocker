@@ -6,6 +6,13 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## 0.3.0
 
+- **One search on Add.** Explore and Add are one page: a single box searches Hugging Face, Ollama, ModelScope and
+  Civitai at once (Civitai without adult content), or takes a pasted link. Hugging Face repos open the quant picker,
+  Ollama models open a tag picker with sizes and fit, and the rest open the filled-in Add form. `/explore` redirects
+  there, and `GET /api/search` does the same for agents.
+- **Watch a publisher** from its model page instead of typing it into Settings.
+- **New alias** form on the Aliases page.
+- Primary buttons are plain ink instead of blue; blue is kept for links, the current page and counts.
 - **Plainer interface.** Library filters sit on one scrollable line, fit filters say "Fits on GPU" and "Fits with
   RAM", and *Save view* only appears once there's a search or filter to save. Discovered lists one model per row with
   a guessed category: *Review* opens it with the quant picker; *Dismiss* works in place. Gated models warn when no

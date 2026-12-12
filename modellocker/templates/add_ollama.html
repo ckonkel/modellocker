@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ oname }}{% endblock %}
+{% block body %}
+<div class="crumbs"><a href="/add?src=ollama&q={{ oname|urlencode }}">Add</a> / Ollama library</div>
+<div class="page-head"><div>
+  <h1>{{ oname }}</h1>
+  <p class="lede"><a href="https://ollama.com/library/{{ oname }}" target="_blank" rel="noreferrer noopener">ollama.com/library/{{ oname }} ↗</a>
+    · archived byte for byte, so <code>ollama pull</code> from ModelLocker gives exactly what Ollama would.</p>
+</div></div>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post" action="/add" class="explore-pick">
+  <input type="hidden" name="download_now" value="1">
+  <div class="mgrid">
+  <section>
+    <h2>Pick a tag</h2>
+    {% if not tags %}<p class="empty">No tags found.</p>{% else %}
+    <table class="list pick">
+      <thead><tr><th></th><th>Tag</th><th class="num">Size</th><th>On {{ RUNNER }}</th></tr></thead>
+      <tbody>
+      {% for t in tags %}
+      <tr class="{{ 'rec' if t.recommended }}">
+        <td><input type="radio" name="source" value="ollama:{{ oname }}:{{ t.tag }}" id="t{{ loop.index }}" {{ 'checked' if t.recommended or (loop.first and not tags|selectattr('recommended')|list) }} required></td>
+        <td><label for="t{{ loop.index }}"><b>{{ t.tag }}</b>{% if t.recommended %} <span class="pill ok">{{ term('best-fit', 'best fit') }}</span>{% endif %}</label></td>
+        <td class="num">{{ t.size|human }}</td>
+        <td><span class="pill fit-badge fit-{{ t.level }}">{{ term(t.level, {'gpu': 'GPU', 'offload': 'With RAM', 'no': 'Too big'}[t.level]) }}</span></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="hint">Tags ending in <code>q8_0</code> or <code>fp16</code> are bigger, higher-precision versions of the same model.</p>
+    {% endif %}
+  </section>
+  <aside>
+    <section class="panel">
+      <h3>Add to library</h3>
+      <label>Category <select name="category">{% for c in CATEGORIES %}<option {{ 'selected' if c == category }}>{{ c }}</option>{% endfor %}</select></label>
+      <label>Notes <textarea name="notes" rows="2" placeholder="Why it's here"></textarea></label>
+      <label class="check"><input type="checkbox" name="lock" value="1"> {{ term('lock', 'Lock this version') }} (no update checks)</label>
+      <button {{ 'disabled' if not tags }}>Download</button>
+    </section>
+  </aside>
+  </div>
+</form>
+{% endblock %}

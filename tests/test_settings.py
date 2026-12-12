@@ -76,9 +76,9 @@ def test_explain_terms_toggle(lib):  # noqa: F811
     assert "4 bits" in glossary.quant_tip("Q4_K_M") and "i-quant" in glossary.quant_tip("IQ2_S")
     assert "16-bit" in glossary.quant_tip("BF16")
     c, s = lib["c"], lib["s"]
-    assert 'class="term"' in c.get("/add").text
+    assert 'class="term"' in c.get("/add?source=org/Thing").text
     c.post("/settings", headers=SAME, data=_form(s, MODELLOCKER_HINTS="0"))
-    assert s.hints is False and 'class="term"' not in c.get("/add").text
+    assert s.hints is False and 'class="term"' not in c.get("/add?source=org/Thing").text
 
 
 def test_discovered_review_and_dismiss(lib):  # noqa: F811
