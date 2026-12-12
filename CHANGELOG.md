@@ -6,6 +6,13 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## 0.3.0
 
+- **Connect leads with loading a model.** The archive's address comes first (with a nudge to HTTPS when it's plain
+  HTTP), then tabs for Ollama, ComfyUI, LM Studio (new), llama.cpp, Hugging Face tools and direct URLs, using one
+  of your real aliases in every command. Chat apps, agents and API keys follow; source tokens, agent activity and
+  Ollama recipes are folded at the bottom. Tabs work with the arrow keys and copy buttons are labelled.
+- Locked models carry a lock in the library, the discovery notice can be dismissed, the logo keeps turning across
+  page changes (and winks when hovered), and Firefox no longer shows an unstyled frame between pages.
+
 - **Graphite accent, or any colour.** The accent is graphite by default, so the logo and the status colours
   (fits, with RAM, errors) carry the colour. Settings → Appearance offers violet, cobalt (the old blue), berry, and a
   rainbow swatch that opens a hue slider; any hue is kept dark or light enough to read (WCAG AA in both themes).

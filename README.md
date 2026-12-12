@@ -66,8 +66,8 @@ and reaching it from other machines (it only listens on localhost until you chan
 - **Load them anywhere.** `ollama pull --insecure nas:8770/...`, `HF_ENDPOINT=http://nas:8770/hf`, llama.cpp, LM Studio,
   ComfyUI, stable URLs per alias, or push straight to an Ollama server ([connect](docs/connect.md)).
 - **Know what fits where, and how fast.** Describe each computer (several GPUs, Apple unified memory, RAM type), by
-  hand or with one command on each. Every model shows how it splits across the GPUs and RAM and a rough tokens per
-  second, so a 2×3090 box and a laptop each get a straight answer. Aliases can pick a different model per machine
+  hand or with one command on each. Every model gets an estimate of how it would split across the GPUs and RAM, and a rough
+  tokens per second, so a 2×3090 box and a laptop each get a straight answer. Aliases can pick a different model per machine
   ([machines](docs/machines.md)).
 - **One endpoint for your harnesses.** OpenHands, Continue, Open WebUI or aider point at `/v1` and pick from every
   archived model; ModelLocker hands each request to llama-swap, Ollama or LM Studio on the machine that fits it, and
