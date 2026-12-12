@@ -34,7 +34,7 @@
         <span class="sname"><b>{{ r.name }}</b> <span class="muted">{{ r.publisher }}</span>
           <span class="swhy">{{ r.why }}</span></span>
         <span class="smeta">
-          {% if have %}<span class="pill ok">{{ 'in library' if 'downloaded' in r.action else 'queued' }}</span>
+          {% if have %}<span class="have-mark">{{ icon('shield') if 'downloaded' in r.action else '' }} {{ 'in library' if 'downloaded' in r.action else 'queued' }}</span>
           {% else %}<span class="pill fit-badge fit-{{ r.fit.level }}" title="{{ r.fit.tip }}">{{ {'gpu': 'GPU', 'offload': 'With RAM', 'no': 'Too big', 'unknown': '?'}[r.fit.level] }}</span>{% endif %}
           {% if r.fit.speed %}<span class="speed-tag">{{ r.fit.speed }}</span>{% endif %}
           {% if r.gated %}<span class="pill" title="Accept the licence on huggingface.co with your token's account first">gated</span>{% endif %}

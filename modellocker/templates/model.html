@@ -17,9 +17,9 @@
       {% for s in specs_of(m) %}<span class="spec">{{ s }}</span>{% endfor %}
       {% set checked = revs|selectattr('status', 'equalto', 'present')|map(attribute='last_verified')|reject('none')|reject('equalto', '')|list %}
       {% if revs|selectattr('status', 'equalto', 'corrupt')|list %}<span class="seal bad">{{ icon('shield') }} a file is damaged</span>
-      {% elif checked %}<span class="seal" title="Every file matched its SHA-256">{{ icon('shield') }} verified {{ ago(checked|min) }}</span>{% endif %}</div>
+      {% elif checked %}<span class="seal" title="Every file matched its SHA-256">{{ icon('shield') }} verified {{ ago(checked|min) }}</span>{% endif %}
+      <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with part in RAM', 'no': 'Too big to run', 'unknown': 'Size unknown'}[fit.level] }}{% if fit.speed %} · {{ fit.speed }}{% endif %}</span></div>
     <div class="tags">
-      <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with part in RAM', 'no': 'Too big to run', 'unknown': 'Size unknown'}[fit.level] }}{% if fit.speed %} · {{ fit.speed }}{% endif %}</span>
       {% if m.status != 'active' %}<span class="pill s-{{ m.status }}">{{ m.status }}</span>{% endif %}
       {% if m.track %}{% if m.upstream_state not in ('ok', '', None) %}<span class="pill u-{{ m.upstream_state }}">upstream: {{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
       {% else %}<span class="pill locked">{{ icon('lock') }} Locked</span>{% endif %}

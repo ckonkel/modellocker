@@ -3,7 +3,7 @@
 {% block body %}
 <h1>Updates</h1>
 <p>Last upstream check: <span title="{{ last[:19].replace('T', ' ') ~ ' UTC' if last }}">{{ when(last) if last else 'never' }}</span>.
-  Watched authors: {{ authors|join(', ') if authors else 'none set (MODELLOCKER_WATCH_AUTHORS)' }}.</p>
+  Publishers you watch: {% if authors %}{{ authors|join(', ') }}{% else %}none yet{% endif %} (<a href="/settings">Settings</a>, or <b>Watch</b> on a model page).</p>
 <form method="post" action="/updates/run" class="inline"><button>Check now</button></form>
 <p class="hint">The check only reports, unless an alias policy says otherwise. Review each update to see which files
   changed before downloading it; models that disappear or become gated upstream keep every local copy.</p>

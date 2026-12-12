@@ -44,9 +44,9 @@
 <p class="hint">Revisions older than the newest {{ keep }} of each model, excluding pinned, aliased and critical ones,
   and anything whose model is gone or gated upstream.
   {% if prune_mode == 'auto' %}Scheduled pruning is on: each suggestion is deleted {{ grace }} days after it first appears,
-  unless you pin it first.{% elif prune_mode == 'report' %}Scheduled pruning reports only (<code>MODELLOCKER_PRUNE=report</code>):
-  the dates show what <code>auto</code> would do.{% else %}Nothing is deleted unless you type the revision id. Set
-  <code>MODELLOCKER_PRUNE=report</code> for a daily dry run, then <code>auto</code> to delete after a {{ grace }}-day grace period.{% endif %}</p>
+  unless you pin it first.{% elif prune_mode == 'report' %}Scheduled pruning reports only: the dates show what <b>Auto</b> would do
+  (<a href="/settings">Settings</a>).{% else %}Nothing is deleted unless you type the revision id. In
+  <a href="/settings">Settings</a>, <b>Scheduled pruning</b> can report daily, then delete after a {{ grace }}-day grace period.{% endif %}</p>
 {% if not cands %}<p class="empty">Nothing to prune.</p>{% else %}
 <table>
   <thead><tr><th>Model</th><th>Revision</th><th>Downloaded</th><th class="num">Size</th>{% if plan %}<th>Scheduled</th>{% endif %}<th>Delete</th></tr></thead>

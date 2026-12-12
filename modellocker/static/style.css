@@ -635,3 +635,43 @@ table.lib td.sub .muted::before { content: "· "; }
 table.lib td.sub { white-space: normal; }
 table.lib td.small > a { display: none; }
 table.lib td.model .desc { max-width: 22rem; }
+
+/* ---- Design pass 2: the rest of the app ---- */
+/* panels: a one-step surface change, no outline; a panel inside a panel gets no surface at all */
+.panel, .card { border-color: transparent; }
+.panel .panel, .panel fieldset { background: none; border-color: var(--line); }
+.machine.is-default { border-color: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+/* tables everywhere: hairline rows, no box, quiet sentence-case header */
+table { background: none; border: 0; border-radius: 0; box-shadow: none; }
+th { background: none; border-bottom: 1px solid var(--line-strong); }
+th.num { font-family: inherit; font-size: .78rem; }
+tbody tr:hover td { background: var(--surface); }
+tbody tr:last-child td { border-bottom: 0; }
+
+/* specs and hardware read as text */
+.spec { border: 0; padding: 0; color: var(--muted); background: none; }
+.hw { border: 0; background: var(--raise); }
+.fitstats { border: 0; border-radius: 0; gap: 1.2rem; grid-template-columns: repeat(3, auto); justify-content: start; }
+.fitstats > * { padding: 0; }
+.fitstats > * + * { border-left: 0; }
+.fitstats > :nth-child(1) b { color: var(--ink); }
+.fitstats > :nth-child(3) b { color: var(--faint); }
+
+/* lists of events: text, with the model name as the only link */
+.events li { font-size: .86rem; }
+.events li a { color: var(--ink); }
+.events li a:hover { color: var(--accent); }
+.events li.new { font-weight: 500; }
+.events li.new::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: .45rem; vertical-align: middle; }
+
+/* starter list rows */
+.starter-list { border: 0; }
+.have-mark { font-size: .78rem; color: var(--faint); white-space: nowrap; }
+.have-mark svg { width: 13px; height: 13px; color: var(--ok); vertical-align: -2px; }
+
+/* storage category list and similar plain link lists */
+table td > a:only-child:not(.btn) { color: var(--ink); }
+table td > a:only-child:not(.btn):hover { color: var(--accent); }
+.mhead .specs { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .9rem; }
+.mhead .tags:not(:has(*)) { display: none; }
