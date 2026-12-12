@@ -216,7 +216,7 @@ const Title: React.FC<{ wide: boolean }> = ({ wide }) => {
       <div style={{ ...fadeUp(f, 14), marginTop: 30 }}><Brand size={96} mark={false} /></div>
       <div style={{ fontSize: wide ? 92 : 80, fontWeight: 800, letterSpacing: "-0.04em", lineHeight: 1.06, marginTop: 50 }}>
         <div><Words text="Download AI models once." start={22} step={3} /></div>
-        <div><Words text="Keep them for good." start={34} step={3} color={C.muted} /></div>
+        <div><Words text="Serve them across your network." start={34} step={3} color={C.muted} /></div>
       </div>
     </AbsoluteFill>
   );
@@ -242,22 +242,27 @@ const Lock: React.FC<{ at: number; size: number }> = ({ at, size }) => {
 const Hook: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig();
   const items = ["Models get deleted.", "Repos go private.", "Files change, same name."];
-  const CARD = 72, LOCK = 95, KEEP = 106;
+  const CARD = 72, LOCK = 95, L1 = 110, L2 = 124;
   const card = spring({ frame: f - CARD, fps, config: { damping: 13, mass: 0.8 } });
-  const answer = spring({ frame: f - KEEP, fps, config: { damping: 11, mass: 0.7 } });
+  const a1 = spring({ frame: f - L1, fps, config: { damping: 11, mass: 0.7 } });
+  const a2 = spring({ frame: f - L2, fps, config: { damping: 11, mass: 0.7 } });
   const locked = f >= LOCK;
-  const fs = wide ? 76 : 60;
+  const fs = wide ? 70 : 60;
+  const cw = wide ? 920 : 880;
+  // the struck lines step back once the card arrives, so the card and the answer own the frame
+  const back = interpolate(f, [CARD, CARD + 14], [0, 1], { ...clamp, easing: ease });
   return (
-    <AbsoluteFill style={{ transform: `translate(${shake(f, 4, 8) + shake(f, 26, 8) + shake(f, 48, 8) + shake(f, LOCK, 6, 8)}px, 0)` }}>
-      <div style={{ position: "absolute", left: wide ? 300 : 84, right: wide ? 0 : 84, top: "50%", transform: "translateY(-50%)",
-        display: "flex", flexDirection: "column", gap: wide ? 14 : 18 }}>
+    <AbsoluteFill style={{ alignItems: "center", justifyContent: "center",
+      transform: `translate(${shake(f, 4, 8) + shake(f, 26, 8) + shake(f, 48, 8) + shake(f, LOCK, 6, 8)}px, 0)` }}>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: wide ? 12 : 16,
+        transform: `scale(${1 - 0.12 * back})`, marginBottom: wide ? 44 - 30 * back : 52 - 30 * back }}>
         {items.map((t, i) => {
           const at = 4 + i * 22;
           const p = spring({ frame: f - at, fps, config: { damping: 13, mass: 0.6 } });
-          const dim = Math.min(interpolate(f, [at + 20, at + 30], [1, 0.4], clamp), interpolate(f, [CARD, CARD + 10], [1, 0.22], clamp));
+          const dim = Math.min(interpolate(f, [at + 20, at + 30], [1, 0.4], clamp), interpolate(f, [CARD, CARD + 10], [1, 0.2], clamp));
           return (
-            <div key={t} style={{ display: "flex", alignItems: "center", gap: 24, opacity: Math.min(1, p * 2) * dim,
-              transform: `scale(${1.5 - 0.5 * p})`, transformOrigin: "left center" }}>
+            <div key={t} style={{ display: "flex", alignItems: "center", gap: 22, opacity: Math.min(1, p * 2) * dim,
+              transform: `scale(${1.5 - 0.5 * p})` }}>
               <div style={{ width: fs * 0.8, height: fs * 0.8, flex: "none", borderRadius: 14, background: C.badSoft, color: C.bad,
                 display: "grid", placeItems: "center", fontSize: fs * 0.46, fontWeight: 800 }}>✕</div>
               <div style={{ fontSize: fs, fontWeight: 800, letterSpacing: "-0.04em", lineHeight: 1.05, position: "relative" }}>
@@ -268,26 +273,27 @@ const Hook: React.FC<{ wide: boolean }> = ({ wide }) => {
             </div>
           );
         })}
-        {/* the model, safe in your own archive */}
-        <div style={{ marginTop: wide ? 30 : 36, alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 22, position: "relative",
-          background: C.surface, borderRadius: 22, padding: wide ? "22px 30px" : "20px 26px", minWidth: wide ? 720 : 760,
-          border: `3px solid ${locked ? C.ok : C.line}`, boxShadow: locked ? "0 24px 60px rgba(20,90,50,.25)" : "0 24px 60px rgba(30,20,60,.18)",
-          opacity: Math.min(1, card * 2), transform: `translateY(${(1 - card) * -140}px) rotate(${(1 - card) * -5}deg) scale(${locked ? interpolate(f, [LOCK, LOCK + 4, LOCK + 10], [1, 1.04, 1], clamp) : 1})` }}>
-          <Img src={staticFile("logo.svg")} style={{ width: 64, height: 64 }} />
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: wide ? 36 : 34, fontWeight: 800, letterSpacing: "-0.02em" }}>Qwen4-35B-A3B</div>
-            <div style={{ fontFamily: MONO, fontSize: 21, color: C.muted, marginTop: 4 }}>Q4_K_M.gguf · 21.4 GB · commit 9f1c2e7</div>
-            <div style={{ fontSize: 21, fontWeight: 700, marginTop: 8, color: locked ? C.ok : C.muted, opacity: locked ? 1 : 0.8 }}>
-              {locked ? "✓ Locked · SHA-256 verified" : "Archiving…"}
-            </div>
+      </div>
+      {/* the model, safe in your own archive */}
+      <div style={{ width: cw, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 28, position: "relative",
+        background: C.surface, borderRadius: 28, padding: "30px 38px",
+        border: `4px solid ${locked ? C.ok : C.line}`, boxShadow: locked ? "0 30px 80px rgba(20,90,50,.28)" : "0 30px 80px rgba(30,20,60,.2)",
+        opacity: Math.min(1, card * 2),
+        transform: `translateY(${(1 - card) * -160}px) rotate(${(1 - card) * -5}deg) scale(${locked ? interpolate(f, [LOCK, LOCK + 4, LOCK + 10], [1, 1.04, 1], clamp) : 1})` }}>
+        <Img src={staticFile("logo.svg")} style={{ width: 92, height: 92 }} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 48, fontWeight: 800, letterSpacing: "-0.025em", lineHeight: 1.05 }}>Qwen4-35B-A3B</div>
+          <div style={{ fontFamily: MONO, fontSize: 24, color: C.muted, marginTop: 8 }}>Q4_K_M.gguf · 21.4 GB · commit 9f1c2e7</div>
+          <div style={{ fontSize: 26, fontWeight: 700, marginTop: 10, color: locked ? C.ok : C.muted }}>
+            {locked ? "✓ Locked · SHA-256 verified" : "Archiving…"}
           </div>
-          <Lock at={LOCK} size={wide ? 84 : 76} />
-          <Burst at={LOCK} x={wide ? 680 : 720} y={50} n={18} reach={170} />
         </div>
-        <div style={{ marginTop: 6, alignSelf: "flex-start", fontSize: wide ? 46 : 42, fontWeight: 800, letterSpacing: "-0.03em",
-          transform: `translateY(${(1 - answer) * 30}px)`, opacity: Math.min(1, answer * 2) }}>
-          Keep your own copy.
-        </div>
+        <Lock at={LOCK} size={104} />
+        <Burst at={LOCK} x={cw - 90} y={70} n={20} reach={200} />
+      </div>
+      <div style={{ marginTop: wide ? 44 : 52, textAlign: "center", fontSize: wide ? 60 : 58, fontWeight: 800, letterSpacing: "-0.035em", lineHeight: 1.1 }}>
+        <div style={{ transform: `translateY(${(1 - a1) * 30}px)`, opacity: Math.min(1, a1 * 2) }}>Your own local copy.</div>
+        <div style={{ color: C.muted, transform: `translateY(${(1 - a2) * 30}px)`, opacity: Math.min(1, a2 * 2) }}>Auto-update, or lock it.</div>
       </div>
     </AbsoluteFill>
   );
@@ -428,7 +434,7 @@ const Network: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig();
   const W = wide ? 1130 : 912, H = wide ? 760 : 780;
   const cw = wide ? 470 : 500, ch = wide ? 196 : 200;
-  const hub = { x: wide ? 150 : 130, y: H / 2 };
+  const hub = { x: wide ? 170 : 150, y: H / 2 };
   const ys = [ch / 2 + 6, H / 2, H - ch / 2 - 6];
   const hubIn = spring({ frame: f - 6, fps, config: { damping: 12, mass: 0.7 } });
   const push = interpolate(f, [20, 175], [1, 1.05], { ...clamp, easing: Easing.inOut(Easing.cubic) });
@@ -438,7 +444,7 @@ const Network: React.FC<{ wide: boolean }> = ({ wide }) => {
       <div style={{ position: "relative", width: W, height: H, transform: `scale(${push})` }}>
         <svg width={W} height={H} style={{ position: "absolute", inset: 0, overflow: "visible" }}>
           {NODES.map((n, i) => {
-            const x1 = hub.x + 80, y1 = hub.y, x2 = W - cw, y2 = ys[i], cx = (x1 + x2) / 2;
+            const x1 = hub.x + 120, y1 = hub.y, x2 = W - cw, y2 = ys[i], cx = (x1 + x2) / 2;
             const d = `M${x1},${y1} C${cx},${y1} ${cx},${y2} ${x2},${y2}`;
             const draw = interpolate(f, [14 + i * 4, 34 + i * 4], [0, 1], { ...clamp, easing: ease });
             const live = f < n.done;
@@ -456,12 +462,12 @@ const Network: React.FC<{ wide: boolean }> = ({ wide }) => {
           })}
         </svg>
         {/* the archive */}
-        <div style={{ position: "absolute", left: hub.x - 90, top: hub.y - 100, width: 180, height: 200, borderRadius: 26, background: C.ink, color: "#fff",
+        <div style={{ position: "absolute", left: hub.x - 140, top: hub.y - 150, width: 280, height: 300, borderRadius: 34, background: C.ink, color: "#fff",
           display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, transform: `scale(${hubIn})`,
           boxShadow: `0 24px 60px rgba(20,20,18,.35), 0 0 0 ${6 + 4 * Math.sin(f / 6)}px rgba(255,255,255,.5)` }}>
-          <Img src={staticFile("logo.svg")} style={{ width: 84, height: 84 }} />
-          <div style={{ fontSize: 22, fontWeight: 700 }}>ModelLocker</div>
-          <div style={{ fontFamily: MONO, fontSize: 15, color: "#a0a3a8" }}>on your NAS</div>
+          <Img src={staticFile("logo.svg")} style={{ width: 132, height: 132 }} />
+          <div style={{ fontSize: 32, fontWeight: 800, letterSpacing: "-0.02em" }}>ModelLocker</div>
+          <div style={{ fontFamily: MONO, fontSize: 19, color: "#a0a3a8" }}>on your server</div>
         </div>
         {NODES.map((n, i) => {
           const inn = spring({ frame: f - 8 - i * 5, fps, config: { damping: 13, mass: 0.7 } });
@@ -494,7 +500,7 @@ const Network: React.FC<{ wide: boolean }> = ({ wide }) => {
 const End: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame();
   const pop = useSpring(3, { damping: 9, mass: 0.7, stiffness: 150 });
-  const chips = ["Open source", "One container on your NAS", "Light and dark, phone too"];
+  const chips = ["Open source", "One container on your server", "Light and dark, mobile too"];
   const url = "github.com/spoisseroux/modellocker";
   return (
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", flexDirection: "column", textAlign: "center", transform: `scale(${interpolate(f, [0, 90], [1.03, 1], clamp)})` }}>

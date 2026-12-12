@@ -74,7 +74,7 @@ if has gifs; then
   docker run --rm -v "$ROOT":/repo -w /repo alpine sh -c "apk add -q ffmpeg && \
     ffmpeg -v error -y -framerate 10 -i tools/media/work/terminal/frames/%04d.png -vf 'split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none' docs/demo.gif && \
     ffmpeg -v error -y -i tools/media/out/modellocker-16x9.mp4 -vf 'fps=12,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle' docs/tour.gif && \
-    ffmpeg -v error -y -ss 11.2 -i tools/media/out/modellocker-16x9.mp4 -frames:v 1 docs/brand/hero-16x9.png"
+    ffmpeg -v error -y -ss 13.2 -i tools/media/out/modellocker-16x9.mp4 -frames:v 1 docs/brand/hero-16x9.png"
   owner docs; owner tools/media/work
 fi
 echo "done: docs/ (screenshots, demo.gif, tour.gif), docs/brand/linkedin-*.png, tools/media/out/*.mp4"

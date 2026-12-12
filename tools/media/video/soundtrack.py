@@ -151,7 +151,8 @@ PAD = (1, .45, .22, .12, .06)
 # pad: one chord per 4 s, swelling in, then a held final chord
 t = 0.0; i = 0
 while t < s_end:
-    root, notes = CHORDS[i % 4]; d = min(4 * 2 * BEAT, s_end - t) + 0.6
+    root, notes = CHORDS[3] if t + 8 * BEAT >= s_end - 0.01 else CHORDS[i % 4]   # end the run on G, so the close resolves to Am
+    d = min(4 * 2 * BEAT, s_end - t) + 0.6
     n = n_(d); env = np.minimum(1, np.arange(n) / SR / 0.35) * np.minimum(1, (n - np.arange(n)) / SR / 0.5)
     for m in notes:
         put(L, tone(midi(m), d, PAD, detune=-0.0015) * env, t, 0.05)
@@ -166,7 +167,7 @@ swell = np.minimum(1, np.arange(len(L)) / SR / 1.4); L *= swell; R *= swell
 # arpeggio (8ths) from the hook, bass + drums from the library scene, claps from the fit scene
 step = BEAT / 2; t = s_hook; j = 0
 while t < s_end - 0.01:
-    root, notes = CHORDS[int(t // (8 * BEAT)) % 4]
+    root, notes = CHORDS[3] if t >= s_end - 8 * BEAT else CHORDS[int(t // (8 * BEAT)) % 4]
     m = notes[[0, 1, 2, 3, 2, 1, 2, 3][j % 8]] + 12
     s = tone(midi(m), 0.3, (1, 0, .11, 0, .04), tau=0.12)
     put(L if j % 2 else R, s, t, 0.07); put(R if j % 2 else L, s, t, 0.03)
@@ -190,6 +191,24 @@ while t < s_end - 0.01:
     g = 0.05 if t >= s_lib else 0.025
     put(L, h, t, g * 1.2); put(R, h, t, g * 0.8)
     t += BEAT
+# into the end: a snare roll over the last bar, then one big downbeat, and the arp keeps ringing over the close
+t = s_end - 4 * BEAT; k = 0
+while t < s_end - 0.01:
+    g = 0.03 + 0.09 * (t - (s_end - 4 * BEAT)) / (4 * BEAT)
+    sn = filt(noise(0.12), 1200, 6000) * dec(n_(0.12), 0.04)
+    put(L, sn, t, g); put(R, sn, t, g)
+    t += BEAT / 4 if t >= s_end - 2 * BEAT else BEAT / 2; k += 1
+boom = sweep(110, 32, 1.4, 0.5); put(L, boom, s_end, 0.5); put(R, boom, s_end, 0.5)
+crash = filt(noise(2.4), 3500) * dec(n_(2.4), 0.7); put(L, crash, s_end, 0.09); put(R, crash[::-1][::-1] * 0.9, s_end + 0.004, 0.09)
+b = np.tanh(tone(midi(33), 2.0, (1, .5, .2), tau=0.8) * 1.4); put(L, b, s_end, 0.13); put(R, b, s_end, 0.13)
+t = s_end; j = 0
+while t < s_end + 8 * BEAT:
+    m = (57, 60, 64, 67, 71, 67, 64, 60)[j % 8] + 12
+    g = 0.06 * (1 - (t - s_end) / (8 * BEAT))
+    s = tone(midi(m), 0.4, (1, 0, .11, 0, .04), tau=0.18)
+    put(L if j % 2 else R, s, t, g); put(R if j % 2 else L, s, t, g * 0.4)
+    t += BEAT / 2; j += 1
+
 # sidechain: duck the bed under each kick
 duck = np.ones(len(L))
 for k in kicks:
@@ -204,7 +223,7 @@ for fr in range(a, b, 2):
     put(fx, key(), sec(fr) + rng.uniform(0, 0.012))
 
 L = L[:N] + fx[:N]; R = R[:N] + fx[:N]
-fade = np.ones(N); fade[-n_(0.5):] = np.linspace(1, 0, n_(0.5))
+fade = np.ones(N); fade[-n_(1.2):] = np.linspace(1, 0, n_(1.2)) ** 1.5
 L *= fade; R *= fade
 peak = max(np.abs(L).max(), np.abs(R).max())
 L, R = (np.tanh(1.3 * x / peak) / np.tanh(1.3) * 0.89 for x in (L, R))
