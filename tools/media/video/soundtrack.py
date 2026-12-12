@@ -55,6 +55,10 @@ def pop():
     return mix(sweep(950, 230, 0.13, 0.045) * 0.7, filt(noise(0.01), 2000) * dec(n_(0.01), 0.002) * 0.3)
 
 
+def wink():
+    return mix(sweep(700, 1500, 0.09, 0.035) * 0.55, np.sin(2 * np.pi * 2600 * np.arange(n_(0.04)) / SR) * dec(n_(0.04), 0.008) * 0.25)
+
+
 def tick(): return np.sin(2 * np.pi * 1900 * np.arange(n_(0.05)) / SR) * dec(n_(0.05), 0.01) * 0.35
 
 
@@ -124,7 +128,7 @@ def lock():
 
 
 SFX = {"lock": lock, "whoosh": whoosh, "whoosh_soft": lambda: whoosh(soft=True), "pop": pop, "tick": tick, "click": click,
-       "thud": thud, "stamp": stamp, "sparkle": sparkle, "chime": chime, "buzz": buzz, "riser": riser}
+       "thud": thud, "stamp": stamp, "sparkle": sparkle, "chime": chime, "buzz": buzz, "riser": riser, "wink": wink}
 
 # ---------- music ----------
 L, R = np.zeros(N + SR), np.zeros(N + SR)

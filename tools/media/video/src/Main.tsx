@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  AbsoluteFill, Audio, Img, Sequence, interpolate, random, spring, staticFile, useCurrentFrame, useVideoConfig, Easing,
+  AbsoluteFill, Audio, Img, Sequence, continueRender, delayRender, interpolate, random, spring, staticFile, useCurrentFrame, useVideoConfig, Easing,
 } from "remotion";
 import TL from "../timeline.json";
 
@@ -67,9 +67,28 @@ const Words: React.FC<{ text: string; start: number; step?: number; color?: stri
   );
 };
 
-const Brand: React.FC<{ size?: number; mark?: boolean }> = ({ size = 44, mark = true }) => (
+// the logo, drawn inline so its right eye can wink at frame `wink`: the eye folds shut along the face's slope
+let LOGO_SVG: string | null = null;
+const Logo: React.FC<{ size: number; wink?: number; style?: React.CSSProperties }> = ({ size, wink, style }) => {
+  const f = useCurrentFrame();
+  const [svg, setSvg] = React.useState(LOGO_SVG);
+  const [handle] = React.useState(() => (LOGO_SVG ? null : delayRender("logo")));
+  React.useEffect(() => {
+    if (LOGO_SVG) return;
+    fetch(staticFile("logo.svg")).then((r) => r.text()).then((t) => { LOGO_SVG = t; setSvg(t); if (handle !== null) continueRender(handle); });
+  }, [handle]);
+  const t = wink === undefined ? -1 : f - wink;
+  const shut = t < 0 ? 0 : t < 4 ? t / 4 : t < 8 ? 1 : t < 14 ? 1 - (t - 8) / 6 : 0;
+  const k = 1 - 0.88 * shut;
+  const eye = `<polygon transform="translate(352.45 249.75) matrix(1 ${(-0.5 * (1 - k)).toFixed(3)} 0 ${k.toFixed(3)} 0 0) translate(-352.45 -249.75)" stroke="#1e1e28" stroke-width="${(10 * shut).toFixed(2)}" stroke-linejoin="round" points="364.7,243.6`;
+  const html = (svg ?? "").replace("<svg ", '<svg width="100%" height="100%" ').replace('<polygon points="364.7,243.6', eye);
+  return <div style={{ width: size, height: size, flex: "none", transform: `rotate(${-5 * shut}deg) scale(${1 + 0.04 * shut})`, ...style }}
+    dangerouslySetInnerHTML={{ __html: html }} />;
+};
+
+const Brand: React.FC<{ size?: number; mark?: boolean; wink?: number }> = ({ size = 44, mark = true, wink }) => (
   <div style={{ display: "flex", alignItems: "center", gap: size * 0.3 }}>
-    {mark && <Img src={staticFile("logo.svg")} style={{ width: size, height: size }} />}
+    {mark && <Logo size={size} wink={wink} />}
     <div style={{ fontSize: size * 0.62, color: C.ink, letterSpacing: "-0.02em" }}>
       <span style={{ fontWeight: 500 }}>Model</span><span style={{ fontWeight: 800 }}>Locker</span>
     </div>
@@ -205,12 +224,14 @@ const Title: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame();
   const pop = useSpring(4, { damping: 9, mass: 0.7, stiffness: 140 });
   const squash = 1 + Math.sin(Math.min(1, Math.max(0, (f - 8) / 10)) * Math.PI) * 0.08;
-  const push = interpolate(f, [0, 80], [1, 1.05], clamp);
+  const push = interpolate(f, [0, S.hook], [1, 1.06], clamp);
   return (
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", flexDirection: "column", textAlign: "center", transform: `scale(${push})` }}>
       <div style={{ position: "relative", width: 170, height: 170 }}>
         <Ring at={10} size={200} />
-        <Img src={staticFile("logo.svg")} style={{ width: 170, height: 170, transform: `translateY(${(1 - pop) * -260}px) scale(${pop * squash}, ${pop / squash}) rotate(${(1 - pop) * -30}deg)` }} />
+        <div style={{ transform: `translateY(${(1 - pop) * -260}px) scale(${pop * squash}, ${pop / squash}) rotate(${(1 - pop) * -30}deg)` }}>
+          <Logo size={170} wink={72} />
+        </div>
         <Burst at={10} x={85} y={85} n={18} reach={190} />
       </div>
       <div style={{ ...fadeUp(f, 14), marginTop: 30 }}><Brand size={96} mark={false} /></div>
@@ -327,7 +348,7 @@ const Library: React.FC<{ wide: boolean }> = ({ wide }) => {
             background: `linear-gradient(90deg, ${RAIN.slice(0, 5).join(",")})` }} />Your archive
         </div>
         <div style={{ fontSize: wide ? 60 : 66, fontWeight: 800, letterSpacing: "-0.035em", lineHeight: 1.05, marginTop: 12 }}>
-          {wide ? <Words text="Every file pinned and verified." start={6} /> : <><div><Words text="Every file pinned" start={6} /></div><div><Words text="and verified." start={12} /></div></>}
+          {wide ? <Words text="Every model pinned and verified." start={6} /> : <><div><Words text="Every model pinned" start={6} /></div><div><Words text="and verified." start={12} /></div></>}
         </div>
         <div style={{ ...fadeUp(f, 18), fontSize: wide ? 26 : 28, lineHeight: 1.4, color: "#4d5158", marginTop: 16, maxWidth: wide ? 1500 : 900 }}>
           Pinned to a commit, checked against the publisher's SHA-256.
@@ -506,7 +527,7 @@ const End: React.FC<{ wide: boolean }> = ({ wide }) => {
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", flexDirection: "column", textAlign: "center", transform: `scale(${interpolate(f, [0, 90], [1.03, 1], clamp)})` }}>
       <div style={{ position: "relative" }}>
         <Ring at={6} size={150} />
-        <div style={{ transform: `scale(${pop})` }}><Brand size={110} /></div>
+        <div style={{ transform: `scale(${pop})` }}><Brand size={110} wink={70} /></div>
         <Burst at={6} x={70} y={55} n={16} reach={200} />
       </div>
       <div style={{ fontSize: wide ? 62 : 54, fontWeight: 800, letterSpacing: "-0.035em", marginTop: 40, lineHeight: 1.08 }}>
