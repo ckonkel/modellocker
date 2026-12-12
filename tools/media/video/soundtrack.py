@@ -113,7 +113,17 @@ def key():
     return filt(noise(0.02), 2500, 9000) * dec(n, 0.003) * rng.uniform(0.12, 0.22)
 
 
-SFX = {"whoosh": whoosh, "whoosh_soft": lambda: whoosh(soft=True), "pop": pop, "tick": tick, "click": click,
+def lock():
+    """a padlock snapping shut: a bright latch click, then the body's lower clunk"""
+    latch = mix(filt(noise(0.04), 2500, 9000) * dec(n_(0.04), 0.005) * 0.8,
+                np.sin(2 * np.pi * 3300 * np.arange(n_(0.08)) / SR) * dec(n_(0.08), 0.015) * 0.35)
+    out = np.zeros(n_(0.35)); out[: len(latch)] += latch
+    clunk = mix(sweep(420, 180, 0.12, 0.03) * 0.6, filt(noise(0.12), 300, 1800) * dec(n_(0.12), 0.02) * 0.5)
+    a = n_(0.055); out[a:a + len(clunk)] += clunk
+    return np.tanh(out * 1.6) * 0.8
+
+
+SFX = {"lock": lock, "whoosh": whoosh, "whoosh_soft": lambda: whoosh(soft=True), "pop": pop, "tick": tick, "click": click,
        "thud": thud, "stamp": stamp, "sparkle": sparkle, "chime": chime, "buzz": buzz, "riser": riser}
 
 # ---------- music ----------
@@ -189,7 +199,7 @@ L *= duck; R *= duck
 # ---------- effects on their frames ----------
 for frame, name, g in T["sfx"]:
     put(fx, SFX[name](), sec(frame), g)
-a, b = T["typing"]
+a, b = T.get("typing", [0, 0])
 for fr in range(a, b, 2):
     put(fx, key(), sec(fr) + rng.uniform(0, 0.012))
 

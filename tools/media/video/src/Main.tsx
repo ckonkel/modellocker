@@ -222,36 +222,70 @@ const Title: React.FC<{ wide: boolean }> = ({ wide }) => {
   );
 };
 
-// why it matters: things that happen to models you don't keep yourself
+// a padlock whose shackle drops shut at `at`
+const Lock: React.FC<{ at: number; size: number }> = ({ at, size }) => {
+  const f = useCurrentFrame(); const { fps } = useVideoConfig();
+  const shut = spring({ frame: f - at, fps, config: { damping: 10, mass: 0.5, stiffness: 260 } });
+  const on = f >= at;
+  const col = on ? C.ok : "#9a9da3";
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" style={{ overflow: "visible" }}>
+      <path d="M12 19 V13 a8 8 0 0 1 16 0 V19" fill="none" stroke={col} strokeWidth="4.2" strokeLinecap="round"
+        transform={`translate(0 ${-7 * (1 - shut)}) rotate(${-24 * (1 - shut)} 28 19)`} />
+      <rect x="7" y="18" width="26" height="19" rx="5" fill={col} />
+      <circle cx="20" cy="26.5" r="2.6" fill="#fff" /><rect x="18.9" y="27" width="2.2" height="5" rx="1.1" fill="#fff" />
+    </svg>
+  );
+};
+
+// why it matters: things that happen to models you don't keep yourself, then a model locked in your own copy
 const Hook: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig();
   const items = ["Models get deleted.", "Repos go private.", "Files change, same name."];
-  const answer = spring({ frame: f - 53, fps, config: { damping: 11, mass: 0.7 } });
+  const CARD = 72, LOCK = 95, KEEP = 106;
+  const card = spring({ frame: f - CARD, fps, config: { damping: 13, mass: 0.8 } });
+  const answer = spring({ frame: f - KEEP, fps, config: { damping: 11, mass: 0.7 } });
+  const locked = f >= LOCK;
+  const fs = wide ? 76 : 60;
   return (
-    <AbsoluteFill style={{ transform: `translate(${shake(f, 4, 8) + shake(f, 26, 8) + shake(f, 48, 8)}px, 0)` }}>
-      <div style={{ position: "absolute", left: wide ? 260 : 84, right: wide ? 0 : 84, top: "50%", transform: "translateY(-50%)",
-        display: "flex", flexDirection: "column", gap: wide ? 18 : 22 }}>
+    <AbsoluteFill style={{ transform: `translate(${shake(f, 4, 8) + shake(f, 26, 8) + shake(f, 48, 8) + shake(f, LOCK, 6, 8)}px, 0)` }}>
+      <div style={{ position: "absolute", left: wide ? 300 : 84, right: wide ? 0 : 84, top: "50%", transform: "translateY(-50%)",
+        display: "flex", flexDirection: "column", gap: wide ? 14 : 18 }}>
         {items.map((t, i) => {
           const at = 4 + i * 22;
           const p = spring({ frame: f - at, fps, config: { damping: 13, mass: 0.6 } });
-          const dim = interpolate(f, [at + 20, at + 30], [1, 0.38], clamp);
+          const dim = Math.min(interpolate(f, [at + 20, at + 30], [1, 0.4], clamp), interpolate(f, [CARD, CARD + 10], [1, 0.22], clamp));
           return (
-            <div key={t} style={{ display: "flex", alignItems: "center", gap: 26, opacity: Math.min(1, p * 2) * dim,
+            <div key={t} style={{ display: "flex", alignItems: "center", gap: 24, opacity: Math.min(1, p * 2) * dim,
               transform: `scale(${1.5 - 0.5 * p})`, transformOrigin: "left center" }}>
-              <div style={{ width: wide ? 64 : 58, height: wide ? 64 : 58, flex: "none", borderRadius: 16, background: C.badSoft, color: C.bad,
-                display: "grid", placeItems: "center", fontSize: wide ? 38 : 34, fontWeight: 800 }}>✕</div>
-              <div style={{ fontSize: wide ? 84 : 64, fontWeight: 800, letterSpacing: "-0.04em", lineHeight: 1.05, position: "relative" }}>
+              <div style={{ width: fs * 0.8, height: fs * 0.8, flex: "none", borderRadius: 14, background: C.badSoft, color: C.bad,
+                display: "grid", placeItems: "center", fontSize: fs * 0.46, fontWeight: 800 }}>✕</div>
+              <div style={{ fontSize: fs, fontWeight: 800, letterSpacing: "-0.04em", lineHeight: 1.05, position: "relative" }}>
                 {t}
-                <i style={{ position: "absolute", left: 0, top: "54%", height: 7, borderRadius: 4, background: C.bad, opacity: 0.85,
+                <i style={{ position: "absolute", left: 0, top: "54%", height: 6, borderRadius: 4, background: C.bad, opacity: 0.85,
                   width: `${interpolate(f, [at + 12, at + 20], [0, 100], { ...clamp, easing: ease })}%` }} />
               </div>
             </div>
           );
         })}
-        <div style={{ marginTop: wide ? 26 : 34, alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 18, background: C.ink, color: "#fff",
-          borderRadius: 22, padding: wide ? "24px 34px" : "22px 30px", fontSize: wide ? 46 : 40, fontWeight: 700, letterSpacing: "-0.025em",
-          transform: `scale(${answer}) rotate(${(1 - answer) * -4}deg)`, transformOrigin: "left center", boxShadow: "0 20px 50px rgba(20,20,18,.3)" }}>
-          <Img src={staticFile("logo.svg")} style={{ width: wide ? 54 : 48, height: wide ? 54 : 48 }} />
+        {/* the model, safe in your own archive */}
+        <div style={{ marginTop: wide ? 30 : 36, alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 22, position: "relative",
+          background: C.surface, borderRadius: 22, padding: wide ? "22px 30px" : "20px 26px", minWidth: wide ? 720 : 760,
+          border: `3px solid ${locked ? C.ok : C.line}`, boxShadow: locked ? "0 24px 60px rgba(20,90,50,.25)" : "0 24px 60px rgba(30,20,60,.18)",
+          opacity: Math.min(1, card * 2), transform: `translateY(${(1 - card) * -140}px) rotate(${(1 - card) * -5}deg) scale(${locked ? interpolate(f, [LOCK, LOCK + 4, LOCK + 10], [1, 1.04, 1], clamp) : 1})` }}>
+          <Img src={staticFile("logo.svg")} style={{ width: 64, height: 64 }} />
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: wide ? 36 : 34, fontWeight: 800, letterSpacing: "-0.02em" }}>Qwen4-35B-A3B</div>
+            <div style={{ fontFamily: MONO, fontSize: 21, color: C.muted, marginTop: 4 }}>Q4_K_M.gguf · 21.4 GB · commit 9f1c2e7</div>
+            <div style={{ fontSize: 21, fontWeight: 700, marginTop: 8, color: locked ? C.ok : C.muted, opacity: locked ? 1 : 0.8 }}>
+              {locked ? "✓ Locked · SHA-256 verified" : "Archiving…"}
+            </div>
+          </div>
+          <Lock at={LOCK} size={wide ? 84 : 76} />
+          <Burst at={LOCK} x={wide ? 680 : 720} y={50} n={18} reach={170} />
+        </div>
+        <div style={{ marginTop: 6, alignSelf: "flex-start", fontSize: wide ? 46 : 42, fontWeight: 800, letterSpacing: "-0.03em",
+          transform: `translateY(${(1 - answer) * 30}px)`, opacity: Math.min(1, answer * 2) }}>
           Keep your own copy.
         </div>
       </div>
@@ -259,52 +293,65 @@ const Hook: React.FC<{ wide: boolean }> = ({ wide }) => {
   );
 };
 
+// the library, centered and large enough to read, pushing in from its centre
 const Library: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig();
-  const w = wide ? 1130 : 932;
-  const shown = 980;                                   // CSS px of the 1440-wide page that fit in the window
-  const k = w / shown;                                 // window px per page px
-  const h = w * (wide ? 0.66 : 0.82);
+  const w = wide ? 1500 : 952;
+  const shown = wide ? 1150 : 720;                     // CSS px of the 1440-wide page across the window
+  const k = w / shown;
+  const h = wide ? 700 : 860;
+  const top = wide ? 330 : 440;
   const enter = spring({ frame: f - 2, fps, config: { damping: 16, mass: 0.9 } });
-  const push = interpolate(f, [40, 118], [1, 1.1], { ...clamp, easing: Easing.inOut(Easing.cubic) });
-  const CLICK = 50, SEAL = 58;
+  const push = interpolate(f, [30, 175], [1, 1.07], { ...clamp, easing: Easing.inOut(Easing.cubic) });
+  const CLICK = 60, SEAL = 70;
   const seal = spring({ frame: f - SEAL, fps, config: { damping: 9, mass: 0.6, stiffness: 180 } });
-  const row = { x: 267 * k, y: 312 * k + 40, w: (shown - 280) * k, h: 82 * k };  // the first model's row
+  const row = { x: 267 * k, y: 312 * k + 40, w: Math.min(shown - 280, 1140) * k, h: 82 * k };
   const hl = spring({ frame: f - CLICK, fps, config: { damping: 20 } });
   const full = "sha256 9f1c2e7a3b44d0e1c58a6f2b7e90d4a1";
   const resolved = Math.floor(interpolate(f, [SEAL, SEAL + 22], [0, full.length], clamp));
   const hex = "0123456789abcdef";
   const hash = full.split("").map((c, i) => (i < 7 || i < resolved || c === " " ? c : hex[Math.floor(random(`h${i}${f}`) * 16)])).join("");
+  const ls = interpolate(f, [2, 20], [0.4, 0.08], { ...clamp, easing: ease });
   return (
-    <Layout wide={wide} kicker="Your archive" lines={["Every file pinned", "and verified."]}
-      body="Each model is fixed to an upstream commit, checked against the publisher's SHA-256, stored read-only and re-checked every 90 days.">
-      <div style={{ perspective: 2200 }}>
-        <div style={{ position: "relative", transformStyle: "preserve-3d", opacity: Math.min(1, enter * 1.6),
-          transform: `translate(${shake(f, SEAL, 9)}px, ${(1 - enter) * 260 + shake(f, SEAL + 1, 6)}px) rotateX(${(1 - enter) * 28}deg) rotateY(${(1 - enter) * -22}deg) scale(${push})`,
-          transformOrigin: `${(row.x + 120) / w * 100}% ${(row.y / h) * 100}%` }}>
+    <AbsoluteFill>
+      <div style={{ position: "absolute", left: wide ? 90 : 84, right: 84, top: wide ? 128 : 120 }}>
+        <div style={{ opacity: interpolate(f, [2, 12], [0, 1], clamp), fontSize: 24, fontWeight: 700, color: C.accent, letterSpacing: `${ls}em`,
+          textTransform: "uppercase", display: "flex", alignItems: "center", gap: 14 }}>
+          <i style={{ display: "block", height: 4, borderRadius: 2, width: interpolate(f, [4, 18], [0, 36], { ...clamp, easing: ease }),
+            background: `linear-gradient(90deg, ${RAIN.slice(0, 5).join(",")})` }} />Your archive
+        </div>
+        <div style={{ fontSize: wide ? 60 : 66, fontWeight: 800, letterSpacing: "-0.035em", lineHeight: 1.05, marginTop: 12 }}>
+          {wide ? <Words text="Every file pinned and verified." start={6} /> : <><div><Words text="Every file pinned" start={6} /></div><div><Words text="and verified." start={12} /></div></>}
+        </div>
+        <div style={{ ...fadeUp(f, 18), fontSize: wide ? 26 : 28, lineHeight: 1.4, color: "#4d5158", marginTop: 16, maxWidth: wide ? 1500 : 900 }}>
+          Pinned to an upstream commit, checked against the publisher's SHA-256 and re-checked every 90 days.
+        </div>
+      </div>
+      <div style={{ position: "absolute", top, left: 0, right: 0, display: "flex", justifyContent: "center", perspective: 2400 }}>
+        <div style={{ position: "relative", width: w, opacity: Math.min(1, enter * 1.6), transformOrigin: "50% 40%",
+          transform: `translate(${shake(f, SEAL, 9)}px, ${(1 - enter) * 300 + shake(f, SEAL + 1, 6)}px) rotateX(${(1 - enter) * 26}deg) scale(${push})` }}>
           <Window url="nas:8770" width={w}>
             <div style={{ overflow: "hidden", height: h, position: "relative" }}>
               <Img src={staticFile("library.png")} style={{ width: w * 1440 / shown }} />
               <div style={{ position: "absolute", left: row.x - 6, top: row.y - 40 - 4, width: row.w, height: row.h, borderRadius: 12,
-                border: `3px solid ${C.ok}`, background: "rgba(29,115,71,.07)", opacity: hl, transform: `scale(${0.96 + 0.04 * hl})` }} />
+                border: `3px solid ${C.ok}`, background: "rgba(29,115,71,.07)", opacity: hl, transform: `scale(${0.97 + 0.03 * hl})` }} />
             </div>
           </Window>
-          <Cursor path={[[18, w * 0.9, h * 0.95], [CLICK - 4, row.x + 150, row.y + 16], [CLICK + 30, row.x + 150, row.y + 16]]} clickAt={CLICK} />
-          <div style={{ position: "absolute", right: -18, top: wide ? -30 : -34, zIndex: 25, textAlign: "right" }}>
-            <div style={{ display: "inline-block", transform: `scale(${seal})`, transformOrigin: "80% 50%", opacity: Math.min(1, seal * 3),
-              background: C.okSoft, color: C.ok, border: `3px solid ${C.ok}`, borderRadius: 999, padding: "14px 28px", fontSize: 30, fontWeight: 800,
-              boxShadow: "0 18px 44px rgba(20,60,40,.3)", rotate: `${(1 - seal) * 14}deg` }}>
-              ✓ SHA-256 verified
-            </div>
-            {f >= SEAL && <div style={{ marginTop: 10, width: "fit-content", marginLeft: "auto", marginRight: 24, fontFamily: MONO, fontSize: 19, background: C.ink, color: "#e9e9e6",
-              padding: "8px 14px", borderRadius: 10, opacity: interpolate(f, [SEAL + 2, SEAL + 8], [0, 1], clamp) }}>
-              {hash}<span style={{ color: "#6fcf98" }}>{resolved >= full.length ? "  ✓ matches" : ""}</span>
+          <Cursor path={[[22, w * 0.8, h * 0.9], [CLICK - 4, row.x + 170, row.y + 18], [CLICK + 30, row.x + 170, row.y + 18]]} clickAt={CLICK} />
+          {/* inside the window's top-right corner, so the push never takes it off screen */}
+          <div style={{ position: "absolute", right: 28, top: 62, zIndex: 25, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10 }}>
+            <div style={{ transform: `scale(${seal}) rotate(${(1 - seal) * 14}deg)`, transformOrigin: "80% 50%", opacity: Math.min(1, seal * 3),
+              background: C.okSoft, color: C.ok, border: `3px solid ${C.ok}`, borderRadius: 999, padding: "12px 26px", fontSize: wide ? 30 : 28, fontWeight: 800,
+              boxShadow: "0 18px 44px rgba(20,60,40,.3)" }}>✓ SHA-256 verified</div>
+            {f >= SEAL && <div style={{ fontFamily: MONO, fontSize: wide ? 19 : 16, background: C.ink, color: "#e9e9e6", padding: "8px 14px", borderRadius: 10,
+              opacity: interpolate(f, [SEAL + 2, SEAL + 8], [0, 1], clamp) }}>
+              {hash}<span style={{ color: "#6fcf98" }}>{resolved >= full.length ? " ✓" : ""}</span>
             </div>}
           </div>
-          <Burst at={SEAL} x={w - 150} y={wide ? 0 : -4} n={20} reach={180} />
+          <Burst at={SEAL} x={w - 170} y={80} n={20} reach={180} />
         </div>
       </div>
-    </Layout>
+    </AbsoluteFill>
   );
 };
 
@@ -369,53 +416,76 @@ const Fit: React.FC<{ wide: boolean }> = ({ wide }) => {
   );
 };
 
-const CMD = "ollama pull nas.your-tailnet.ts.net/library/best-coding";
-const TYPE_FROM = TL.typing[0] - S.connect, TYPE_TO = TL.typing[1] - S.connect;
-const LINES: [string, number][] = [
-  ["pulling manifest", 46], ["pulling 9f1c2e7a3b44", 50], ["verifying sha256 digest", 82], ["writing manifest", 86], ["success", 90],
+// one archive, every machine: an alias resolves per machine and each pulls over your network
+type Node = { name: string; client: string; model: string; detail: string; done: number };
+const NODES: Node[] = [
+  { name: "workstation", client: "Ollama", model: "Qwen4-35B-A3B", detail: "best-coding · ~85 tok/s", done: 70 },
+  { name: "my-pc", client: "ComfyUI", model: "FLUX.1-dev Q8_0", detail: "12.7 GB · image", done: 82 },
+  { name: "laptop", client: "LM Studio", model: "Qwen3-8B", detail: "best-coding:laptop · fits", done: 94 },
 ];
-const CLIENTS = ["Ollama", "llama.cpp", "LM Studio", "ComfyUI", "Hugging Face tools", "Agents"];
 
-const Connect: React.FC<{ wide: boolean }> = ({ wide }) => {
+const Network: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig();
-  const w = wide ? 1130 : 932;
-  const n = Math.floor(interpolate(f, [TYPE_FROM, TYPE_TO], [0, CMD.length], clamp));
-  const typed = CMD.slice(0, n);
-  const cursor = Math.floor(f / 8) % 2 === 0 || (f >= TYPE_FROM && f < TYPE_TO);
-  const dl = interpolate(f, [52, 80], [0, 1], { ...clamp, easing: Easing.inOut(Easing.quad) });
-  const ok = spring({ frame: f - 90, fps, config: { damping: 12 } });
-  const enter = spring({ frame: f - 2, fps, config: { damping: 15, mass: 0.8 } });
+  const W = wide ? 1130 : 912, H = wide ? 760 : 780;
+  const cw = wide ? 470 : 500, ch = wide ? 196 : 200;
+  const hub = { x: wide ? 150 : 130, y: H / 2 };
+  const ys = [ch / 2 + 6, H / 2, H - ch / 2 - 6];
+  const hubIn = spring({ frame: f - 6, fps, config: { damping: 12, mass: 0.7 } });
+  const push = interpolate(f, [20, 175], [1, 1.05], { ...clamp, easing: Easing.inOut(Easing.cubic) });
   return (
     <Layout wide={wide} kicker="Load anywhere" lines={["From your network,", "not the internet."]}
-      body="Ollama, llama.cpp, LM Studio, ComfyUI, Hugging Face tools and agents pull from the archive. Aliases like best-coding follow the best model that fits.">
-      <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
-        <div style={{ width: w, background: "#16171a", borderRadius: 22, padding: "26px 30px 30px", position: "relative", overflow: "hidden",
-          boxShadow: `0 30px 70px rgba(20,20,18,.32), 0 0 0 ${ok * 4}px rgba(111,207,152,${0.5 * (1 - Math.min(1, Math.max(0, (f - 90) / 25)))})`,
-          fontFamily: MONO, fontSize: wide ? 25 : 22, whiteSpace: "nowrap", lineHeight: 1.6, color: "#ececea",
-          opacity: Math.min(1, enter * 2), transform: `translateY(${(1 - enter) * 120}px) scale(${0.92 + 0.08 * enter})` }}>
-          <div style={{ display: "flex", gap: 9, marginBottom: 18 }}>
-            {["#ff5f57", "#febc2e", "#28c840"].map((c) => <i key={c} style={{ width: 13, height: 13, borderRadius: 7, background: c, display: "block" }} />)}
-          </div>
-          <div><span style={{ color: "#6fcf98" }}>~ $</span> {typed}{cursor && <span style={{ background: "#ececea", color: "transparent" }}>_</span>}</div>
-          {LINES.map(([t, at]) => f >= at && (
-            <div key={t} style={{ color: t === "success" ? "#6fcf98" : "#a0a3a8", whiteSpace: "pre", fontWeight: t === "success" ? 700 : 400,
-              transform: t === "success" ? `scale(${0.9 + 0.1 * ok})` : undefined, transformOrigin: "left center" }}>
-              {t.startsWith("pulling 9") ? <>
-                {t}  <span style={{ display: "inline-block", width: wide ? 260 : 170, height: 14, borderRadius: 7, background: "#2c2e33", verticalAlign: "middle", overflow: "hidden" }}>
-                  <span style={{ display: "block", height: "100%", width: `${dl * 100}%`, background: `linear-gradient(90deg, ${RAIN.slice(3, 6).join(",")})` }} />
-                </span>  {(dl * 29.8).toFixed(1)} / 29.8 GB
-              </> : t === "success" ? "✓ success" : t}
-            </div>
-          ))}
-          <div style={{ position: "absolute", inset: 0, background: "#6fcf98", opacity: interpolate(f, [90, 92, 104], [0, 0.18, 0], clamp), pointerEvents: "none" }} />
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, maxWidth: w }}>
-          {CLIENTS.map((c, i) => {
-            const p = spring({ frame: f - 18 - i * 4, fps, config: { damping: 12, mass: 0.6 } });
-            return <div key={c} style={{ background: C.surface, border: `1px solid ${C.line}`, borderRadius: 999, padding: "10px 20px", fontSize: 23, fontWeight: 600,
-              boxShadow: "0 8px 22px rgba(30,20,60,.1)", transform: `translateY(${(1 - p) * 40}px) scale(${p})`, opacity: Math.min(1, p * 2) }}>{c}</div>;
+      body="Ollama, llama.cpp, LM Studio, ComfyUI and agents pull from the archive. An alias like best-coding gets each machine the best model that fits it.">
+      <div style={{ position: "relative", width: W, height: H, transform: `scale(${push})` }}>
+        <svg width={W} height={H} style={{ position: "absolute", inset: 0, overflow: "visible" }}>
+          {NODES.map((n, i) => {
+            const x1 = hub.x + 80, y1 = hub.y, x2 = W - cw, y2 = ys[i], cx = (x1 + x2) / 2;
+            const d = `M${x1},${y1} C${cx},${y1} ${cx},${y2} ${x2},${y2}`;
+            const draw = interpolate(f, [14 + i * 4, 34 + i * 4], [0, 1], { ...clamp, easing: ease });
+            const live = f < n.done;
+            return (
+              <g key={n.name}>
+                <path d={d} fill="none" stroke={f >= n.done ? C.ok : "#c9c6bd"} strokeWidth={4} strokeLinecap="round"
+                  pathLength={1} strokeDasharray="1" strokeDashoffset={1 - draw} />
+                {live && draw >= 1 && [0, 1, 2, 3].map((j) => {
+                  const t = ((f - 34 - i * 4) / 22 + j / 4) % 1;
+                  const bx = (u: number, a: number, b: number, c: number, e: number) => (1 - u) ** 3 * a + 3 * (1 - u) ** 2 * u * b + 3 * (1 - u) * u * u * c + u ** 3 * e;
+                  return <circle key={j} cx={bx(t, x1, cx, cx, x2)} cy={bx(t, y1, y1, y2, y2)} r={7} fill={RAIN[(i * 2 + j) % RAIN.length]} />;
+                })}
+              </g>
+            );
           })}
+        </svg>
+        {/* the archive */}
+        <div style={{ position: "absolute", left: hub.x - 90, top: hub.y - 100, width: 180, height: 200, borderRadius: 26, background: C.ink, color: "#fff",
+          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, transform: `scale(${hubIn})`,
+          boxShadow: `0 24px 60px rgba(20,20,18,.35), 0 0 0 ${6 + 4 * Math.sin(f / 6)}px rgba(255,255,255,.5)` }}>
+          <Img src={staticFile("logo.svg")} style={{ width: 84, height: 84 }} />
+          <div style={{ fontSize: 22, fontWeight: 700 }}>ModelLocker</div>
+          <div style={{ fontFamily: MONO, fontSize: 15, color: "#a0a3a8" }}>on your NAS</div>
         </div>
+        {NODES.map((n, i) => {
+          const inn = spring({ frame: f - 8 - i * 5, fps, config: { damping: 13, mass: 0.7 } });
+          const prog = interpolate(f, [34 + i * 4, n.done], [0, 1], { ...clamp, easing: Easing.inOut(Easing.quad) });
+          const ok = spring({ frame: f - n.done, fps, config: { damping: 11 } });
+          const done = f >= n.done;
+          return (
+            <div key={n.name} style={{ position: "absolute", left: W - cw, top: ys[i] - ch / 2, width: cw, height: ch, boxSizing: "border-box",
+              background: C.surface, borderRadius: 20, padding: "20px 24px", border: `2px solid ${done ? C.ok : C.line}`,
+              boxShadow: "0 16px 44px rgba(30,20,60,.14)", opacity: Math.min(1, inn * 2),
+              transform: `translateX(${(1 - inn) * 200}px) scale(${done ? interpolate(f, [n.done, n.done + 4, n.done + 10], [1, 1.04, 1], clamp) : 1})` }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.02em" }}>{n.name}</div>
+                <div style={{ fontSize: 19, fontWeight: 700, background: "#efeee9", borderRadius: 999, padding: "5px 14px" }}>{n.client}</div>
+              </div>
+              <div style={{ fontSize: 25, fontWeight: 600, marginTop: 10 }}>{n.model}</div>
+              {done
+                ? <div style={{ fontSize: 21, fontWeight: 700, color: C.ok, marginTop: 10, transform: `scale(${0.8 + 0.2 * ok})`, transformOrigin: "left center" }}>✓ Loaded · {n.detail}</div>
+                : <div style={{ height: 12, borderRadius: 6, background: "#efeee9", marginTop: 18, overflow: "hidden" }}>
+                    <div style={{ height: "100%", width: `${prog * 100}%`, borderRadius: 6, background: `linear-gradient(90deg, ${RAIN.slice(3, 6).join(",")})` }} />
+                  </div>}
+            </div>
+          );
+        })}
       </div>
     </Layout>
   );
@@ -433,17 +503,18 @@ const End: React.FC<{ wide: boolean }> = ({ wide }) => {
         <div style={{ transform: `scale(${pop})` }}><Brand size={110} /></div>
         <Burst at={6} x={70} y={55} n={16} reach={200} />
       </div>
-      <div style={{ fontSize: wide ? 54 : 46, fontWeight: 800, letterSpacing: "-0.03em", marginTop: 40, maxWidth: wide ? 1100 : 900, lineHeight: 1.1 }}>
-        <Words text="Your own copy of every model you rely on." start={12} step={2} />
+      <div style={{ fontSize: wide ? 62 : 54, fontWeight: 800, letterSpacing: "-0.035em", marginTop: 40, lineHeight: 1.08 }}>
+        <div><Words text="One archive for every model." start={12} step={2} /></div>
+        <div><Words text="Served to every machine." start={20} step={2} color={C.muted} /></div>
       </div>
-      <div style={{ ...fadeUp(f, 28), display: "flex", gap: 12, marginTop: 36, flexWrap: "wrap", justifyContent: "center", maxWidth: 980 }}>
+      <div style={{ ...fadeUp(f, 30), display: "flex", gap: 12, marginTop: 36, flexWrap: "wrap", justifyContent: "center", maxWidth: 980 }}>
         {chips.map((c) => <div key={c} style={{ fontSize: 24, fontWeight: 600, color: C.ink, background: "rgba(255,255,255,.8)", border: `1px solid ${C.line}`,
           borderRadius: 999, padding: "9px 20px" }}>{c}</div>)}
       </div>
-      <div style={{ ...fadeUp(f, 36), fontFamily: MONO, fontSize: 32, marginTop: 44, color: C.ink, position: "relative", paddingBottom: 10 }}>
+      <div style={{ ...fadeUp(f, 38), fontFamily: MONO, fontSize: 32, marginTop: 44, color: C.ink, position: "relative", paddingBottom: 10 }}>
         {url}
         <i style={{ position: "absolute", left: 0, bottom: 0, height: 5, borderRadius: 3, background: `linear-gradient(90deg, ${RAIN.join(",")})`,
-          width: `${interpolate(f, [44, 64], [0, 100], { ...clamp, easing: ease })}%` }} />
+          width: `${interpolate(f, [46, 66], [0, 100], { ...clamp, easing: ease })}%` }} />
       </div>
     </AbsoluteFill>
   );
@@ -453,7 +524,7 @@ export const Main: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame();
   const scenes: [number, number, React.FC<{ wide: boolean }>][] = [
     [S.title, S.hook, Title], [S.hook, S.lib, Hook], [S.lib, S.fit, Library], [S.fit, S.connect, Fit],
-    [S.connect, S.end, Connect], [S.end, TOTAL, End],
+    [S.connect, S.end, Network], [S.end, TOTAL, End],
   ];
   const glow = f < S.hook ? 1.3 : f >= S.end ? 1.4 : 0.8;
   return (
