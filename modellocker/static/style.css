@@ -890,11 +890,27 @@ table.pick tr.rec td:first-child, table.fit-machines tr.here td:first-child { bo
 .side .appearance .ver { margin-top: 0; }
 /* The current sidebar page: tint, bold and a bar. */
 .side nav a.on { box-shadow: inset 3px 0 0 var(--accent); }
-/* Accent picker: this browser's choice; picking the server default clears it. */
-.accents { display: flex; gap: .2rem; }
-.accents button { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 999px; cursor: pointer; --sw-dot: var(--sw);
-  background: radial-gradient(circle, var(--sw-dot) 6.5px, transparent 7px); }
-.accents button:hover { background: radial-gradient(circle, var(--sw-dot) 7.5px, transparent 8px); }
+/* Accent picker on the Settings page: this browser's choice; picking the server default clears it. */
+.accents { display: flex; flex-wrap: wrap; gap: .35rem; }
+.accents button { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; cursor: pointer; --sw-dot: var(--sw);
+  background: radial-gradient(circle, var(--sw-dot) 10px, transparent 10.5px); }
+.accents button:hover { background: radial-gradient(circle, var(--sw-dot) 11px, transparent 11.5px); }
+.accents [data-accent-set="custom"] { --sw: var(--accent);
+  background: radial-gradient(circle, transparent 10px, transparent 10.5px),
+    conic-gradient(from 0deg, #ff5f6d, #ffc15e, #7bd88f, #4fc3f7, #7c6cff, #e86df5, #ff5f6d);
+  -webkit-mask: radial-gradient(circle, #000 10px, transparent 10.5px); mask: radial-gradient(circle, #000 10px, transparent 10.5px); }
+.accents [data-accent-set="custom"]:hover { -webkit-mask: radial-gradient(circle, #000 11px, transparent 11.5px); mask: radial-gradient(circle, #000 11px, transparent 11.5px); }
+.accents [data-accent-set="custom"][aria-pressed="true"] {
+  background: radial-gradient(circle, transparent 10.5px, transparent 11px),
+    conic-gradient(from 0deg, #ff5f6d, #ffc15e, #7bd88f, #4fc3f7, #7c6cff, #e86df5, #ff5f6d);
+  -webkit-mask: radial-gradient(circle, #000 10px, transparent 10.5px 13px, #000 13.5px 15.5px, transparent 16px);
+  mask: radial-gradient(circle, #000 10px, transparent 10.5px 13px, #000 13.5px 15.5px, transparent 16px); box-shadow: none; }
+/* The hue slider (vanilla-colorful): only the hue strip, as a capsule; lightness and saturation are ours. */
+.hue-pick { margin-top: .7rem; max-width: 18rem; }
+.hue-pick hsl-color-picker { width: 100%; height: auto; }
+.hue-pick hsl-color-picker::part(saturation) { display: none; }
+.hue-pick hsl-color-picker::part(hue) { flex: 0 0 22px; height: 22px; border-radius: 999px; }
+.hue-pick hsl-color-picker::part(hue-pointer) { width: 24px; height: 24px; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25), 0 1px 3px rgba(0,0,0,.3); }
 .accents button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--sw); }
 .accents [data-accent-set="graphite"] { --sw: #33363b; } .accents [data-accent-set="violet"] { --sw: #6a3cb8; }
 .accents [data-accent-set="cobalt"] { --sw: #2f4fa3; } .accents [data-accent-set="berry"] { --sw: #a3306f; }

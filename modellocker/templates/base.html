@@ -10,7 +10,9 @@
 <meta name="theme-color" content="#1a1b1d" media="(prefers-color-scheme: dark)">
 <script>try { const r = document.documentElement, t = localStorage.getItem("ml-theme"), a = localStorage.getItem("ml-accent");
   if (t === "light" || t === "dark") r.dataset.theme = t;
-  if ({{ ACCENTS|tojson }}.includes(a)) r.dataset.accent = a; } catch (_) {}</script>
+  if ({{ ACCENTS|tojson }}.includes(a)) r.dataset.accent = a;
+  if (a === "custom") { const c = JSON.parse(localStorage.getItem("ml-accent-custom") || "null");
+    if (c) { r.dataset.accent = a; for (const k in c) if (/^--a[ld](-ink|-soft)?$/.test(k) && /^#[0-9a-f]{6}$/.test(c[k])) r.style.setProperty(k, c[k]); } } } catch (_) {}</script>
 <title>{% block title %}Library{% endblock %} · ModelLocker</title>
 <link rel="preload" href="/static/inter-regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css">
@@ -59,9 +61,6 @@
       <button type="button" data-set="auto" title="Follow the system">{{ icon('auto') }}Auto</button>
       <button type="button" data-set="light" title="Light" aria-label="Light">{{ icon('sun') }}</button>
       <button type="button" data-set="dark" title="Dark" aria-label="Dark">{{ icon('moon') }}</button>
-    </div>
-    <div class="accents" role="group" aria-label="Accent colour" data-accent-switch>
-      {% for a in ACCENTS %}<button type="button" data-accent-set="{{ a }}" title="{{ a|capitalize }}{{ ' (default)' if a == accent_default() }}" aria-label="{{ a|capitalize }} accent"></button>{% endfor %}
     </div>
     <a class="ver" href="/about">ModelLocker {{ SELF.current }}</a>
     {% if AUTH_ON %}<form method="post" action="/logout"><button class="ghost small">{{ icon('lock') }} Sign out</button></form>{% endif %}

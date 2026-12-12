@@ -7,7 +7,7 @@ import {
 const C = {
   paper: "#f7f6f2", surface: "#ffffff", ink: "#16171a", muted: "#676b72", line: "#e4e2db", accent: "#33363b",
   ok: "#1d7347", okSoft: "#e5f2ea", warn: "#8a5800", warnSoft: "#fbf0d9", bad: "#b3261e",
-  gpu1: "#3b6fe0", gpu2: "#8a5be8", ram: "#b8b2a6",
+  gpu1: "#33363b", gpu2: "#0f9bb5", ram: "#b8b2a6",
 };
 const MONO = "ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace";
 
@@ -52,16 +52,16 @@ const Layout: React.FC<{ wide: boolean; kicker: string; title: React.ReactNode; 
   ({ wide, kicker, title, body, children }) => {
     const f = useCurrentFrame();
     const text = (
-      <div style={{ width: wide ? 760 : 912, flexShrink: 0 }}>
+      <div style={{ width: wide ? 560 : 912, flexShrink: 0 }}>
         <div style={{ ...fadeUp(f, 4), fontSize: 24, fontWeight: 700, color: C.accent, letterSpacing: "0.08em", textTransform: "uppercase" }}>{kicker}</div>
-        <div style={{ ...fadeUp(f, 8), fontSize: wide ? 60 : 62, fontWeight: 800, letterSpacing: "-0.035em", lineHeight: 1.05, marginTop: 14, color: C.ink }}>{title}</div>
-        {body && <div style={{ ...fadeUp(f, 14), fontSize: 28, lineHeight: 1.4, color: "#4d5158", marginTop: 22 }}>{body}</div>}
+        <div style={{ ...fadeUp(f, 8), fontSize: wide ? 58 : 66, fontWeight: 800, letterSpacing: "-0.035em", lineHeight: 1.05, marginTop: 14, color: C.ink }}>{title}</div>
+        {body && <div style={{ ...fadeUp(f, 14), fontSize: wide ? 25 : 28, lineHeight: 1.42, color: "#4d5158", marginTop: 22 }}>{body}</div>}
       </div>
     );
     return (
       <AbsoluteFill style={wide
-        ? { flexDirection: "row", alignItems: "center", padding: "0 90px", gap: 70 }
-        : { flexDirection: "column", padding: "120px 84px 0", gap: 56 }}>
+        ? { flexDirection: "row", alignItems: "center", padding: "0 80px 0 90px", gap: 56 }
+        : { flexDirection: "column", padding: "120px 64px 0 84px", gap: 48 }}>
         {text}
         <div style={{ flex: 1, position: "relative", display: "flex", justifyContent: wide ? "center" : "flex-start", alignItems: wide ? "center" : "flex-start" }}>{children}</div>
       </AbsoluteFill>
@@ -100,17 +100,18 @@ const Title: React.FC<{ wide: boolean }> = ({ wide }) => {
 const Library: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const w = wide ? 880 : 912;
+  const w = wide ? 1130 : 932;
+  const shown = 980;                                  // CSS px of the 1440-wide page that fit in the window
   const rise = interpolate(f, [6, 30], [120, 0], { extrapolateRight: "clamp", extrapolateLeft: "clamp", easing: ease });
-  const zoom = interpolate(f, [20, 125], [1, 1.12], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const zoom = interpolate(f, [20, 125], [1, 1.06], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const seal = spring({ frame: f - 46, fps, config: { damping: 11 } });
   return (
     <Layout wide={wide} kicker="Your archive" title={<>Every file pinned<br />and verified.</>}
       body="Each model is fixed to an upstream commit, checked against the publisher's SHA-256, stored read-only and re-checked every 90 days.">
       <div style={{ transform: `translateY(${rise}px)`, opacity: interpolate(f, [6, 20], [0, 1], { extrapolateRight: "clamp" }), position: "relative" }}>
         <Window url="nas:8770" width={w}>
-          <div style={{ overflow: "hidden", height: w * 0.6 }}>
-            <Img src={staticFile("library.png")} style={{ width: w, transform: `scale(${zoom})`, transformOrigin: "0% 0%" }} />
+          <div style={{ overflow: "hidden", height: w * (wide ? 0.66 : 0.82) }}>
+            <Img src={staticFile("library.png")} style={{ width: w * 1440 / shown, transform: `scale(${zoom})`, transformOrigin: "0% 0%" }} />
           </div>
         </Window>
         <div style={{ position: "absolute", right: -18, top: wide ? -26 : -30, transform: `scale(${seal})`, background: C.okSoft, color: C.ok,
@@ -162,7 +163,7 @@ const MachineCard: React.FC<{ name: string; spec: string; bars: Bar[]; level: "g
 
 const Fit: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame();
-  const w = wide ? 720 : 912;
+  const w = wide ? 760 : 900;
   const cards = [
     <MachineCard key="ws" name="workstation" spec="2× RTX 3090 · 128 GB" level="gpu" tps={85} delay={12} width={w}
       bars={[{ label: "RTX 3090", used: 16.1, cap: 24, color: C.gpu1 }, { label: "RTX 3090", used: 16.1, cap: 24, color: C.gpu2 }]} />,
@@ -173,7 +174,7 @@ const Fit: React.FC<{ wide: boolean }> = ({ wide }) => {
   return (
     <Layout wide={wide} kicker="Every machine" title={<>Know what runs where.<br /><span style={{ color: C.muted }}>And how fast.</span></>}
       body={wide ? "Qwen4-35B-A3B, 32 GB with working memory, checked against each computer: split across GPUs, spilled into RAM, or too big." : undefined}>
-      <div style={{ display: "flex", flexDirection: "column", gap: wide ? 18 : 22 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: wide ? 18 : 22, zoom: wide ? 1.28 : 1.04 }}>
         {!wide && <div style={{ ...fadeUp(f, 12), fontSize: 26, color: C.muted, marginTop: -26 }}>Qwen4-35B-A3B · 32 GB with working memory</div>}
         {cards}
       </div>
@@ -192,14 +193,14 @@ const CMD = "ollama pull --insecure nas:8770/library/best-coding";
 
 const Connect: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame();
-  const w = wide ? 880 : 912;
+  const w = wide ? 1130 : 932;
   const typed = CMD.slice(0, Math.max(0, Math.floor((f - 18) * 1.4)));
   const cursor = Math.floor(f / 8) % 2 === 0 && typed.length < CMD.length + 1;
   return (
     <Layout wide={wide} kicker="Load anywhere" title={<>From your network,<br />not the internet.</>}
       body="Ollama, llama.cpp, LM Studio, ComfyUI, Hugging Face tools and agents pull from the archive. Aliases like best-coding follow the best model that fits.">
       <div style={{ ...fadeUp(f, 6, 80, 22), width: w, background: "#16171a", borderRadius: 22, padding: "26px 30px 34px",
-        boxShadow: "0 24px 60px rgba(20,20,18,.28)", fontFamily: MONO, fontSize: wide ? 21 : 22, whiteSpace: "nowrap", overflow: "hidden", lineHeight: 1.6, color: "#ececea" }}>
+        boxShadow: "0 24px 60px rgba(20,20,18,.28)", fontFamily: MONO, fontSize: wide ? 27 : 24, whiteSpace: "nowrap", overflow: "hidden", lineHeight: 1.6, color: "#ececea" }}>
         <div style={{ display: "flex", gap: 9, marginBottom: 18 }}>
           {["#ff5f57", "#febc2e", "#28c840"].map((c) => <i key={c} style={{ width: 13, height: 13, borderRadius: 7, background: c, display: "block" }} />)}
         </div>

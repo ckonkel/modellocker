@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Settings{% endblock %}
+{% block head %}<script type="module" src="/static/vendor/vanilla-colorful.js"></script>{% endblock %}
 {% block body %}
 <div class="page-head"><div>
   <h1>Settings</h1>
@@ -11,6 +12,25 @@
 {% if saved %}<p class="note" role="status" data-toast="Settings saved">Saved.</p>{% endif %}
 {% if errors %}<div class="note warn" role="alert">Nothing was saved. Fix:
   {% for r in rows if errors.get(r.f.env) %}<a href="#set-{{ r.f.env|lower }}">{{ r.f.label }}</a> (needs {{ errors[r.f.env] }}){{ ', ' if not loop.last else '.' }}{% endfor %}</div>{% endif %}
+
+<section class="panel settings">
+  <h3>Appearance</h3>
+  <div class="setting">
+    <div class="what">
+      <span class="label" id="accent-label">Accent colour</span>
+      <div class="sub">Links, the current page, counts and progress bars. Changes right away, in this browser only;
+        the default for everyone is under General. The rainbow picks any hue, kept dark or light enough to read.</div>
+    </div>
+    <div class="input">
+      <div class="accents" role="radiogroup" aria-labelledby="accent-label" data-accent-switch>
+        {% for a in ACCENTS %}<button type="button" role="radio" data-accent-set="{{ a }}" title="{{ a|capitalize }}{{ ' (default)' if a == accent_default() }}" aria-label="{{ a|capitalize }}{{ ' (default)' if a == accent_default() }}"></button>{% endfor %}<button type="button" role="radio" data-accent-set="custom" title="Any colour" aria-label="Any colour" aria-controls="accent-hue"></button>
+      </div>
+      <div class="hue-pick" id="accent-hue" hidden>
+        <hsl-color-picker aria-label="Hue"></hsl-color-picker>
+      </div>
+    </div>
+  </div>
+</section>
 
 <form method="post" action="/settings" class="settings">
   {% for sec in sections %}

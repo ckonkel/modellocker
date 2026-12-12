@@ -42,9 +42,8 @@ FIELDS = [
     Field("MODELLOCKER_HINTS", "hints", "bool", "Explain terms",
           "Dotted-underlined words like Q4_K_M, Offload or mmproj show what they mean when you hover or tap them.",
           "General"),
-    Field("MODELLOCKER_ACCENT", "accent", "choice", "Accent colour",
-          "Links, the current page, counts and progress bars. This is the default for everyone; each browser can pick "
-          "its own under the light and dark switch.", "General", choices=tuple(ACCENTS)),
+    Field("MODELLOCKER_ACCENT", "accent", "choice", "Default accent colour",
+          "For everyone who hasn't picked their own under Appearance above.", "General", choices=tuple(ACCENTS)),
     Field("MODELLOCKER_UPDATE_CHECK", "update_check", "bool", "Check for new ModelLocker versions",
           "Once a day, from GitHub. Nothing about your library is sent.", "General"),
 

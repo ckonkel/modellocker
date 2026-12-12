@@ -100,20 +100,63 @@ document.querySelectorAll("[data-starter]").forEach((form) => {
   update();
 });
 
-// Accent: this browser's choice, saved like the theme. Picking the server's default forgets the choice, so a
-// later change of the default on the Settings page reaches this browser again.
+// Accent: this browser's choice, on the Settings page. Picking the server's default forgets the choice, so a later
+// change of the default reaches this browser again. "custom" is any hue: its colours are worked out here once (OKLCH,
+// lightness fixed so text on it and links in it pass WCAG AA at every hue) and saved, so the page head can apply them
+// before anything is drawn.
+const accentHex = (L, C, h) => {
+  const lin = (c) => { const r = Math.cos(h * Math.PI / 180) * c, b = Math.sin(h * Math.PI / 180) * c;
+    const l = (L + .3963377774 * r + .2158037573 * b) ** 3, m = (L - .1055613458 * r - .0638541728 * b) ** 3,
+      s = (L - .0894841775 * r - 1.291485548 * b) ** 3;
+    return [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s,
+      -.0041960863 * l - .7034186147 * m + 1.707614701 * s]; };
+  let lo = 0, hi = C;                                    // largest chroma that stays inside sRGB
+  for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; lin(mid).every((x) => x >= -1e-6 && x <= 1 + 1e-6) ? lo = mid : hi = mid; }
+  return "#" + lin(lo).map((x) => { x = Math.min(1, Math.max(0, x));
+    x = x <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055; return Math.round(x * 255).toString(16).padStart(2, "0"); }).join("");
+};
+const customAccent = (h) => ({ "--al": accentHex(.48, .16, h), "--al-ink": "#ffffff", "--al-soft": accentHex(.95, .03, h),
+  "--ad": accentHex(.80, .11, h), "--ad-ink": "#16171a", "--ad-soft": accentHex(.27, .045, h) });
 document.querySelectorAll("[data-accent-switch]").forEach((group) => {
-  const root = document.documentElement;
-  const show = () => group.querySelectorAll("button").forEach((b) =>
-    b.setAttribute("aria-pressed", String(b.dataset.accentSet === root.dataset.accent)));
+  const root = document.documentElement, pop = document.getElementById("accent-hue");
+  const picker = pop && pop.querySelector("hsl-color-picker");
+  const clearCustom = () => { for (const k of Object.keys(customAccent(0))) root.style.removeProperty(k); };
+  const setHue = (h) => {
+    const c = customAccent(h);
+    for (const k in c) root.style.setProperty(k, c[k]);
+    root.dataset.accent = "custom";
+    try { localStorage.setItem("ml-accent", "custom"); localStorage.setItem("ml-accent-hue", String(Math.round(h)));
+      localStorage.setItem("ml-accent-custom", JSON.stringify(c)); } catch (_) {}
+    group.style.setProperty("--custom-now", c["--al"]);
+  };
+  const savedHue = () => { try { const h = parseFloat(localStorage.getItem("ml-accent-hue")); return isNaN(h) ? 265 : h; } catch (_) { return 265; } };
+  const show = () => {
+    group.querySelectorAll("button").forEach((b) => {
+      const on = b.dataset.accentSet === root.dataset.accent;
+      b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-checked", String(on));
+    });
+    if (pop) pop.hidden = root.dataset.accent !== "custom";
+  };
   group.addEventListener("click", (e) => {
     const b = e.target.closest("button[data-accent-set]");
     if (!b) return;
     const v = b.dataset.accentSet;
-    root.dataset.accent = v;
-    try { v === root.dataset.accentDefault ? localStorage.removeItem("ml-accent") : localStorage.setItem("ml-accent", v); } catch (_) {}
+    if (v === "custom") {
+      setHue(savedHue());
+      if (picker) picker.color = { h: savedHue(), s: 100, l: 50 };
+    } else {
+      clearCustom(); root.dataset.accent = v;
+      try { v === root.dataset.accentDefault ? localStorage.removeItem("ml-accent") : localStorage.setItem("ml-accent", v); } catch (_) {}
+    }
     show();
+    if (v === "custom" && picker) picker.shadowRoot?.querySelector('[part="hue"]')?.focus();
   });
+  if (picker) {
+    customElements.whenDefined("hsl-color-picker").then(() => requestAnimationFrame(() =>
+      picker.shadowRoot?.querySelectorAll('[role="slider"]').forEach((s) => s.setAttribute("aria-label", "Accent hue"))));
+    picker.color = { h: savedHue(), s: 100, l: 50 };
+    picker.addEventListener("color-changed", (e) => { if (root.dataset.accent === "custom") setHue(e.detail.value.h); });
+  }
   show();
 });
 

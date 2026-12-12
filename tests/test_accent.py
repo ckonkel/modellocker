@@ -15,9 +15,14 @@ def test_default_is_graphite_and_every_page_carries_it(lib):  # noqa: F811
     page = lib["c"].get("/")
     assert lib["s"].accent == "graphite"
     assert '<html lang="en" data-accent="graphite" data-accent-default="graphite">' in page.text
-    for a in ACCENTS:                                       # the picker offers each one
-        assert f'data-accent-set="{a}"' in page.text
-    assert 'title="Graphite (default)"' in page.text
+    assert "data-accent-set" not in page.text               # the picker lives on the Settings page
+    settings = lib["c"].get("/settings").text
+    for a in ACCENTS + ["custom"]:                          # each preset, and any hue
+        assert f'data-accent-set="{a}"' in settings
+    assert 'title="Graphite (default)"' in settings and "<hsl-color-picker" in settings
+    assert '/static/vendor/vanilla-colorful.js' in settings
+    js = lib["c"].get("/static/vendor/vanilla-colorful.js")
+    assert js.status_code == 200 and "MIT" in js.text[:200] and "hsl-color-picker" in js.text
 
 
 def test_changing_the_default_reaches_pages(lib):  # noqa: F811

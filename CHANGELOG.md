@@ -6,11 +6,13 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## 0.3.0
 
-- **Graphite accent, and a choice of five.** The accent is graphite by default, so the logo and the status colours
-  (fits, with RAM, errors) carry the colour. Violet, cobalt (the old blue) and berry are under the light and
-  dark switch, saved per browser; the default for everyone is on the Settings page (`MODELLOCKER_ACCENT`). Links in
-  text are underlined, keyboard focus is a solid ring with a gap, and recommended rows get a bar as well as a tint,
-  so nothing depends on colour alone. The first GPU in placement bars takes the accent too.
+- **Graphite accent, or any colour.** The accent is graphite by default, so the logo and the status colours
+  (fits, with RAM, errors) carry the colour. Settings → Appearance offers violet, cobalt (the old blue), berry, and a
+  rainbow swatch that opens a hue slider; any hue is kept dark or light enough to read (WCAG AA in both themes).
+  The choice is saved per browser; the default for everyone is under General (`MODELLOCKER_ACCENT`). Links in text
+  are underlined, keyboard focus is a solid ring with a gap, and the current page and recommended rows get a bar as
+  well as a tint, so nothing depends on colour alone. The first GPU in placement bars takes the accent too. The hue
+  slider is vanilla-colorful (MIT), served from the container, no CDN.
 - **Launch review fixes.** The library no longer overflows at laptop widths (Scores hides below 1400 px), the lock
   icon is text-sized, the mobile menu toggle no longer shows on desktop, and the sidebar scrolls on short screens.
   Unknown pages get a page with a way back instead of raw JSON. On phones the library rows show fit, size and
