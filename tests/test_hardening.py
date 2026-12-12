@@ -92,6 +92,7 @@ def test_unknown_host_refused_without_password(tmp_path):
     app, TC = _app(tmp_path)
     r = TC(app, base_url="http://attacker.example.com").get("/")
     assert r.status_code == 421 and "MODELLOCKER_ALLOWED_HOSTS" in r.text
+    assert TC(app, base_url="http://attacker.example.com").get("/healthz").status_code == 200   # uptime checks
     ok = TC(app, base_url="http://nas:8770").get("/")
     assert ok.status_code == 200
     assert ok.headers["x-content-type-options"] == "nosniff" and ok.headers["x-frame-options"] == "SAMEORIGIN"

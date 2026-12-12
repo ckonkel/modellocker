@@ -20,6 +20,8 @@ Without a password ModelLocker also only answers to addresses a web page can't t
 (`http://nas:8770`), local names (`.local`, `.lan`, `.home.arpa`, `.ts.net`) and the address you set as
 `MODELLOCKER_PUBLIC_URL`. Another domain gets a short error instead of the app; add it to `MODELLOCKER_ALLOWED_HOSTS`
 (comma-separated) or set a password. This stops DNS rebinding: a site you visit pointing its own name at your server.
+Behind a reverse proxy on your own domain, that usually means `MODELLOCKER_ALLOWED_HOSTS=models.example.com`.
+`/healthz` answers on any name, for uptime checks.
 
 ## What it fetches
 

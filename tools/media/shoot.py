@@ -64,7 +64,8 @@ with sync_playwright() as p:
     shot(docs / "screenshots/storage.png", "/storage", 675)
     shot(docs / "screenshots/aliases.png", "/aliases", 760)
     shot(docs / "screenshots/jobs.png", "/jobs", 450)
-    shot(docs / "screenshots/explore.png", "/explore", 675)
+    # Never shoot live search results: they are whatever the Hub is trending that day.
+    shot(docs / "screenshots/add.png", "/add", 675)
     shot(docs / "screenshots/harnesses.png", "/connect#harnesses", 760)
 
     # posters and video

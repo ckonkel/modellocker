@@ -198,7 +198,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     async def known_hosts(request: Request, call_next):
         # Without a password, a web page on a name its owner controls could point that name at this server
         # (DNS rebinding) and use it as if it were you. Only answer to names that can't be bought.
-        if not settings.password_hash and not netguard.host_allowed(request.headers.get("host", ""), settings.public_url):
+        if (not settings.password_hash and request.url.path != "/healthz"
+                and not netguard.host_allowed(request.headers.get("host", ""), settings.public_url)):
             return PlainTextResponse(netguard.HOST_REFUSED, status_code=421)
         resp = await call_next(request)
         for k, v in SECURITY_HEADERS.items():
