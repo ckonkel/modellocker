@@ -10,6 +10,15 @@ from pathlib import PurePosixPath
 from pathlib import Path
 from typing import Any, Callable
 import threading
+
+from . import netguard
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "same-origin",
+    "Content-Security-Policy": "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'",
+}
 from urllib.parse import quote, unquote, urlencode, urlparse
 
 import httpx
@@ -167,7 +176,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         api_factory = HfApi
         download = hf_hub_download
     if http_factory is None:
-        http_factory = lambda: httpx.Client(headers={"User-Agent": "modellocker/1.0"})  # noqa: E731
+        http_factory = lambda: httpx.Client(headers={"User-Agent": "modellocker/1.0"},  # noqa: E731
+                                            event_hooks={"request": [netguard.check_request]})
 
     from .worker import MAX_PARALLEL, parallel, requeue_interrupted
     workers = [Worker(settings, api_factory, download, http_factory, default_notify(settings) if i == 0 else None, index=i)
@@ -183,6 +193,17 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         for w in workers:
             w.start()
         pusher.start()
+
+    @app.middleware("http")
+    async def known_hosts(request: Request, call_next):
+        # Without a password, a web page on a name its owner controls could point that name at this server
+        # (DNS rebinding) and use it as if it were you. Only answer to names that can't be bought.
+        if not settings.password_hash and not netguard.host_allowed(request.headers.get("host", ""), settings.public_url):
+            return PlainTextResponse(netguard.HOST_REFUSED, status_code=421)
+        resp = await call_next(request)
+        for k, v in SECURITY_HEADERS.items():
+            resp.headers.setdefault(k, v)
+        return resp
 
     @app.middleware("http")
     async def same_origin_posts(request: Request, call_next):

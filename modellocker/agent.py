@@ -66,7 +66,7 @@ def authenticate(conn, header: str | None, anon: list[str]) -> tuple[int | None,
 
 def log_call(conn, key_id: int | None, tool: str, args: dict, ok: bool, detail: str = "") -> None:
     conn.execute("INSERT INTO api_log(at, key_id, tool, args, ok, detail) VALUES (?,?,?,?,?,?)",
-                 (db.now(), key_id, tool, json.dumps(args)[:2000], int(ok), detail[:500]))
+                 (db.now(), key_id, tool, json.dumps(db.redact(args))[:2000], int(ok), db.redact_text(detail)[:500]))
 
 
 # --- tools -------------------------------------------------------------------------------------------------------

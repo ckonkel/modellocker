@@ -16,6 +16,20 @@ API keys from the Connect page. Pulls (Ollama, `/hf`, file URLs) stay open on yo
 Without a password, keep the app on localhost or a private network ([Tailscale](tailscale.md) works well), or put a reverse proxy
 with authentication in front.
 
+Without a password ModelLocker also only answers to addresses a web page can't take over: IP addresses, short names
+(`http://nas:8770`), local names (`.local`, `.lan`, `.home.arpa`, `.ts.net`) and the address you set as
+`MODELLOCKER_PUBLIC_URL`. Another domain gets a short error instead of the app; add it to `MODELLOCKER_ALLOWED_HOSTS`
+(comma-separated) or set a password. This stops DNS rebinding: a site you visit pointing its own name at your server.
+
+## What it fetches
+
+ModelLocker downloads whatever URL you add, including addresses on your own network, so anyone who may add models
+can make it read a page on your LAN and keep the result. It refuses link-local and cloud metadata addresses
+(`169.254.x.x`, `fe80::`, `100.100.100.200`, `fd00:ec2::254`), on every redirect hop. With a password set, only
+signed-in people and API keys with the `queue` scope can add models.
+
+Tokens given to agents (`set_source_key`) and secret settings are shown as `(hidden)` in the agent log.
+
 ## The container
 
 Read-only root filesystem, all capabilities dropped, `no-new-privileges`, runs as your `PUID`, no Docker socket.

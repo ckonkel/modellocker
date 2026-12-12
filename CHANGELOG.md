@@ -6,6 +6,18 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## 0.3.0
 
+- **Security fixes before the first public release.**
+  - A source token saved by an agent (`set_source_key`) was written to the agent log, visible on Connect and through
+    `/api/agent/log`. Tokens and secret settings are now logged as `(hidden)`, and existing rows are cleaned on upgrade.
+  - *Sign out everywhere* now needs you to be signed in; before, anyone who could reach the port could sign everyone out.
+  - The sign-in page no longer follows a `next=` address like `/\\example.com` to another site.
+  - Without a password, the app only answers to IP addresses, short and local names and its public URL
+    (`MODELLOCKER_ALLOWED_HOSTS` adds more), which stops DNS rebinding.
+  - Pages send `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and a frame/form `Content-Security-Policy`.
+  - Downloads refuse link-local and cloud metadata addresses on every redirect hop.
+  - The CasaOS template has a password field and says to set it.
+- Privacy page: the search on Add contacts every source picked, now listed.
+- `pip install` from a built package now includes the logo templates.
 - **Small motions.** Copy buttons swap to a drawn check; confirmations (settings saved, watching a publisher,
   dismissed) are toasts that leave faster than they arrive; refused fields and error messages shake once; search
   boxes have a clear button; the search on Add shows skeleton rows and what it is asking while it waits; popovers

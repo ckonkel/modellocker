@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS models (
@@ -235,6 +237,39 @@ def migrate(conn: sqlite3.Connection) -> None:
         have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
         if col not in have:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+    # Before 0.3.0 the agent log kept tool arguments as given, tokens included: hide them in old rows.
+    if kv_get(conn, "api-log-redacted") != "1":
+        for row in conn.execute("SELECT id, args FROM api_log").fetchall():
+            try:
+                clean = json.dumps(redact(json.loads(row["args"] or "{}")))[:2000]
+            except ValueError:
+                clean = "{}"
+            if clean != row["args"]:
+                conn.execute("UPDATE api_log SET args=? WHERE id=?", (clean, row["id"]))
+        kv_set(conn, "api-log-redacted", "1")
+
+
+SECRET_KEY = re.compile(r"token|secret|password|passwd|api_?key|access_?key|notify_url|webhook|authorization", re.I)
+HIDDEN = "(hidden)"
+
+
+def redact(value: Any, key: str = "") -> Any:
+    """A copy with anything that looks like a credential replaced, for logs that people and agents can read."""
+    if isinstance(value, dict):
+        return {k: redact(v, str(k)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact(v, key) for v in value]
+    if key and SECRET_KEY.search(key) and value not in (None, ""):
+        return HIDDEN
+    if isinstance(value, str):
+        return redact_text(value)
+    return value
+
+
+def redact_text(text: str) -> str:
+    # A sha256 is also 64 hex characters, so only hide long hex next to the word token/key.
+    text = re.sub(r"\b(hf_[A-Za-z0-9]{20,}|ak_[A-Za-z0-9_-]{16,})", HIDDEN, text or "")
+    return re.sub(r"(?i)((?:token|key|secret)[\"':= ]+)[A-Za-z0-9_-]{24,}", r"\1" + HIDDEN, text)
 
 
 def event(conn: sqlite3.Connection, kind: str, detail: str, model_id: int | None = None) -> None:

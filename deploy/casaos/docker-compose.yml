@@ -12,6 +12,8 @@ services:
       MODELLOCKER_ROOT: /library
       MODELLOCKER_DB: /data/registry.sqlite3
       MODELLOCKER_RUNNER_NAME: my-pc
+      # Sign-in. Port 8770 is open to your whole network, so set a password here (hashed at startup).
+      MODELLOCKER_PASSWORD: ""
       HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"
       HF_XET_CLIENT_AC_MAX_DOWNLOAD_CONCURRENCY: "8"
     ports:
@@ -52,7 +54,9 @@ x-casaos:
       Hugging Face tools, ComfyUI, OpenAI-compatible apps and agents (MCP).
   tips:
     before_install:
-      en_US: Models are large. Point the library folder at a big disk before downloading.
+      en_US: >-
+        Models are large. Point the library folder at a big disk before downloading. The app is open to your
+        whole network: set MODELLOCKER_PASSWORD in the settings before you install.
   author: spoisseroux
   developer: spoisseroux
   category: AI

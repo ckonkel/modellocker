@@ -73,6 +73,13 @@ def sign_out_everywhere(conn) -> None:
     db.kv_set(conn, "session_secret", secrets.token_hex(32))
 
 
+def safe_next(target: str) -> str:
+    """Only a path on this site: browsers read /\\evil.com (and tabs or newlines inside) as another host."""
+    ok = (target.startswith("/") and not target.startswith("//") and "\\" not in target
+          and not any(c in target for c in "\t\r\n"))
+    return target if ok else "/"
+
+
 def _is(path: str, prefixes: tuple[str, ...]) -> bool:
     return any(path == p.rstrip("/") or path.startswith(p) for p in prefixes)
 
@@ -134,13 +141,13 @@ def install(app: FastAPI, conn, settings, render) -> None:
 
     @app.get("/login", response_class=HTMLResponse)
     def login_page(request: Request, next: str = "/", error: str = ""):
-        return render(request, "login.html", next=next if next.startswith("/") and not next.startswith("//") else "/",
+        return render(request, "login.html", next=safe_next(next),
                       error=error, auth_on=bool(stored))
 
     @app.post("/login")
     def login(request: Request, password: str = Form(...), next: str = Form("/")):
         ip = request.client.host if request.client else "?"
-        target = next if next.startswith("/") and not next.startswith("//") else "/"
+        target = safe_next(next)
         if not stored:
             return RedirectResponse("/", status_code=303)
         if limiter.blocked(ip):
@@ -158,8 +165,9 @@ def install(app: FastAPI, conn, settings, render) -> None:
         return resp
 
     @app.post("/logout")
-    def logout(everywhere: str = Form("")):
-        if everywhere:
+    def logout(request: Request, everywhere: str = Form("")):
+        # Signing everyone out rotates the session secret: only someone signed in may do that.
+        if everywhere and valid_session(conn, request.cookies.get(COOKIE)):
             sign_out_everywhere(conn)
         resp = RedirectResponse("/login", status_code=303)
         resp.delete_cookie(COOKIE)
