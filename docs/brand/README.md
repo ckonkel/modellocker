@@ -15,7 +15,7 @@ One page so the app, the README, social images and videos look like the same thi
 
 | File | Use |
 | --- | --- |
-| [`logo.svg`](logo.svg) | App icon, favicon, avatars. A dark locker face on a rounded square of spectrum light. |
+| [`logo.svg`](logo.svg) | App icon, favicon, avatars. A white locker cube with a smiling face, on a rounded square of spectrum light. `icons/` has one-colour light and dark versions for dashboards. |
 | [`wordmark.svg`](wordmark.svg) | Logo plus name, for headers and banners. |
 | [`icon-512.png`](icon-512.png) | Raster icon for stores and templates (Unraid, TrueNAS, Synology). |
 | [`banner-light.png`](banner-light.png), [`banner-dark.png`](banner-dark.png) | README header. |
@@ -31,11 +31,13 @@ The interface is ink on warm paper with one blue accent. Colour carries meaning;
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| Paper `--bg` | `#f7f6f2` | `#121314` | Page background |
-| Surface `--surface` | `#ffffff` | `#1a1b1d` | Panels and cards |
-| Ink `--ink` | `#16171a` | `#ececea` | Text |
-| Muted `--muted` | `#676b72` | `#a0a3a8` | Secondary text |
-| Accent `--accent` | `#2b55c0` | `#8fabff` | Links, primary buttons, selection |
+| Paper `--bg` | `#f7f6f2` | `#131312` | Page background |
+| Surface `--surface` | `#ffffff` | `#1a1a18` | Panels, the sidebar, table hover |
+| Ink `--ink` | `#16171a` | `#ecebe7` | Text, and primary buttons (ink on paper) |
+| Muted `--muted` | `#676b72` | `#a3a29c` | Secondary text |
+| Faint `--faint` | `#6f737a` | `#8d8c86` | Hashes, timestamps, section labels (still 4.5:1) |
+| Control `--control` | `#8f9298` | `#6d6c67` | Input, checkbox and switch borders (3:1) |
+| Accent `--accent` | `#2f4fa3` | `#a3b5e6` | Links, the current page, counts, focus. Never a button fill |
 | OK `--ok` | `#1d7347` | `#6fcf98` | Verified, fits in the GPU |
 | Warn `--warn` | `#8a5800` | `#e6b45c` | Runs with part in RAM, updates |
 | Bad `--bad` | `#b3261e` | `#ff8f86` | Damage, too big, errors |
@@ -47,7 +49,7 @@ The interface is ink on warm paper with one blue accent. Colour carries meaning;
 Video `#e0702b`, Audio `#16a37a`, Embeddings `#0f9bb5`, Reranker `#5b7d2e`, Vision `#7a6af0`, 3D `#8a5be8`,
 Translation `#c0892a`, Other `#7d8288`.
 
-**Spectrum**, for marketing only (a 4 px rule on the welcome panel is the one place it appears in the app):
+**Spectrum**, for the logo only. It never appears in the interface, and in marketing only inside the logo:
 `#ff3d6e → #ff9a1f → #ffd30a → #3ddc84 → #22b8ff → #6b5bff → #d64bff`.
 
 Light and dark follow the system setting (`prefers-color-scheme`).
@@ -62,13 +64,21 @@ Light and dark follow the system setting (`prefers-color-scheme`).
 
 ## Shapes
 
-Radius 10–12 px on panels, 8 px on inputs and buttons, 999 px on pills. Hairline 1 px borders, almost no shadow.
-Icons are 1.75 px stroke outlines at 16–18 px.
+Radius 8 px on panels, 6 px on inputs and buttons, 4 px on the few tags left. Rows and text over boxes and pills:
+tables have no outer frame, panels no border, and status is a word, coloured only when it needs attention
+(damaged, update available, too big). Icons are 1.75 px stroke outlines at 14–18 px.
+
+## Motion
+
+Small and quick, and only to confirm something happened: toasts that arrive with a spring and leave faster, text
+that swaps through a short blur, checks that draw themselves, a shake on a refused field, skeleton rows while a search
+runs. Everything is off when the system asks for reduced motion.
 
 ## Screenshots and images
 
 - Take them from the demo data (`python -m modellocker demo --yes`), never a real archive.
 - 1080 px wide at 2× for the README; 1400 px at 1.5× for posts.
 - Light mode first; dark mode as the companion.
+- Never screenshot live search results or a real library: they show whatever is trending that day.
 - Marketing frames: paper `#f7f6f2` or ink `#16171a` backgrounds, Inter, the wordmark top-left, one sentence of
-  copy, and a screenshot with a 16 px radius and a soft shadow.
+  copy in ink (no gradient text, no glow, no floating badges), and a screenshot with a 16 px radius and a soft shadow.

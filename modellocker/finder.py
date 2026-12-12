@@ -158,6 +158,18 @@ def ollama_tags(conn, http: Any, name: str, runner: fitmod.Runner, limit: int = 
     return out
 
 
+# "All" leaves Civitai out: its matches are mostly image add-ons (LoRAs, styles) that crowd out the models
+# people search for. Picking Civitai searches it on its own.
+ALL_SOURCES = ("hf", "ollama", "modelscope")
+
+
+def _relevance(q: str, r: dict) -> int:
+    words = [w for w in q.lower().replace("/", " ").split() if w]
+    name = f"{r.get('org') or ''}/{r.get('title') or ''}".lower()
+    hits = sum(w in name for w in words)
+    return 0 if words and hits == len(words) else (1 if hits else 2)
+
+
 def search_all(q: str, sources: list[str], hf: Callable[[], list[dict]], http: Any,
                civitai_token: str | None = None) -> tuple[list[dict], dict[str, str]]:
     """Results from every source asked for, and {source: error} for the ones that failed."""
@@ -187,4 +199,5 @@ def search_all(q: str, sources: list[str], hf: Callable[[], list[dict]], http: A
             if i < len(results.get(s, [])):
                 merged.append(results[s][i])
         i += 1
+    merged.sort(key=lambda r: _relevance(q, r))        # stable: keeps the interleave within each group
     return merged, errors

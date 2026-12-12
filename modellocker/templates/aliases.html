@@ -50,7 +50,7 @@
     {% set url = base ~ '/dl/' ~ a.name ~ ('' if a.profile == 'default' else '?profile=' ~ a.profile) %}
     <div class="alias-row">
       <div class="for">For <b>{{ a.profile if a.profile != 'default' else 'the default machine' }}</b>
-        {% if a.profile == 'default' %}<br>(now {{ default_machine }}){% endif %}</div>
+        {% if a.profile == 'default' %} <span class="muted">· now {{ default_machine }}</span>{% endif %}</div>
       <div class="what">
         <a href="/model/{{ a.model_id }}">{{ a.model_name }}</a> <code>{{ a.revision[:12] }}</code>
         <span class="sub">Ollama: <code class="sel">ollama pull{{ insecure }} {{ host }}/library/{{ a.name }}{% if a.profile != 'default' %}:{{ a.profile }}{% endif %}</code></span>

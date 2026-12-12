@@ -231,6 +231,31 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                                           "side": collmod.sidebar(conn),
                                                           "SELF": selfupdate.status(conn, settings.update_check), **ctx})
 
+    from fastapi.exceptions import RequestValidationError
+    from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+    MACHINE_PATHS = ("/api/", "/v1/", "/v2/", "/hf/", "/mcp", "/files/", "/dl/", "/card/", "/comfyui/", "/visual/")
+
+    def wants_page(request: Request) -> bool:
+        return (request.method == "GET" and not request.url.path.startswith(MACHINE_PATHS)
+                and "text/html" in request.headers.get("accept", ""))
+
+    @app.exception_handler(StarletteHTTPException)
+    async def not_found_page(request: Request, exc: StarletteHTTPException):
+        if exc.status_code == 404 and wants_page(request):
+            resp = render(request, "404.html")
+            resp.status_code = 404
+            return resp
+        return await http_exception_handler(request, exc)
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_address_page(request: Request, exc: RequestValidationError):
+        if wants_page(request):              # e.g. /model/not-a-number: a page that doesn't exist
+            resp = render(request, "404.html")
+            resp.status_code = 404
+            return resp
+        return await request_validation_exception_handler(request, exc)
+
     from . import auth as authmod
     authmod.install(app, conn, settings, render)
     templates.env.globals.update(AUTH_ON=bool(settings.password_hash))
@@ -394,7 +419,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                          "href": f"/explore/{h.id}", "in_library": h.in_library}
                         for h in exploremod.search(conn, api_factory(), q, "trending", False, limit=20,
                                                    token=settings.hf_token)]
-            results, errors = finder.search_all(q, list(finder.SOURCES) if src == "all" else [src], hf,
+            results, errors = finder.search_all(q, list(finder.ALL_SOURCES) if src == "all" else [src], hf,
                                                 http_factory(), settings.civitai_token)
         if source and not category:
             try:
@@ -427,7 +452,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         def hf() -> list[dict]:
             return [dict(h.__dict__, source="hf") for h in exploremod.search(conn, api_factory(), q, "trending", False,
                                                                              limit=20, token=settings.hf_token)]
-        results, errors = finder.search_all(q, list(finder.SOURCES) if src == "all" else [src], hf,
+        results, errors = finder.search_all(q, list(finder.ALL_SOURCES) if src == "all" else [src], hf,
                                             http_factory(), settings.civitai_token)
         return {"results": results, "errors": errors}
 
@@ -763,7 +788,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                 if m["source"] == "ollama":
                     notes = {**notes, "recipe": "the original Ollama library", "architecture": "this model"}
                 chat = (f"chat setup: {notes['recipe']} recipe for {notes['architecture']}" if notes["recipe"] else
-                        f"no Ollama recipe for {notes['architecture'] or 'this architecture'} yet: it runs with Ollama's "
+                        f"No Ollama recipe for {notes['architecture'] or 'this architecture'} yet: it runs with Ollama's "
                         "default template. Push it to an Ollama once (push_to_ollama) and the archive learns one.")
                 use["ollama"] = {"command": f"ollama pull{insecure} {ref}", "notes": chat,
                                  "push_targets": list(settings.ollama_targets)}

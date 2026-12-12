@@ -258,7 +258,7 @@ document.querySelectorAll("form.finder").forEach((form) => {
     const q = (form.querySelector('input[name="q"]') || {}).value || "";
     if (!q.trim() || (!q.includes(" ") && (q.includes("/") || q.includes(":")))) return;   // a link: the form opens at once
     const src = form.querySelector(".seg a.on");
-    const where = src && src.textContent.trim() !== "All" ? src.textContent.trim() : "Hugging Face, Ollama, ModelScope and Civitai";
+    const where = src && src.textContent.trim() !== "All" ? src.textContent.trim() : "Hugging Face, Ollama and ModelScope";
     const wrap = document.createElement("div");
     wrap.innerHTML = '<p class="searching shimmer"></p><div class="skel">' + '<div class="skel-row"><i></i><i></i><i></i><i></i></div>'.repeat(6) + "</div>";
     wrap.querySelector(".searching").textContent = "Searching " + where + "…";

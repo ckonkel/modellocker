@@ -56,14 +56,14 @@ and reaching it from other machines (it only listens on localhost until you chan
 
 - **Start with a good set.** A hand-checked starter list of open models (language, image, audio, video, embeddings)
   shows which run at full speed on your machine; tick the ones you want.
-- **Find models.** Browse Hugging Face in the app, see every quantization with its size and whether it fits your
-  GPU, and peek inside a GGUF before downloading. Civitai, ModelScope, the Ollama library and plain file URLs work
-  too ([sources](docs/sources.md)).
+- **Find models.** Search Hugging Face, Ollama and ModelScope (or Civitai) from one box, see every quantization with
+  its size and whether it fits your GPU, and peek inside a GGUF before downloading. Plain file URLs work too
+  ([sources](docs/sources.md)).
 - **Archive them.** Each download is pinned to a commit, verified file by file, then made read-only. Downloads can
   be paused, resumed, cancelled and run in parallel, and errors say what to do in plain language.
 - **Import what you have.** A Hugging Face cache, an Ollama models folder or loose GGUFs are hashed and copied in
   ([import](docs/import.md)).
-- **Load them anywhere.** `ollama pull nas:8770/...`, `HF_ENDPOINT=http://nas:8770/hf`, llama.cpp, LM Studio,
+- **Load them anywhere.** `ollama pull --insecure nas:8770/...`, `HF_ENDPOINT=http://nas:8770/hf`, llama.cpp, LM Studio,
   ComfyUI, stable URLs per alias, or push straight to an Ollama server ([connect](docs/connect.md)).
 - **Know what fits where, and how fast.** Describe each computer (several GPUs, Apple unified memory, RAM type), by
   hand or with one command on each. Every model shows how it splits across the GPUs and RAM and a rough tokens per
@@ -99,6 +99,10 @@ and reaching it from other machines (it only listens on localhost until you chan
   <tr>
     <td><img alt="Storage locations and backups" src="docs/screenshots/storage.png"></td>
     <td><img alt="The library in dark mode" src="docs/screenshots/library-dark.png"></td>
+  </tr>
+  <tr>
+    <td><img alt="The Add page: one search across Hugging Face, Ollama and ModelScope, or paste a link" src="docs/screenshots/add.png"></td>
+    <td><img alt="The library as cards" src="docs/screenshots/library-cards.png"></td>
   </tr>
 </table>
 

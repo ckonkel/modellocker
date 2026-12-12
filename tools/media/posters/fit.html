@@ -46,23 +46,23 @@ h1{font-size:72px}
   border:1px solid rgba(0,0,0,.08);box-shadow:0 30px 70px rgba(30,20,60,.34)}
 .float img{display:block;width:390px}
 .chips{right:84px}
+.glow,.chips{display:none}
+h1 .soft2{color:#676b72}
+.facts{position:absolute;left:84px;right:84px;bottom:96px;z-index:3;list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:14px 30px;font-size:27px;font-weight:600;color:#16171a}
+.facts li{display:flex;align-items:center;gap:14px}
+.facts li:before{content:'';width:22px;height:22px;flex:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%231d7347' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+.shot{box-shadow:0 1px 0 rgba(0,0,0,.04),0 24px 60px rgba(20,20,18,.16)}
 </style></head>
 <body>
-<div class="glow"></div>
 <div class="top">
   <div class="brand"><img src="logo.svg"><div class="wm" id="wm"></div></div>
-  <h1><span class="soft">Know what runs where.</span><span class="grad">And how fast.</span></h1>
+  <h1><span class="soft">Know what runs where.</span><span class="soft2">And how fast.</span></h1>
   <p class="lede">Two 3090s, a 16 GB gaming PC, a MacBook. ModelLocker splits each model across your GPUs and RAM and estimates tokens per second for every machine.</p>
 </div>
 <div class="shot"><div class="bar"><i></i><i></i><i></i><b>nas:8770/machines</b></div><img src="machines-top.png"></div>
 <div class="float"><img src="runs-ws-light-c.png"></div>
 <div class="fade"></div>
-<div class="chips">
-  <div class="chip"><em style="background:#3b6fe0"></em>Any number of GPUs</div>
-  <div class="chip"><em style="background:#8a5be8"></em>Apple unified memory</div>
-  <div class="chip"><em style="background:#ff9a1f"></em>DDR4, DDR5 and server RAM</div>
-  <div class="chip"><em style="background:#3ddc84"></em>Detected with one command</div>
-</div>
+<ul class="facts"><li>Any number of GPUs</li><li>Apple unified memory</li><li>DDR4, DDR5 and server RAM</li><li>Detected with one command</li></ul>
 <div class="foot">Open source · github.com/spoisseroux/modellocker</div>
 <script>fetch('wordmark.svg').then(r=>r.text()).then(t=>{document.getElementById('wm').innerHTML=t;document.body.dataset.ready=1})</script>
 </body></html>

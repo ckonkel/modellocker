@@ -92,8 +92,8 @@ def run(settings: Settings, verified: Path | None = None) -> str:
     # an update waiting for review, and a model that went gated upstream (its copy is kept)
     if (r := pick("gemma-4-12b")):
         conn.execute("UPDATE models SET upstream_state='update-available', upstream_sha=? WHERE id=?",
-                     ("f" * 40, model_id(r)))
-        db.event(conn, "new-revision", "hf:unsloth/gemma-4-12b-it-GGUF: new upstream ffffffffffff", model_id(r))
+                     ("7c1e9a04b2d85f36e0a9c4b1d7f2e8a3c5b60d19", model_id(r)))
+        db.event(conn, "new-revision", "hf:unsloth/gemma-4-12b-it-GGUF: new upstream 7c1e9a04b2d8", model_id(r))
     # a model kept exactly as it is
     if (r := pick("UltraSharp")):
         conn.execute("UPDATE models SET track=0, upstream_state='ok' WHERE id=?", (model_id(r),))

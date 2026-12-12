@@ -28,7 +28,8 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
 
     def context(scheme="light", width=1080, height=675, mobile=False, machine="my-pc"):
-        opts = dict(viewport={"width": width, "height": height}, device_scale_factor=2, color_scheme=scheme)
+        opts = dict(viewport={"width": width, "height": height}, device_scale_factor=2, color_scheme=scheme,
+                    reduced_motion="reduce")      # no half-finished animations in a still
         if mobile:
             opts.update(is_mobile=True, has_touch=True)
         ctx = browser.new_context(**opts)
@@ -55,8 +56,10 @@ with sync_playwright() as p:
     ctx.close()
 
     # README
-    shot(docs / "library.png", "/")
-    shot(docs / "screenshots/library-dark.png", "/", scheme="dark")
+    # 1440 wide so the library shows every column (Format hides below 1200 px, Scores below 1400 px)
+    shot(docs / "library.png", "/?view=rows", 810, width=1440)
+    shot(docs / "screenshots/library-dark.png", "/?view=rows", 810, scheme="dark", width=1440)
+    shot(docs / "screenshots/library-cards.png", "/?view=cards", 810, width=1440)
     shot(docs / "screenshots/model.png", featured, 760)
     shot(docs / "screenshots/machines.png", "/machines", 900)
     shot(docs / "screenshots/starter.png", "/starter", 760)
@@ -69,9 +72,10 @@ with sync_playwright() as p:
     shot(docs / "screenshots/harnesses.png", "/connect#harnesses", 760)
 
     # posters and video
-    shot(work / "library.png", "/")
+    shot(work / "library.png", "/?view=rows", 810, width=1440)
     shot(work / "starter.png", "/starter", 760)
-    shot(work / "mobile.png", "/", 844, width=390, mobile=True)
+    shot(work / "mobile.png", "/?view=cards", 844, width=390, mobile=True)
+    shot(docs / "screenshots/mobile.png", "/?view=cards", 844, width=390, mobile=True)
     shot(work / "machines-top.png", "/machines", 900, clip={"x": 250, "y": 165, "width": 775, "height": 380})
     for scheme in ("light", "dark"):
         shot(work / f"runs-ws-{scheme}-c.png", big, 900, scheme, machine="workstation", element=("h3", "Runs on"))

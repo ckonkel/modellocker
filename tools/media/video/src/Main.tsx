@@ -9,12 +9,12 @@ const C = {
   ok: "#1d7347", okSoft: "#e5f2ea", warn: "#8a5800", warnSoft: "#fbf0d9", bad: "#b3261e",
   gpu1: "#3b6fe0", gpu2: "#8a5be8", ram: "#b8b2a6",
 };
-const SPECTRUM = "linear-gradient(90deg,#ff2d6f,#ff6a3d 22%,#c03cff 55%,#3a6bff 85%,#14a3ff)";
 const MONO = "ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace";
 
 // scene starts (frames at 30 fps)
-const S = { title: 0, lib: 90, fit: 215, starter: 420, connect: 525, end: 660 };
-export const TOTAL = 760;
+// 15 seconds: short enough to watch to the end in a feed
+const S = { title: 0, lib: 66, fit: 170, connect: 272, end: 390 };
+export const TOTAL = 450;
 
 const Fonts = () => (
   <style>{`
@@ -36,20 +36,6 @@ const SceneFade: React.FC<{ len: number; children: React.ReactNode }> = ({ len, 
   const f = useCurrentFrame();
   const o = interpolate(f, [0, 10, len - 10, len], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   return <AbsoluteFill style={{ opacity: o }}>{children}</AbsoluteFill>;
-};
-
-const Glow: React.FC = () => {
-  const f = useCurrentFrame();
-  return (
-    <AbsoluteFill style={{ overflow: "hidden" }}>
-      <div style={{
-        position: "absolute", left: "50%", top: "62%", width: 1500, height: 1100, marginLeft: -750, marginTop: -550,
-        borderRadius: "50%", filter: "blur(140px)", opacity: 0.26,
-        background: "conic-gradient(from 200deg,#ff3d6e,#ff9a1f,#ffe14d,#3ddc84,#22b8ff,#6b5bff,#d64bff,#ff3d6e)",
-        transform: `rotate(${f * 0.25}deg)`,
-      }} />
-    </AbsoluteFill>
-  );
 };
 
 const Brand: React.FC<{ size?: number; mark?: boolean }> = ({ size = 44, mark = true }) => (
@@ -105,7 +91,7 @@ const Title: React.FC<{ wide: boolean }> = ({ wide }) => {
       <div style={{ ...fadeUp(f, 10), marginTop: 30 }}><Brand size={96} mark={false} /></div>
       <div style={{ fontSize: wide ? 92 : 80, fontWeight: 800, letterSpacing: "-0.04em", lineHeight: 1.04, marginTop: 56 }}>
         <div style={{ ...fadeUp(f, 24, 40) }}>Download AI models once.</div>
-        <div style={{ ...fadeUp(f, 34, 40), background: SPECTRUM, WebkitBackgroundClip: "text", color: "transparent" }}>Keep them for good.</div>
+        <div style={{ ...fadeUp(f, 30, 40), color: C.muted }}>Keep them for good.</div>
       </div>
     </AbsoluteFill>
   );
@@ -178,36 +164,18 @@ const Fit: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame();
   const w = wide ? 720 : 912;
   const cards = [
-    <MachineCard key="ws" name="workstation" spec="2× RTX 3090 · 128 GB" level="gpu" tps={85} delay={18} width={w}
+    <MachineCard key="ws" name="workstation" spec="2× RTX 3090 · 128 GB" level="gpu" tps={85} delay={12} width={w}
       bars={[{ label: "RTX 3090", used: 16.1, cap: 24, color: C.gpu1 }, { label: "RTX 3090", used: 16.1, cap: 24, color: C.gpu2 }]} />,
-    <MachineCard key="pc" name="my-pc" spec="RTX 4070 Ti SUPER · 64 GB" level="offload" tps={18} delay={58} width={w}
+    <MachineCard key="pc" name="my-pc" spec="RTX 4070 Ti SUPER · 64 GB" level="offload" tps={18} delay={36} width={w}
       bars={[{ label: "RTX 4070 Ti SUPER", used: 16, cap: 16, color: C.gpu1 }, { label: "System RAM", used: 16.3, cap: 52, color: C.ram, hatch: true }]} />,
-    <MachineCard key="lt" name="laptop" spec="Apple M3 Pro · 18 GB" level="no" delay={98} width={w} bars={[]} />,
+    <MachineCard key="lt" name="laptop" spec="Apple M3 Pro · 18 GB" level="no" delay={60} width={w} bars={[]} />,
   ];
   return (
-    <Layout wide={wide} kicker="Every machine" title={<>Know what runs where.<br /><span style={{ background: SPECTRUM, WebkitBackgroundClip: "text", color: "transparent" }}>And how fast.</span></>}
+    <Layout wide={wide} kicker="Every machine" title={<>Know what runs where.<br /><span style={{ color: C.muted }}>And how fast.</span></>}
       body={wide ? "Qwen4-35B-A3B, 32 GB with working memory, checked against each computer: split across GPUs, spilled into RAM, or too big." : undefined}>
       <div style={{ display: "flex", flexDirection: "column", gap: wide ? 18 : 22 }}>
         {!wide && <div style={{ ...fadeUp(f, 12), fontSize: 26, color: C.muted, marginTop: -26 }}>Qwen4-35B-A3B · 32 GB with working memory</div>}
         {cards}
-      </div>
-    </Layout>
-  );
-};
-
-const Starter: React.FC<{ wide: boolean }> = ({ wide }) => {
-  const f = useCurrentFrame();
-  const w = wide ? 880 : 912;
-  const pan = interpolate(f, [10, 100], [0, -w * 0.18], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.inOut(Easing.quad) });
-  return (
-    <Layout wide={wide} kicker="Getting started" title={<>Start from a<br />hand-checked set.</>}
-      body="Open models for chat, coding, images, speech and video, each marked with whether it runs at full speed on your machine.">
-      <div style={fadeUp(f, 6, 100, 24)}>
-        <Window url="nas:8770/starter" width={w}>
-          <div style={{ overflow: "hidden", height: wide ? w * 0.62 : w * 0.8 }}>
-            <Img src={staticFile("starter.png")} style={{ width: w * 1.25, marginLeft: -w * 0.25, transform: `translateY(${pan - w * 0.06}px)` }} />
-          </div>
-        </Window>
       </div>
     </Layout>
   );
@@ -231,7 +199,7 @@ const Connect: React.FC<{ wide: boolean }> = ({ wide }) => {
     <Layout wide={wide} kicker="Load anywhere" title={<>From your network,<br />not the internet.</>}
       body="Ollama, llama.cpp, LM Studio, ComfyUI, Hugging Face tools and agents pull from the archive. Aliases like best-coding follow the best model that fits.">
       <div style={{ ...fadeUp(f, 6, 80, 22), width: w, background: "#16171a", borderRadius: 22, padding: "26px 30px 34px",
-        boxShadow: "0 30px 80px rgba(30,20,60,.35)", fontFamily: MONO, fontSize: wide ? 21 : 22, whiteSpace: "nowrap", overflow: "hidden", lineHeight: 1.6, color: "#ececea" }}>
+        boxShadow: "0 24px 60px rgba(20,20,18,.28)", fontFamily: MONO, fontSize: wide ? 21 : 22, whiteSpace: "nowrap", overflow: "hidden", lineHeight: 1.6, color: "#ececea" }}>
         <div style={{ display: "flex", gap: 9, marginBottom: 18 }}>
           {["#ff5f57", "#febc2e", "#28c840"].map((c) => <i key={c} style={{ width: 13, height: 13, borderRadius: 7, background: c, display: "block" }} />)}
         </div>
@@ -258,8 +226,7 @@ const End: React.FC<{ wide: boolean }> = ({ wide }) => {
         Your own copy of every model you rely on.
       </div>
       <div style={{ ...fadeUp(f, 22), display: "flex", gap: 14, marginTop: 40, flexWrap: "wrap", justifyContent: "center", maxWidth: 940 }}>
-        {chips.map((c) => <div key={c} style={{ background: "rgba(255,255,255,.92)", border: "1px solid rgba(0,0,0,.08)", borderRadius: 999,
-          padding: "13px 24px", fontSize: 25, fontWeight: 600, boxShadow: "0 6px 20px rgba(30,20,60,.1)" }}>{c}</div>)}
+        <div style={{ fontSize: 26, fontWeight: 500, color: C.muted }}>{chips.join("  ·  ")}</div>
       </div>
       <div style={{ ...fadeUp(f, 32), fontFamily: MONO, fontSize: 30, marginTop: 46, color: C.accent }}>github.com/spoisseroux/modellocker</div>
     </AbsoluteFill>
@@ -268,13 +235,12 @@ const End: React.FC<{ wide: boolean }> = ({ wide }) => {
 
 export const Main: React.FC<{ wide: boolean }> = ({ wide }) => {
   const scenes: [number, number, React.FC<{ wide: boolean }>][] = [
-    [S.title, S.lib, Title], [S.lib, S.fit, Library], [S.fit, S.starter, Fit], [S.starter, S.connect, Starter],
+    [S.title, S.lib, Title], [S.lib, S.fit, Library], [S.fit, S.connect, Fit],
     [S.connect, S.end, Connect], [S.end, TOTAL, End],
   ];
   return (
     <AbsoluteFill style={{ background: C.paper, fontFamily: "Inter, sans-serif", color: C.ink, fontFeatureSettings: "'cv11'" }}>
       <Fonts />
-      <Glow />
       {scenes.map(([from, to, Scene], i) => (
         <Sequence key={i} from={from} durationInFrames={to - from + (i < scenes.length - 1 ? 8 : 0)}>
           <SceneFade len={to - from + (i < scenes.length - 1 ? 8 : 0)}><Scene wide={wide} /></SceneFade>

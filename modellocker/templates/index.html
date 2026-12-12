@@ -92,19 +92,20 @@
   {% endfor %}
 </div>
 {% else %}
-<table class="lib">
-  <thead><tr><th scope="col">Model</th><th scope="col">Kind</th><th scope="col">Format</th><th scope="col" title="Runs on {{ RUNNER }}. Hover for details.">On {{ RUNNER }}</th><th scope="col" title="Per the model's eval mode (default: {{ EVAL_DEFAULT }}).">Scores</th><th scope="col">Status</th><th scope="col" class="num">Size</th></tr></thead>
+<div class="tablewrap"><table class="lib">
+  <thead><tr><th scope="col">Model</th><th scope="col">Kind</th><th scope="col" class="c-format">Format</th><th scope="col" title="Runs on {{ RUNNER }}. Hover for details.">On {{ RUNNER }}</th><th scope="col" class="c-scores" title="Per the model's eval mode (default: {{ EVAL_DEFAULT }}).">Scores</th><th scope="col">Status</th><th scope="col" class="num">Size</th></tr></thead>
   <tbody>
   {% for m in models %}{% set f = fits[m.id] %}{% set b = benches[m.id] %}
     <tr>
       <td class="model"><div class="mrow">{{ avatar(m, 'sm') }}<div><a href="/model/{{ m.id }}"><div class="nm">{{ m.name }}</div></a>
         {% set up = upstream_url(m.source, m.repo_id) %}
         <div class="org">{% if up %}<a class="muted" href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ source_label(m.source, m.repo_id) }} ↗</a>{% else %}{{ source_label(m.source, m.repo_id) }}{% endif %}</div>
-        {% if m.notes %}<div class="desc" title="{{ m.notes }}">{{ m.notes }}</div>{% endif %}</div></div></td>
+        {% if m.notes %}<div class="desc" title="{{ m.notes }}">{{ m.notes }}</div>{% endif %}
+        <div class="mmeta">{{ fitbadge(f) }} · {{ m.size|human }}{% if m.ncorrupt %} · <span class="seal bad">damaged</span>{% elif not m.track %} · locked{% elif m.upstream_state not in ('ok', 'unknown', '', None) %} · {{ m.upstream_state.replace('-', ' ') }}{% endif %}</div></div></div></td>
       <td class="sub">{% set k = kind_of(m.category) %}<span class="kind" style="--k: {{ k.color }}">{{ icon(k.icon) }}{{ k.label }}</span>{% if k.sub %} <span class="muted">{{ k.sub }}</span>{% endif %}</td>
-      <td><span class="metaline">{{ specs_of(m)|join(' · ') }}</span></td>
+      <td class="c-format"><span class="metaline">{{ specs_of(m)|join(' · ') }}</span></td>
       <td>{{ fitbadge(f) }}</td>
-      <td class="small">{% if b.mode == 'off' %}<span class="muted">off</span>{% else %}{% if b.mode == 'local' %}<span class="pill ev-local" title="{{ b.tip }}">{{ 'local' if b.local else 'local · pending' }}</span> {% endif %}<span title="{{ b.tip }}">{{ b.summary }}</span>{% if b.url %} <a href="{{ b.url }}" target="_blank" rel="noreferrer noopener" title="Open the source">↗</a>{% endif %}{% endif %}</td>
+      <td class="small c-scores">{% if b.mode == 'off' %}<span class="muted">off</span>{% else %}{% if b.mode == 'local' %}<span class="pill ev-local" title="{{ b.tip }}">{{ 'local' if b.local else 'local · pending' }}</span> {% endif %}<span title="{{ b.tip }}">{{ b.summary }}</span>{% if b.url %} <a href="{{ b.url }}" target="_blank" rel="noreferrer noopener" title="Open the source">↗</a>{% endif %}{% endif %}</td>
       <td>{% if m.ncorrupt %}<span class="seal bad">{{ icon('shield') }} damaged</span>
         {% elif m.upstream_state not in ('ok', 'unknown', '', None) and m.track %}<span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state.replace('-', ' ') }}</span>
         {% elif not m.track %}<span class="quiet" title="Locked: no update checks">{{ icon('lock') }} locked</span>
@@ -114,7 +115,7 @@
     </tr>
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% endif %}
 {% if coll %}
 <details class="more" style="margin-top:1.5rem"><summary>Edit collection</summary>

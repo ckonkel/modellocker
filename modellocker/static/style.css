@@ -772,3 +772,81 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
   .shimmer { -webkit-text-fill-color: currentColor; background: none; }
   .arr, .search .clear, input[type="checkbox"] { transition: none; }
 }
+
+/* ---- Launch review fixes ---- */
+/* the content column may shrink: wide tables scroll inside it instead of pushing the page sideways */
+.shell { grid-template-columns: 232px minmax(0, 1fr); }
+main { min-width: 0; }
+.side { overflow-y: auto; overscroll-behavior: contain; }
+input.navt { display: none; }
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  input.navt { display: block; position: absolute; opacity: 0; pointer-events: none; }
+}
+table.lib { width: 100%; }
+@media (max-width: 1400px) { table.lib .c-scores { display: none; } }
+table.lib td.sub { white-space: nowrap; }
+table.lib td.sub .muted { display: block; font-size: .78rem; }
+table.lib td.sub .muted::before { content: none; }
+.quiet svg, .seal svg, table.lib td svg { width: 14px; height: 14px; vertical-align: -2px; flex: none; }
+table.lib .avatar svg, table.lib .kind svg { width: 16px; height: 16px; }
+.mmeta { display: none; font-size: .78rem; color: var(--muted); margin-top: .15rem; }
+.mmeta .fit-badge { font-size: inherit; }
+@media (max-width: 700px) {
+  .mmeta { display: block; }
+  table.lib td.model .desc { max-width: 100%; white-space: normal; }
+}
+.chips { flex-wrap: wrap; overflow-x: visible; }
+
+/* controls: borders readable at 3:1, text in inputs never bold */
+:root { --control: #8f9298; }
+:root[data-theme="dark"] { --control: #6d6c67; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --control: #6d6c67; } }
+input, select, textarea, .seg { border-color: var(--control); }
+input[type="checkbox"]:not(:checked) { border-color: var(--control); }
+input, select, textarea { font-weight: 400; }
+input::placeholder, textarea::placeholder { font-weight: 400; color: var(--faint); }
+
+/* faint text passes 4.5:1 on its background */
+:root { --faint: #6f737a; }
+:root[data-theme="dark"] { --faint: #8d8c86; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --faint: #8d8c86; } }
+
+/* check labels: plain text that wraps, the checkbox inline */
+label.check, .panel label.check, .stack label.check { display: block !important; font-weight: 400; line-height: 1.45; }
+label.check input[type="checkbox"] { margin-right: .45rem; vertical-align: -3px; }
+
+/* search results: give names the room */
+.srow-hit { grid-template-columns: 6rem minmax(0, 1fr) 9.5rem minmax(0, 8rem) 6rem 6.5rem; }
+@media (max-width: 900px) {
+  .srow-hit { grid-template-columns: minmax(0, 1fr) auto; row-gap: .1rem; }
+  .srow-hit .src { grid-column: 1; grid-row: 2; }
+  .srow-hit .hname { grid-column: 1; grid-row: 1; white-space: normal; overflow-wrap: anywhere; }
+  .srow-hit .go { grid-column: 2; grid-row: 1 / span 2; }
+  .srow-hit .num { display: none; }
+}
+.finder .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.finder .seg a { white-space: nowrap; }
+
+/* tabs scroll sideways instead of wrapping under their own divider */
+.tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.tabs button { white-space: nowrap; flex: none; }
+
+/* long code never widens the page */
+code { overflow-wrap: anywhere; }
+.cmd code { overflow-x: auto; overflow-wrap: normal; white-space: pre;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.5rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 1.5rem), transparent); }
+main table { max-width: 100%; }
+@media (max-width: 700px) { main table:not(.lib) { display: block; overflow-x: auto; } }
+
+/* one control height per row */
+.actions .btn, .actions button, .actions form button { min-height: 2rem; }
+.actions form { display: inline-flex; }
+
+.dlg-title { margin: 0 0 .4rem !important; font-size: 1.05rem !important; font-weight: 650; color: var(--ink) !important; }
+.navbtn { min-width: 2.25rem; min-height: 2.25rem; }
+.search .clear { width: 24px; height: 24px; }
+
+.tablewrap { overflow-x: auto; }
+@media (max-width: 1200px) { table.lib .c-format { display: none; } }
+@media (max-width: 700px) { table.lib th:not(:first-child), table.lib td:not(.model) { display: none; } }

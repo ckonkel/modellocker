@@ -99,3 +99,14 @@ def test_unknown_host_refused_without_password(tmp_path):
     assert "frame-ancestors 'self'" in ok.headers["content-security-policy"]
     app2, _ = _app(tmp_path / "b", "pw-pw-pw")
     assert TC(app2, base_url="http://models.example.com").get("/healthz").status_code == 200   # password: any name
+
+
+def test_missing_pages_are_pages(tmp_path):
+    app, TC = _app(tmp_path)
+    c = TC(app, base_url="http://nas:8770")
+    page = {"accept": "text/html"}
+    for path in ("/nope-nothing", "/model/does-not-exist", "/model/999999"):
+        r = c.get(path, headers=page)
+        assert r.status_code == 404 and "Back to the library" in r.text, path
+    assert c.get("/api/models/999999", headers=page).headers["content-type"].startswith("application/json")
+    assert c.get("/nope").json() == {"detail": "Not Found"}               # scripts still get JSON

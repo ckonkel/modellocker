@@ -56,7 +56,9 @@ def test_search_every_source(tmp_path):
     app, c = app_with(tmp_path)
     page = c.get("/add?q=qwen3").text
     assert "Hugging Face didn" in page                                   # a failed source is reported, not fatal
-    assert "Sharp XL" in page and "Hidden" not in page                    # adult results are left out
+    assert "Sharp XL" not in page                                         # Civitai only when picked
+    civ = c.get("/add?q=qwen3&src=civitai").text
+    assert "Sharp XL" in civ and "Hidden" not in civ                      # adult results are left out
     assert 'href="/add/ollama/qwen3"' in page and page.count('href="/add/ollama/qwen3"') == 1
     assert "Qwen3-8B-GGUF" in page and "ms%3AQwen/Qwen3-8B-GGUF" in page
     only = c.get("/api/search?q=qwen3&src=civitai").json()

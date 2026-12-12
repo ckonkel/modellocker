@@ -14,8 +14,9 @@ GGUF repos: set a pattern such as `*Q4_K_M*`, or pick a quant in the picker (ope
 
 ## Searching
 
-The box on **Add** searches Hugging Face, Ollama, Civitai and ModelScope at once (or one of them). Civitai results
-leave out adult content. Opening a Hugging Face repo lists every quantization with its size and whether it fits
+The box on **Add** searches Hugging Face, Ollama and ModelScope at once, or any one source. Civitai is searched only
+when you pick it, since most of its matches are image add-ons; its results leave out adult content. Results whose
+name contains every word you typed come first. Opening a Hugging Face repo lists every quantization with its size and whether it fits
 your GPU machine, with the largest that fits preselected; an Ollama model lists its tags the same way. Civitai and
 ModelScope results open the Add form, filled in. Agents and scripts can use `GET /api/search?q=...&src=all`. **Peek** reads a GGUF's
 header with a few range requests (architecture, parameters, quantization, context length) without downloading it.

@@ -83,7 +83,7 @@ def test_unknown_arch_pulls_with_defaults_then_learns(lib):  # noqa: F811
     sha = _swap_main(lib, tiny_gguf(arch="newarch"))
     m = c.get("/v2/library/best-chat/manifests/latest").json()
     assert [x["mediaType"].rsplit(".", 1)[-1] for x in m["layers"]] == ["model", "projector"]
-    assert "no Ollama recipe for newarch" in c.get("/api/use", params={"model": "best-chat"}).json()["use"]["ollama"]["notes"]
+    assert "No Ollama recipe for newarch" in c.get("/api/use", params={"model": "best-chat"}).json()["use"]["ollama"]["notes"]
 
     def show(request: httpx.Request) -> httpx.Response:
         assert json.loads(request.content) == {"model": "chat"}
