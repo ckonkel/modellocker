@@ -110,7 +110,7 @@ const Library: React.FC<{ wide: boolean }> = ({ wide }) => {
       <div style={{ transform: `translateY(${rise}px)`, opacity: interpolate(f, [6, 20], [0, 1], { extrapolateRight: "clamp" }), position: "relative" }}>
         <Window url="nas:8770" width={w}>
           <div style={{ overflow: "hidden", height: w * 0.6 }}>
-            <Img src={staticFile("library.png")} style={{ width: w, transform: `scale(${zoom})`, transformOrigin: "40% 30%" }} />
+            <Img src={staticFile("library.png")} style={{ width: w, transform: `scale(${zoom})`, transformOrigin: "0% 0%" }} />
           </div>
         </Window>
         <div style={{ position: "absolute", right: -18, top: wide ? -26 : -30, transform: `scale(${seal})`, background: C.okSoft, color: C.ok,

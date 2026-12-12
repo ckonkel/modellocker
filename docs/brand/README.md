@@ -21,6 +21,9 @@ One page so the app, the README, social images and videos look like the same thi
 | [`banner-light.png`](banner-light.png), [`banner-dark.png`](banner-dark.png) | README header. |
 | [`social-preview.png`](social-preview.png) | GitHub social preview, 1280×640. |
 | [`linkedin-post.png`](linkedin-post.png), [`linkedin-fit.png`](linkedin-fit.png) | Portrait post images, 2160×2700: the archive, and fit and speed per machine. |
+| [`hero-16x9.png`](hero-16x9.png) | Landscape post image, 1920×1080, for X, Reddit and Bluesky: a still from the 16:9 video. |
+| [`../tour.gif`](../tour.gif) | README tour, 960×540, made from the 16:9 video. |
+| [`../demo.gif`](../demo.gif) | README terminal demo, 960×540: an Ollama pull from the archive, then an agent over MCP. Source: `tools/media/terminal/demo.html`. |
 
 Keep clear space of a quarter of the icon's width around it. Don't recolour, outline, rotate or put it on a busy
 photo. The spectrum belongs to the logo: the interface itself stays quiet.

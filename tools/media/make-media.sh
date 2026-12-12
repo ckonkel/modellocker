@@ -1,6 +1,6 @@
 #!/bin/sh
-# Retake the README screenshots, the LinkedIn posters and the two videos from the current code.
-# Needs only Docker. Steps: shots, posters, video (default: all three).
+# Retake the README screenshots, the LinkedIn posters, the two videos and the README GIFs from the current code.
+# Needs only Docker. Steps: shots, posters, video, gifs (default: all four; gifs needs video first).
 #
 #   tools/media/make-media.sh                # everything, ~6 minutes
 #   tools/media/make-media.sh shots posters  # skip the video
@@ -10,7 +10,7 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 M="$ROOT/tools/media"
 W="$M/work"
-STEPS="${*:-shots posters video}"
+STEPS="${*:-shots posters video gifs}"
 PY=mcr.microsoft.com/playwright/python:v1.55.0-noble
 NODE=mcr.microsoft.com/playwright:v1.55.0-noble
 APP=ml-media-app
@@ -60,4 +60,18 @@ if has video; then
   owner tools/media/video
   cp "$M"/video/out/*.mp4 "$M/out/"
 fi
-echo "done: docs/ (screenshots), docs/brand/linkedin-*.png, tools/media/out/*.mp4"
+
+if has gifs; then
+  echo "== gifs"
+  T="$W/terminal"; rm -rf "$T"; mkdir -p "$T"
+  cp "$M"/terminal/demo.html "$M"/fonts/Inter-Medium.ttf "$T/"
+  docker run --rm -v "$ROOT":/repo "$PY" \
+    sh -c "pip install -q playwright==1.55.0 2>/dev/null; python /repo/tools/media/terminal/render.py /repo/tools/media/work/terminal 15 10"
+  # one palette per GIF keeps text sharp; the tour is the 16:9 video at 12 fps
+  docker run --rm -v "$ROOT":/repo -w /repo alpine sh -c "apk add -q ffmpeg && \
+    ffmpeg -v error -y -framerate 10 -i tools/media/work/terminal/frames/%04d.png -vf 'split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none' docs/demo.gif && \
+    ffmpeg -v error -y -i tools/media/out/modellocker-16x9.mp4 -vf 'fps=12,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle' docs/tour.gif && \
+    ffmpeg -v error -y -ss 5.4 -i tools/media/out/modellocker-16x9.mp4 -frames:v 1 docs/brand/hero-16x9.png"
+  owner docs; owner tools/media/work
+fi
+echo "done: docs/ (screenshots, demo.gif, tour.gif), docs/brand/linkedin-*.png, tools/media/out/*.mp4"

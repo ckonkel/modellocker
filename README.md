@@ -23,7 +23,7 @@ an upstream commit, checked against the publisher's SHA-256, stored read-only, a
 damage can't hide. It runs as one small container on your NAS or server, and every machine on your network loads
 models from it instead of the internet.
 
-![The library](docs/library.png)
+![A 15-second tour: the verified library, what runs on each machine, and loading a model from the archive](docs/tour.gif)
 
 ## Install
 
@@ -86,6 +86,8 @@ and reaching it from other machines (it only listens on localhost until you chan
   ever run ([security](docs/security.md)).
 
 ![Pulling a model with Ollama from the archive, and an agent finding a model over MCP](docs/demo.gif)
+
+![The library: every model with its kind, format, where it runs and when it was last checked](docs/library.png)
 
 <table>
   <tr>
