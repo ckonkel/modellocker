@@ -601,7 +601,7 @@ button, .btn, input, select, textarea { border-radius: 6px; }
 .panel, .card { box-shadow: none; }
 
 /* stats: a plain line of numbers, not a boxed grid */
-.statusbar { background: none; border: 0; gap: 2rem; margin-bottom: 1.1rem; }
+.statusbar { background: none; border: 0; border-radius: 0; overflow: visible; gap: 2rem; margin-bottom: 1.1rem; }
 .statusbar > div { background: none; padding: 0; }
 .statusbar .meter { max-width: 14rem; }
 
@@ -859,3 +859,4 @@ main table { max-width: 100%; }
 .chips .chip:last-child { margin-right: 2rem; }
 /* meters are capsules, the fill too */
 .meter, .meter > div { border-radius: 999px; }
+.meter > div:not([style*="width: 0%"]):not([style*="width: 0.0%"]) { min-width: 6px; }
