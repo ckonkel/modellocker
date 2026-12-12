@@ -1,0 +1,22 @@
+name: live sources
+# Search on Add reads ollama.com's pages and ModelScope's site endpoint, which have no published API.
+# This checks them (and Hugging Face and Civitai) once a week; a failure means a source changed.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -c requirements.lock ".[test]"
+      - run: pytest -q tests/test_live.py
+        env:
+          MODELLOCKER_LIVE: "1"

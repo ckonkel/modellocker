@@ -66,6 +66,27 @@ def test_search_every_source(tmp_path):
     assert 'name="source" value="Qwen/Qwen3-8B-GGUF"' in form and "<option selected>llm/general" in form
 
 
+def test_ollama_falls_back_to_the_registry(tmp_path):
+    def down(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "ollama.com":
+            return httpx.Response(503)
+        if "/library/qwen3/manifests/latest" in str(req.url):
+            return httpx.Response(200, json={"layers": [{"mediaType": "application/vnd.ollama.image.model", "size": 5 * 10**9}]})
+        return httpx.Response(404)
+    http = httpx.Client(transport=httpx.MockTransport(down))
+    assert [r["title"] for r in finder.ollama(http, "qwen3")] == ["qwen3"]      # search page down, exact name found
+    try:
+        finder.ollama(http, "nothing-here")
+        raise AssertionError("expected the page error")
+    except httpx.HTTPStatusError:
+        pass
+    s = Settings(root=tmp_path / "lib", db_path=tmp_path / "r.sqlite3")
+    conn = db.connect(s.db_path)
+    from modellocker import fit
+    rows = finder.ollama_tags(conn, http, "qwen3", fit.DEFAULT)
+    assert [r["tag"] for r in rows] == ["latest"] and db.kv_get(conn, "ollama-tags:qwen3") is None   # not cached
+
+
 def test_ollama_tag_picker(tmp_path):
     app, c = app_with(tmp_path)
     page = c.get("/add/ollama/qwen3").text

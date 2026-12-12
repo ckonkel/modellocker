@@ -10,6 +10,8 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
   Civitai at once (Civitai without adult content), or takes a pasted link. Hugging Face repos open the quant picker,
   Ollama models open a tag picker with sizes and fit, and the rest open the filled-in Add form. `/explore` redirects
   there, and `GET /api/search` does the same for agents.
+  If ollama.com's search or tags page fails, an exact name is still found through the Ollama registry, and a
+  weekly CI job (`live sources`) checks every source's search so a changed page is caught early.
 - **Watch a publisher** from its model page instead of typing it into Settings.
 - **New alias** form on the Aliases page.
 - Primary buttons are plain ink instead of blue; blue is kept for links, the current page and counts.

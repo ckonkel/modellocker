@@ -78,13 +78,44 @@ def modelscope(http: Any, q: str, limit: int = 20) -> list[dict]:
     return out
 
 
-def ollama(http: Any, q: str, limit: int = 20) -> list[dict]:
-    r = http.get(f"https://ollama.com/search?q={quote(q)}", timeout=20, follow_redirects=True)
-    r.raise_for_status()
-    names = list(dict.fromkeys(re.findall(r'href="/library/([a-z0-9][a-z0-9._-]*)"', r.text)))[:limit]
-    return [{"source": "ollama", "id": f"ollama:{n}", "title": n, "org": "library", "downloads": 0,
+def _ollama_hit(n: str) -> dict:
+    return {"source": "ollama", "id": f"ollama:{n}", "title": n, "org": "library", "downloads": 0,
              "category": guess_category(n, None, ["gguf"]), "note": "", "size": 0,
-             "href": f"/add/ollama/{quote(n)}"} for n in names]
+             "href": f"/add/ollama/{quote(n)}"}
+
+
+def ollama_exact(http: Any, q: str) -> str:
+    """The library name q (or q without a :tag) if the Ollama registry has it, else ''. Uses the registry API that
+    `ollama pull` uses, so it keeps working if ollama.com's search page changes."""
+    name = q.strip().lower().removeprefix("ollama:").split(":", 1)[0]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,80}", name):
+        return ""
+    r = http.get(f"{OLLAMA_REGISTRY}/library/{name}/manifests/latest", headers={"Accept": OLLAMA_ACCEPT}, timeout=10)
+    return name if r.status_code == 200 else ""
+
+
+def ollama(http: Any, q: str, limit: int = 20) -> list[dict]:
+    """ollama.com has no search API, so this reads its search page. If that fails or misses an exact name, the
+    registry is asked directly."""
+    names: list[str] = []
+    page_error: Exception | None = None
+    try:
+        r = http.get(f"https://ollama.com/search?q={quote(q)}", timeout=20, follow_redirects=True)
+        r.raise_for_status()
+        names = list(dict.fromkeys(re.findall(r'href="/library/([a-z0-9][a-z0-9._-]*)"', r.text)))[:limit]
+    except Exception as exc:  # noqa: BLE001 - fall back to the registry below
+        page_error = exc
+    exact = ""
+    if " " not in q.strip() and q.strip().lower().split(":", 1)[0] not in names:
+        try:
+            exact = ollama_exact(http, q)
+        except Exception:  # noqa: BLE001
+            exact = ""
+    if exact:
+        names = [exact] + names
+    elif page_error is not None and not names:
+        raise page_error
+    return [_ollama_hit(n) for n in names[:limit]]
 
 
 def ollama_tags(conn, http: Any, name: str, runner: fitmod.Runner, limit: int = 16) -> list[dict]:
@@ -96,10 +127,16 @@ def ollama_tags(conn, http: Any, name: str, runner: fitmod.Runner, limit: int = 
         data = json.loads(cached)
         if data.get("at", "") >= db.now()[:10]:
             rows = data["rows"]
+    fallback = False
     if rows is None:
-        r = http.get(f"https://ollama.com/library/{quote(name)}/tags", timeout=20, follow_redirects=True)
-        r.raise_for_status()
-        tags = list(dict.fromkeys(re.findall(rf'href="/library/{re.escape(name)}:([a-z0-9._-]+)"', r.text)))
+        try:   # ollama.com lists the tags; the registry API can't, so this is a page read
+            r = http.get(f"https://ollama.com/library/{quote(name)}/tags", timeout=20, follow_redirects=True)
+            r.raise_for_status()
+            tags = list(dict.fromkeys(re.findall(rf'href="/library/{re.escape(name)}:([a-z0-9._-]+)"', r.text)))
+        except Exception:  # noqa: BLE001 - still offer the default tag, straight from the registry
+            tags, fallback = [], True
+        if not tags:
+            tags, fallback = ["latest"], True
         tags.sort(key=lambda t: ("fp16" in t or "q8" in t or "bf16" in t, t != "latest"))   # plain tags first
         rows = []
         for tag in tags[:limit]:
@@ -110,7 +147,8 @@ def ollama_tags(conn, http: Any, name: str, runner: fitmod.Runner, limit: int = 
             size = sum(int(x.get("size") or 0) for x in layers if "model" in x.get("mediaType", "")
                        or "projector" in x.get("mediaType", ""))
             rows.append({"tag": tag, "size": size})
-        db.kv_set(conn, key, json.dumps({"at": db.now()[:10], "rows": rows}))
+        if not fallback:
+            db.kv_set(conn, key, json.dumps({"at": db.now()[:10], "rows": rows}))
     cat = guess_category(name, None, ["gguf"])
     out = [dict(r, level=fitmod.level_for(cat, r["size"] / 1e9, runner)) for r in rows]
     fitting = [r for r in out if r["level"] == "gpu"]
