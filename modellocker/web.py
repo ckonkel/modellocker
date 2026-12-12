@@ -861,7 +861,14 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         for arch, rec in registrymod.BUILTIN.items():
             learned.setdefault(arch, {"architecture": arch, "renderer": rec["renderer"], "parser": rec["parser"],
                                       "template": rec["template"], "params": json.dumps(rec["params"]), "source": "built in"})
+        # fill the commands in with the reader's own alias (best-coding if there is one) and a machine it has a pick for
+        aliases = [r[0] for r in conn.execute("SELECT DISTINCT name FROM aliases ORDER BY name")]
+        alias = "best-coding" if "best-coding" in aliases else (aliases[0] if aliases else "<alias>")
+        pick = conn.execute("SELECT profile FROM aliases WHERE name=? AND profile!='default' ORDER BY profile LIMIT 1",
+                            (alias,)).fetchone()
         return render(request, "connect.html", base=base, host=urlparse(base).netloc,
+                      aliases=aliases, alias=alias, machine=pick[0] if pick else "",
+                      library_path=settings.host_library if settings.host_library.startswith("/") else "/mnt/library",
                       insecure=" --insecure" if base.startswith("http://") else "", keys=keys, log=log,
                       recipes=sorted(learned.values(), key=lambda r: r["architecture"]), anon=settings.anon_scopes,
                       ollama_targets=list(settings.ollama_targets), new_key=new_key, new_key_name=new_key_name,

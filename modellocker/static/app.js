@@ -3,7 +3,10 @@ document.addEventListener("click", (e) => {
   const tab = e.target.closest("[data-tab]");
   if (tab) {
     const group = tab.closest("[data-tabs]");
-    group.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b === tab));
+    group.querySelectorAll("[data-tab]").forEach((b) => {
+      b.classList.toggle("on", b === tab);
+      if (b.hasAttribute("role")) { b.setAttribute("aria-selected", b === tab ? "true" : "false"); b.tabIndex = b === tab ? 0 : -1; }
+    });
     group.querySelectorAll("[data-pane]").forEach((p) => p.classList.toggle("on", p.dataset.pane === tab.dataset.tab));
     try { localStorage.setItem("ail-tab-" + group.dataset.tabs, tab.dataset.tab); } catch (_) {}
   }
@@ -363,3 +366,13 @@ document.querySelectorAll(".note-x").forEach((b) => b.addEventListener("click", 
   try { localStorage.setItem("ml-disc-dismissed", n.dataset.key); } catch (_) {}
   n.hidden = true;
 }));
+
+// Arrow keys move between tabs, as screen readers expect of a tablist.
+document.addEventListener("keydown", (e) => {
+  const tab = e.target.closest && e.target.closest('[role="tab"]');
+  if (!tab || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  const all = [...tab.parentElement.querySelectorAll('[role="tab"]')];
+  let i = all.indexOf(tab);
+  i = e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length;
+  e.preventDefault(); all[i].focus(); all[i].click(); all[i].scrollIntoView({ block: "nearest", inline: "nearest" });
+});

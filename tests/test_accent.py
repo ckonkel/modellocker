@@ -74,3 +74,12 @@ def test_first_frame_is_never_unstyled(lib):
     assert 'class="logo" width="26" height="26"' in page and 'width="103" height="12.5"' in page
     css = lib["c"].get("/static/style.css").text
     assert "body { visibility: visible; }" in css and "font-display: swap" not in css
+
+
+def test_connect_page_leads_with_loading_and_uses_real_aliases(lib):
+    c = lib["c"]
+    page = c.get("/connect").text
+    assert page.index("Load a model") < page.index("Chat apps and coding tools") < page.index("Agents") < page.index("API keys")
+    assert 'role="tablist"' in page and 'aria-selected="true"' in page and "LM Studio" in page
+    assert "No aliases yet" in page or "/library/" in page
+    assert '<details class="fold"' in page                      # activity and recipes are folded away

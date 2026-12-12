@@ -1,17 +1,18 @@
 # Load models on other machines
 
 Every model's page has a **Use it** panel with the exact command for each tool. All of them pull from your
-archive, never from the internet. Below, `nas:8770` stands for your `MODELLOCKER_PUBLIC_URL`.
+archive, never from the internet. Below, `nas.your-tailnet.ts.net` stands for your `MODELLOCKER_PUBLIC_URL`.
 
 ## Ollama
 
 ```sh
-ollama pull --insecure nas:8770/library/best-coding                 # an alias (add :laptop for the machine called laptop)
-ollama pull --insecure nas:8770/unsloth/gemma-4-E4B-it-GGUF:Q5_K_M   # any archived GGUF repo; tag = quant
-ollama pull --insecure nas:8770/ollama/qwen3:8b                      # archived from the Ollama library, byte for byte
+ollama pull nas.your-tailnet.ts.net/library/best-coding                 # an alias (add :laptop for the machine called laptop)
+ollama pull nas.your-tailnet.ts.net/unsloth/gemma-4-E4B-it-GGUF:Q5_K_M   # any archived GGUF repo; tag = quant
+ollama pull nas.your-tailnet.ts.net/ollama/qwen3:8b                      # archived from the Ollama library, byte for byte
 ```
 
-`--insecure` is needed because it is plain HTTP on your LAN. Ollama stores only what the manifest lists, so the
+Served over HTTPS (Tailscale gives you a certificate with `tailscale serve`), Ollama needs nothing extra. On plain
+HTTP inside your LAN, add `--insecure` after `pull`. Ollama stores only what the manifest lists, so the
 archive includes what `ollama create` would have chosen: chat renderer or template, parser and stop tokens. These
 come from a recipe per architecture. A few are built in, and the archive learns a new one each time it pushes a
 model to an Ollama server (below). Without a recipe a model still runs with Ollama's default template.
@@ -23,10 +24,10 @@ uploads the rest and creates the model, vision projector included. Split GGUFs a
 ## Hugging Face tools
 
 ```sh
-export HF_ENDPOINT=http://nas:8770/hf
+export HF_ENDPOINT=https://nas.your-tailnet.ts.net/hf
 hf download Qwen/Qwen3-Embedding-0.6B                     # huggingface_hub, transformers, vLLM, SGLang
 vllm serve Qwen/Qwen3-Embedding-0.6B
-MODEL_ENDPOINT=http://nas:8770/hf/ llama-server -hf unsloth/Qwen3.5-9B-GGUF:Q4_K_M
+MODEL_ENDPOINT=https://nas.your-tailnet.ts.net/hf/ llama-server -hf unsloth/Qwen3.5-9B-GGUF:Q4_K_M
 hf download library/best-coding                           # aliases are virtual repos; --revision <machine>
 ```
 
@@ -36,9 +37,9 @@ Only archived models are served; anything else is a clean "not found". ModelScop
 ## llama.cpp, LM Studio, curl
 
 ```sh
-llama-server -mu http://nas:8770/dl/best-coding           # an alias' main GGUF (shard 1 if split)
-curl -LO http://nas:8770/dl/best-coding/README.md         # any other file of that revision
-curl http://nas:8770/api/aliases                          # every alias: file, size, sha256, URLs
+llama-server -mu https://nas.your-tailnet.ts.net/dl/best-coding           # an alias' main GGUF (shard 1 if split)
+curl -LO https://nas.your-tailnet.ts.net/dl/best-coding/README.md         # any other file of that revision
+curl https://nas.your-tailnet.ts.net/api/aliases                          # every alias: file, size, sha256, URLs
 ```
 
 Downloads support HTTP ranges, so they resume. Move an alias to a newer revision and every machine using its URL
@@ -54,7 +55,7 @@ them. **Connect > ComfyUI** shows both with your server's address filled in.
 Linux and macOS):
 
 ```sh
-python -c "import urllib.request as u; exec(u.urlopen('http://nas:8770/comfyui/sync.py').read())" --models ~/ComfyUI/models
+python -c "import urllib.request as u; exec(u.urlopen('https://nas.your-tailnet.ts.net/comfyui/sync.py').read())" --models ~/ComfyUI/models
 ```
 
 Run it again whenever you add models: files already there are skipped, interrupted downloads resume, each file is

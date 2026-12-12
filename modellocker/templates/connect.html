@@ -1,171 +1,125 @@
 {% extends "base.html" %}
 {% block title %}Connect{% endblock %}
-{% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy>Copy</button></div>{% endmacro %}
+{% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy aria-label="Copy command" aria-live="polite">Copy</button></div>{% endmacro %}
+{% macro tabs(group, items) %}<div class="tabs" role="tablist">{% for key, label in items %}
+  <button type="button" role="tab" id="tab-{{ group }}-{{ key }}" data-tab="{{ key }}" aria-controls="pane-{{ group }}-{{ key }}"
+    aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}"{% if loop.first %} class="on"{% endif %}>{{ label }}</button>{% endfor %}
+</div>{% endmacro %}
+{% macro pane(group, key, first=false) %}<div class="tabpane{{ ' on' if first }}" role="tabpanel" id="pane-{{ group }}-{{ key }}" data-pane="{{ key }}" aria-labelledby="tab-{{ group }}-{{ key }}">{{ caller() }}</div>{% endmacro %}
+{%- set a = alias -%}
 {% block body %}
 <div class="page-head">
   <div>
     <h1>Connect</h1>
-    <p class="lede">Point tools and agents at this archive. They download from your verified copies over the
-      network and never reach the internet for models. Each model page has the exact command for that model.</p>
+    <p class="lede">Load models from this archive into your tools. They download your verified copies over your own
+      network and never reach the internet for models. Each model's page has the exact command for that model.</p>
   </div>
 </div>
 
-{% if new_key %}
-<div class="panel" style="border-color: var(--warn)">
-  <h3>New key for {{ new_key_name }}</h3>
-  <p class="sub">Copy it now: it is stored hashed and won't be shown again.</p>
-  <div class="secret">{{ new_key }}</div>
+<div class="panel address">
+  <div><span class="sub">This archive's address</span>{{ cmd(base) }}</div>
+  {% if insecure %}<p class="note warn">This is plain HTTP, so Ollama needs <code>--insecure</code>. Set
+    <code>MODELLOCKER_PUBLIC_URL</code> to an HTTPS address (for example <code>https://nas.your-tailnet.ts.net</code>)
+    and it goes away.</p>{% endif %}
+  {% if not aliases %}<p class="sub">No aliases yet, so the commands below say <code>&lt;alias&gt;</code>.
+    <a href="/aliases">Create one</a> (like <code>best-coding</code>) and they fill in.</p>{% endif %}
 </div>
-{% endif %}
 
-<div class="cols2">
-  <section class="panel" data-tabs="tools">
-    <h3>Tools</h3>
-    <div class="tabs">
-      <button type="button" data-tab="ollama" class="on">Ollama</button>
-      <button type="button" data-tab="hf">Hugging Face tools</button>
-      <button type="button" data-tab="llamacpp">llama.cpp</button>
-      <button type="button" data-tab="urls">URLs</button>
-      <button type="button" data-tab="comfyui">ComfyUI</button>
-    </div>
-    <div class="tabpane on" data-pane="ollama">
-      <p class="sub">The archive is an Ollama registry. Pull an alias, or any archived GGUF repo with the quant as tag:</p>
-      {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/library/<alias>') }}
-      {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/<org>/<repo>:<quant>') }}
-      {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/ollama/<name>:<tag>') }}
-      <p class="sub">The last form serves models archived from the Ollama library, byte for byte.</p>
-      <p class="sub">Chat setup comes from a recipe per architecture ({{ recipes|length }} known below). The archive learns one
-        each time it pushes a model to an Ollama{% if ollama_targets %} ({{ ollama_targets|join(', ') }}){% endif %}.</p>
-    </div>
-    <div class="tabpane" data-pane="comfyui">
-      <p class="sub">The newest copy of each image and video model ({{ comfy.count }} file{{ 's' if comfy.count != 1 }},
-        {{ comfy.bytes|human }}), sorted into ComfyUI's folders: checkpoints, diffusion models, LoRAs, VAEs, text
-        encoders, ControlNets and upscalers. Pick one way.</p>
-      <p><b>Copy to the PC that runs ComfyUI</b> <span class="sub">(recommended: models load at local disk speed and work
-        offline)</span>. Run in a terminal on that PC, with ComfyUI's <code>models</code> folder (<code>python3</code> on Linux
-        and macOS):</p>
-      {{ cmd(comfy.sync ~ ' --models ~/ComfyUI/models') }}
-      <p class="sub">Run it again any time: files already there are skipped, interrupted downloads resume, every file is
-        checked against its SHA-256, and nothing is deleted. Add <code>--dry-run</code> to see what it would copy{% if comfy.collections %},
-        or <code>--collection</code> with {% for c in comfy.collections %}<code>{{ c.slug }}</code>{{ ', ' if not loop.last }}{% endfor %}
-        to copy one collection{% endif %}. <a href="/comfyui/sync.py" target="_blank">Read the script</a>.</p>
-      <p><b>Or load straight from the archive</b> <span class="sub">(ComfyUI on this server, or the share mounted
-        over NFS/SMB)</span>. The archive keeps a ComfyUI-shaped folder at <code>views/comfyui</code>, updated as you
-        add models, using no extra space. Add this to ComfyUI's <code>extra_model_paths.yaml</code>, with the path as
-        ComfyUI sees it:</p>
-      <div class="cmd"><code>modellocker:
-    base_path: /mnt/library/views/comfyui
+<h2>Load a model</h2>
+<section class="panel" data-tabs="tools">
+  {{ tabs('tools', [('ollama', 'Ollama'), ('comfyui', 'ComfyUI'), ('lmstudio', 'LM Studio'), ('llamacpp', 'llama.cpp'), ('hf', 'Hugging Face tools'), ('urls', 'Direct URLs')]) }}
+  {% call pane('tools', 'ollama', true) %}
+    <p class="sub">Ollama pulls straight from this archive. Use an alias, or any archived GGUF model with its size variant
+      (quant) after the colon.</p>
+    <p class="cmd-label">An alias</p>
+    {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/library/' ~ a) }}
+    {% if machine %}<p class="cmd-label">The alias as picked for {{ machine }}</p>
+    {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/library/' ~ a ~ ':' ~ machine) }}{% endif %}
+    <p class="cmd-label">Any archived GGUF model</p>
+    {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/<org>/<repo>:<quant>') }}
+    <p class="cmd-label">A model archived from the Ollama library, byte for byte</p>
+    {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/ollama/<name>:<tag>') }}
+    <p class="sub">Chat templates are included automatically ({{ recipes|length }} model families known; details under
+      Ollama recipes below).</p>
+  {% endcall %}
+  {% call pane('tools', 'comfyui') %}
+    {% if not comfy.count %}<p class="empty">No image or video models archived yet. Once you add one, it shows up here
+      sorted into ComfyUI's folders.</p>{% else %}
+    <p class="sub">The newest copy of each image and video model ({{ comfy.count }} file{{ 's' if comfy.count != 1 }},
+      {{ comfy.bytes|human }}), sorted into ComfyUI's folders: checkpoints, diffusion models, LoRAs, VAEs, text
+      encoders, ControlNets and upscalers. Pick one way.</p>
+    <p><b>Copy to the PC that runs ComfyUI</b> <span class="sub">(recommended: models load at local disk speed and work
+      offline)</span>. Run in a terminal on that PC, with ComfyUI's <code>models</code> folder (<code>python3</code> on Linux
+      and macOS):</p>
+    {{ cmd(comfy.sync ~ ' --models ~/ComfyUI/models') }}
+    <p class="sub">Run it again any time: files already there are skipped, interrupted downloads resume, every file is
+      checked against its SHA-256, and nothing is deleted. Add <code>--dry-run</code> to see what it would copy{% if comfy.collections %},
+      or <code>--collection</code> with {% for c in comfy.collections %}<code>{{ c.slug }}</code>{{ ', ' if not loop.last }}{% endfor %}
+      to copy one collection{% endif %}. <a href="/comfyui/sync.py" target="_blank" rel="noopener">Read the script</a>.</p>
+    {% endif %}
+    <p><b>Or load straight from the archive</b> <span class="sub">(ComfyUI on this server, or the share mounted
+      over NFS/SMB)</span>. The archive keeps a ComfyUI-shaped folder at <code>views/comfyui</code>, updated as you
+      add models, using no extra space. Add this to ComfyUI's <code>extra_model_paths.yaml</code>, with the path as
+      ComfyUI sees it:</p>
+    <div class="cmd"><code>modellocker:
+    base_path: {{ library_path }}/views/comfyui
 {% for f in comfy.folders %}    {{ f }}: {{ f }}
-{% endfor %}</code><button type="button" data-copy>Copy</button></div>
-    </div>
-    <div class="tabpane" data-pane="hf">
-      <p class="sub">huggingface_hub, transformers, vLLM, SGLang and the <code>hf</code> CLI read <code>HF_ENDPOINT</code>:</p>
-      {{ cmd('export HF_ENDPOINT=' ~ base ~ '/hf') }}
-      {{ cmd('hf download library/<alias>          # or any archived org/repo') }}
-      <p class="sub">Aliases are repos named <code>library/&lt;alias&gt;</code>; <code>--revision &lt;machine&gt;</code> chooses which machine's pick you get.</p>
-    </div>
-    <div class="tabpane" data-pane="llamacpp">
-      {{ cmd('MODEL_ENDPOINT=' ~ base ~ '/hf/ llama-server -hf <org>/<repo>:<quant>') }}
-      <p class="sub">Fetches the vision projector too. Or by stable URL:</p>
-      {{ cmd('llama-server -mu ' ~ base ~ '/dl/<alias>') }}
-    </div>
-    <div class="tabpane" data-pane="urls">
-      {{ cmd(base ~ '/dl/<alias>') }}
-      {{ cmd('curl ' ~ base ~ '/api/aliases') }}
-      {{ cmd('curl "' ~ base ~ '/api/use?model=<alias>"') }}
-      <p class="sub">Downloads resume (HTTP ranges). The share itself is plain read-only folders under <code>models/</code>.</p>
-    </div>
-  </section>
+{% endfor %}</code><button type="button" data-copy aria-label="Copy configuration" aria-live="polite">Copy</button></div>
+  {% endcall %}
+  {% call pane('tools', 'lmstudio') %}
+    <p class="sub">Download into LM Studio's models folder; it shows up in LM Studio's list on the next refresh. A
+      model's page has this command with its real file name.</p>
+    {{ cmd('curl -L --create-dirs -o ~/.lmstudio/models/modellocker/' ~ a ~ '/' ~ a ~ '.gguf ' ~ base ~ '/dl/' ~ a) }}
+    <p class="sub">To have LM Studio serve models to your chat apps, add it as a model server on <a href="/machines">Machines</a>.</p>
+  {% endcall %}
+  {% call pane('tools', 'llamacpp') %}
+    <p class="sub">Any archived GGUF model, with its vision projector if it has one:</p>
+    {{ cmd('MODEL_ENDPOINT=' ~ base ~ '/hf/ llama-server -hf <org>/<repo>:<quant>') }}
+    <p class="sub">Or an alias, by its stable URL:</p>
+    {{ cmd('llama-server -mu ' ~ base ~ '/dl/' ~ a) }}
+  {% endcall %}
+  {% call pane('tools', 'hf') %}
+    <p class="sub">huggingface_hub, transformers, vLLM, SGLang and the <code>hf</code> CLI read <code>HF_ENDPOINT</code>:</p>
+    {{ cmd('export HF_ENDPOINT=' ~ base ~ '/hf') }}
+    {{ cmd('hf download library/' ~ a) }}
+    <p class="sub">Aliases are repos named <code>library/&lt;alias&gt;</code>, and any archived <code>org/repo</code> works
+      too. <code>--revision &lt;machine&gt;</code> chooses which machine's pick you get.</p>
+  {% endcall %}
+  {% call pane('tools', 'urls') %}
+    <p class="sub">A plain download link for an alias, and the lists behind it:</p>
+    {{ cmd(base ~ '/dl/' ~ a) }}
+    {{ cmd('curl ' ~ base ~ '/api/aliases') }}
+    {{ cmd('curl "' ~ base ~ '/api/use?model=' ~ a ~ '"') }}
+    <p class="sub">Downloads resume (HTTP ranges). The share itself is plain read-only folders under <code>models/</code>.</p>
+  {% endcall %}
+</section>
 
-  <section class="panel" data-tabs="agents">
-    <h3>Agents (MCP)</h3>
-    <div class="tabs">
-      <button type="button" data-tab="claude" class="on">Claude Code</button>
-      <button type="button" data-tab="codex">Codex</button>
-      <button type="button" data-tab="json">Other clients</button>
-    </div>
-    <div class="tabpane on" data-pane="claude">
-      {{ cmd('claude mcp add --transport http modellocker ' ~ base ~ '/mcp') }}
-      <p class="sub">With a key: add <code>--header "Authorization: Bearer &lt;key&gt;"</code>.</p>
-    </div>
-    <div class="tabpane" data-pane="codex">
-      {{ cmd('[mcp_servers.modellocker]\nurl = "' ~ base ~ '/mcp"\n# bearer_token_env_var = "MODELLOCKER_KEY"') }}
-      <p class="sub">In <code>~/.codex/config.toml</code>.</p>
-    </div>
-    <div class="tabpane" data-pane="json">
-      {{ cmd('{"mcpServers": {"modellocker": {"type": "http", "url": "' ~ base ~ '/mcp",\n  "headers": {"Authorization": "Bearer <key>"}}}}') }}
-    </div>
-    <p class="sub">Agents without a key get: <b>{{ anon|join(', ') or 'nothing, a key is required' }}</b>.</p>
-    <p class="sub">Scopes: <b>read</b> searches and gets load commands; <b>queue</b> starts downloads and pushes;
-      <b>mutate</b> moves aliases and deletes revisions. A key can have any mix.</p>
-  </section>
-</div>
-
-<h2>API keys</h2>
-<div class="cols2">
-  <div>
-  {% if keys %}
-  <table>
-    <thead><tr><th>Name</th><th>Key</th><th>Scopes</th><th>Last used</th><th></th></tr></thead>
-    {% for k in keys %}
-    <tr class="{{ 'muted' if k.revoked_at }}">
-      <td><b>{{ k.name }}</b></td><td><code>{{ k.prefix }}…</code></td><td>{{ k.scopes.replace(',', ', ') }}</td>
-      <td class="sub">{{ when(k.last_used) if k.last_used else 'never' }}</td>
-      <td>{% if k.revoked_at %}<span class="pill">revoked</span>{% else %}
-        <form method="post" action="/connect/keys/{{ k.id }}/revoke"><button class="ghost small">Revoke</button></form>{% endif %}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% else %}<p class="empty">No keys yet.</p>{% endif %}
-  </div>
-  <form method="post" action="/connect/keys" class="panel stackform">
-    <h3>Create a key</h3>
-    <input name="name" required placeholder="who uses it, e.g. claude-code" aria-label="Key name" pattern="[A-Za-z0-9._-]{1,40}">
-    <div class="actions">
-      {% for s in ['read', 'queue', 'mutate'] %}<label class="check"><input type="checkbox" name="scopes" value="{{ s }}" {{ 'checked' if s != 'mutate' }}> {{ s }}</label>{% endfor %}
-    </div>
-    <div><button>Create key</button></div>
-  </form>
-</div>
-
-<h2 id="harnesses">Harnesses (OpenAI API)</h2>
-<p class="sub">OpenHands, Continue, Open WebUI, aider and anything else that speaks the OpenAI API can use
+<h2 id="harnesses">Chat apps and coding tools <span class="h-sub">OpenAI API</span></h2>
+<p class="sub">Open WebUI, Continue, aider, OpenHands and anything else that speaks the OpenAI API can use
   <code>{{ base }}/v1</code>. It lists your archived models and hands each request to the model server on a machine,
   which loads the model from this archive. {% if not runner_machines %}<b>First give a machine its model server</b> on
   <a href="/machines">Machines</a> (llama-swap, Ollama, LM Studio or vLLM).{% else %}Model servers:
   {% for r in runner_machines %}<b>{{ r.name }}</b> <code>{{ r.runner_url }}</code>{{ ', ' if not loop.last }}{% endfor %}.{% endif %}</p>
 <div class="cols2">
   <section class="panel" data-tabs="harness">
-    <div class="tabs">
-      <button type="button" data-tab="any" class="on">Any client</button>
-      <button type="button" data-tab="openhands">OpenHands</button>
-      <button type="button" data-tab="continue">Continue</button>
-      <button type="button" data-tab="aider">aider</button>
-    </div>
-    <div class="tabpane on" data-pane="any">
-      {{ cmd('OPENAI_BASE_URL=' ~ base ~ '/v1
-OPENAI_API_KEY=<key, or anything if keys are off>') }}
-      <p class="sub">Model names are aliases (<code>best-coding</code>) or repo ids. Add <code>@machine</code> or the header
-        <code>X-ModelLocker-Machine</code> to choose where it runs; otherwise the default machine.</p>
-    </div>
-    <div class="tabpane" data-pane="openhands">
-      {{ cmd('LLM_MODEL=openai/best-coding
-LLM_BASE_URL=' ~ base ~ '/v1
-LLM_API_KEY=<key>') }}
-      <p class="sub">Or in Settings > LLM > Advanced: custom model <code>openai/best-coding</code>, base URL as above.</p>
-    </div>
-    <div class="tabpane" data-pane="continue">
-      {{ cmd('models:
-  - name: best-coding
-    provider: openai
-    model: best-coding
-    apiBase: ' ~ base ~ '/v1
-    apiKey: <key>') }}
+    {{ tabs('harness', [('any', 'Any client'), ('continue', 'Continue'), ('aider', 'aider'), ('openhands', 'OpenHands')]) }}
+    {% call pane('harness', 'any', true) %}
+      {{ cmd('OPENAI_BASE_URL=' ~ base ~ '/v1\nOPENAI_API_KEY=<key>') }}
+      <p class="sub">With keys off, any value works as the key. Model names are aliases (<code>{{ a }}</code>) or repo ids.
+        Add <code>@machine</code> or the header <code>X-ModelLocker-Machine</code> to choose where it runs; otherwise the
+        default machine.</p>
+    {% endcall %}
+    {% call pane('harness', 'continue') %}
+      {{ cmd('models:\n  - name: ' ~ a ~ '\n    provider: openai\n    model: ' ~ a ~ '\n    apiBase: ' ~ base ~ '/v1\n    apiKey: <key>') }}
       <p class="sub">In <code>~/.continue/config.yaml</code>.</p>
-    </div>
-    <div class="tabpane" data-pane="aider">
-      {{ cmd('aider --model openai/best-coding --openai-api-base ' ~ base ~ '/v1 --openai-api-key <key>') }}
-    </div>
+    {% endcall %}
+    {% call pane('harness', 'aider') %}
+      {{ cmd('aider --model openai/' ~ a ~ ' --openai-api-base ' ~ base ~ '/v1 --openai-api-key <key>') }}
+    {% endcall %}
+    {% call pane('harness', 'openhands') %}
+      {{ cmd('LLM_MODEL=openai/' ~ a ~ '\nLLM_BASE_URL=' ~ base ~ '/v1\nLLM_API_KEY=<key>') }}
+      <p class="sub">Or in Settings > LLM > Advanced: custom model <code>openai/{{ a }}</code>, base URL as above.</p>
+    {% endcall %}
   </section>
   <section class="panel">
     <h3>Model servers</h3>
@@ -174,53 +128,119 @@ LLM_API_KEY=<key>') }}
     <p class="sub"><b>llama-swap</b> (llama.cpp that loads models on demand): ModelLocker writes its config, with every
       archived GGUF that fits under the same names. On the machine:</p>
     {{ cmd('curl -o config.yaml "' ~ base ~ '/api/llama-swap.yaml?machine=' ~ (runner_machines[0].name if runner_machines else RUNNER) ~ '"') }}
-    <p class="sub">Models download from the archive on first use; on <a href="https://github.com/spoisseroux/modellocker/blob/main/docs/same-machine.md">the same computer</a>
+    <p class="sub">Models download from the archive on first use; on <a href="https://github.com/spoisseroux/modellocker/blob/main/docs/same-machine.md" target="_blank" rel="noopener">the same computer</a>
       they load in place. <b>LM Studio</b> and <b>vLLM</b> work with the names they already have.</p>
   </section>
 </div>
 
-<h2 id="sources">Source tokens</h2>
-<p class="sub">Only needed for gated models and sign-in-only downloads. Saved here they're never shown again; an
-  environment variable (<code>HF_TOKEN</code>, <code>CIVITAI_TOKEN</code>) takes precedence. Agents can set them with
-  <code>set_source_key</code>.</p>
-{% if source_msg %}<p class="note">{{ source_msg }}</p>{% endif %}
+<h2>Agents <span class="h-sub">MCP</span></h2>
+<section class="panel" data-tabs="agents">
+  {{ tabs('agents', [('claude', 'Claude Code'), ('codex', 'Codex'), ('json', 'Other clients')]) }}
+  {% call pane('agents', 'claude', true) %}
+    {{ cmd('claude mcp add --transport http modellocker ' ~ base ~ '/mcp') }}
+    <p class="sub">With a key: add <code>--header "Authorization: Bearer &lt;key&gt;"</code>.</p>
+  {% endcall %}
+  {% call pane('agents', 'codex') %}
+    {{ cmd('[mcp_servers.modellocker]\nurl = "' ~ base ~ '/mcp"\nbearer_token_env_var = "MODELLOCKER_KEY"') }}
+    <p class="sub">In <code>~/.codex/config.toml</code>. Leave out the last line if keys are off.</p>
+  {% endcall %}
+  {% call pane('agents', 'json') %}
+    {{ cmd('{"mcpServers": {"modellocker": {"type": "http", "url": "' ~ base ~ '/mcp",\n  "headers": {"Authorization": "Bearer <key>"}}}}') }}
+  {% endcall %}
+  <p class="sub">Agents without a key can: <b>{{ anon|join(', ') or 'nothing, a key is required' }}</b>.</p>
+</section>
+
+<h2 id="keys">API keys</h2>
+{% if new_key %}
+<div class="panel secret-panel" role="status">
+  <h3>New key for {{ new_key_name }}</h3>
+  <p class="sub">Copy it now: it is stored hashed and won't be shown again.</p>
+  {{ cmd(new_key) }}
+</div>
+{% endif %}
 <div class="cols2">
-  {% for s in sources %}
-  <form method="post" action="/connect/sources" class="panel stackform">
-    <h3>{{ s.label }} {% if s.configured %}<span class="pill ok">set{% if s.ends_with %} · …{{ s.ends_with }}{% endif %}</span>{% else %}<span class="pill">not set</span>{% endif %}</h3>
-    <p class="sub">{{ s.why }} <a href="{{ s.get_one_at }}" rel="noopener">Get a token</a>.</p>
-    <input type="hidden" name="name" value="{{ s.name }}">
-    {% if s.from == 'environment' %}<p class="sub">Set by <code>{{ s.env }}</code> in the environment.</p>
-    {% else %}<input name="value" type="password" autocomplete="off" placeholder="paste a token" aria-label="{{ s.label }} token">{% endif %}
-    <div class="actions">
-      {% if s.from != 'environment' %}<button name="action" value="save">Save</button>{% endif %}
-      {% if s.configured %}<button class="ghost" name="action" value="test">Test</button>{% endif %}
-      {% if s.from == 'saved' %}<button class="ghost" name="action" value="clear">Remove</button>{% endif %}
-    </div>
+  <div>
+  {% if keys %}
+  <table>
+    <thead><tr><th>Name</th><th>Key</th><th>Scopes</th><th>Last used</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+    {% for k in keys %}
+    <tr class="{{ 'muted' if k.revoked_at }}">
+      <td><b>{{ k.name }}</b></td><td><code>{{ k.prefix }}…</code></td><td>{{ k.scopes.replace(',', ', ') }}</td>
+      <td class="sub">{{ when(k.last_used) if k.last_used else 'never' }}</td>
+      <td>{% if k.revoked_at %}<span class="pill">revoked</span>{% else %}
+        <form method="post" action="/connect/keys/{{ k.id }}/revoke" data-confirm="Revoke {{ k.name }}?"
+          data-confirm-body="Anything using this key stops working right away." data-confirm-ok="Revoke" data-confirm-danger>
+          <button class="ghost small">Revoke</button></form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="empty">No keys yet. Tools on your network can pull models without one; agents need a key for
+    anything beyond {{ anon|join(', ') or 'nothing' }}.</p>{% endif %}
+  </div>
+  <form method="post" action="/connect/keys" class="panel stackform keyform">
+    <h3>Create a key</h3>
+    <label>Name <input name="name" required placeholder="claude-code" pattern="[A-Za-z0-9._-]{1,40}"
+      title="letters, digits, dots, dashes, underscores"></label>
+    <fieldset>
+      <legend>It can</legend>
+      {% for s, what in [('read', 'search and get load commands'), ('queue', 'start downloads and pushes'), ('mutate', 'move aliases and delete versions')] %}
+      <label class="check"><input type="checkbox" name="scopes" value="{{ s }}" {{ 'checked' if s != 'mutate' }}> <b>{{ s }}</b> <span class="sub">{{ what }}</span></label>{% endfor %}
+    </fieldset>
+    <div><button>Create key</button></div>
   </form>
-  {% endfor %}
 </div>
 
-<h2>Agent activity</h2>
-{% if log %}
-<table>
-  <thead><tr><th>When</th><th>Key</th><th>Tool</th><th>Arguments</th><th>Result</th></tr></thead>
-  {% for r in log %}
-  <tr><td class="sub mono">{{ r.at[5:16].replace('T', ' ') }}</td><td>{{ r.key or 'anonymous' }}</td><td><code>{{ r.tool }}</code></td>
-    <td class="msg mono small">{{ r.args }}</td>
-    <td>{% if r.ok %}<span class="pill j-done">ok</span>{% else %}<span class="pill j-failed" title="{{ r.detail }}">{{ 'no scope' if r.detail == 'scope' else 'error' }}</span>{% endif %}</td></tr>
-  {% endfor %}
-</table>
-{% else %}<p class="empty">No agent calls yet.</p>{% endif %}
+<details class="fold" id="sources" {{ 'open' if source_msg }}>
+  <summary><h2>Source tokens</h2> <span class="sub">for gated models and sign-in-only downloads</span></summary>
+  <p class="sub">Only needed to download gated models into the archive. Saved here they're never shown again; an
+    environment variable (<code>HF_TOKEN</code>, <code>CIVITAI_TOKEN</code>) takes precedence. Agents can set them with
+    <code>set_source_key</code>.</p>
+  {% if source_msg %}<p class="note">{{ source_msg }}</p>{% endif %}
+  <div class="cols2">
+    {% for s in sources %}
+    <form method="post" action="/connect/sources" class="panel stackform">
+      <h3>{{ s.label }} {% if s.configured %}<span class="pill ok">set{% if s.ends_with %} · …{{ s.ends_with }}{% endif %}</span>{% else %}<span class="pill">not set</span>{% endif %}</h3>
+      <p class="sub">{{ s.why }} <a href="{{ s.get_one_at }}" target="_blank" rel="noopener noreferrer">Get a token ↗</a></p>
+      <input type="hidden" name="name" value="{{ s.name }}">
+      {% if s.from == 'environment' %}<p class="sub">Set by <code>{{ s.env }}</code> in the environment.</p>
+      {% else %}<input name="value" type="password" autocomplete="off" placeholder="paste a token" aria-label="{{ s.label }} token">{% endif %}
+      <div class="actions">
+        {% if s.from != 'environment' %}<button name="action" value="save">Save</button>{% endif %}
+        {% if s.configured %}<button class="ghost" name="action" value="test">Test</button>{% endif %}
+        {% if s.from == 'saved' %}<button class="ghost" name="action" value="clear">Remove</button>{% endif %}
+      </div>
+    </form>
+    {% endfor %}
+  </div>
+</details>
 
-<h2>Ollama recipes</h2>
-<p class="hint">What Ollama's <code>create</code> picks per architecture, served with every <code>ollama pull</code> from this archive.</p>
-<table>
-  <thead><tr><th>Architecture</th><th>Renderer / parser</th><th>Template</th><th>Parameters</th><th>Source</th></tr></thead>
-  {% for r in recipes %}
-  <tr><td><code>{{ r.architecture }}</code></td><td>{{ r.renderer or '–' }} / {{ r.parser or '–' }}</td>
-    <td class="sub">{{ 'custom' if r.template else 'from renderer' if r.renderer else 'Ollama default' }}</td>
-    <td class="mono small">{{ r.params }}</td><td class="sub">{{ r.source }}</td></tr>
-  {% endfor %}
-</table>
+<details class="fold">
+  <summary><h2>Agent activity</h2> <span class="sub">{{ log|length }} recent call{{ 's' if log|length != 1 }}</span></summary>
+  {% if log %}
+  <table>
+    <thead><tr><th>When</th><th>Key</th><th>Tool</th><th>Arguments</th><th>Result</th></tr></thead>
+    {% for r in log %}
+    <tr><td class="sub mono">{{ r.at[5:16].replace('T', ' ') }}</td><td>{{ r.key or 'anonymous' }}</td><td><code>{{ r.tool }}</code></td>
+      <td class="msg mono small">{{ r.args }}</td>
+      <td>{% if r.ok %}<span class="pill j-done">ok</span>{% else %}<span class="pill j-failed" title="{{ r.detail }}">{{ 'no scope' if r.detail == 'scope' else 'error' }}</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="empty">No agent calls yet.</p>{% endif %}
+</details>
+
+<details class="fold">
+  <summary><h2>Ollama recipes</h2> <span class="sub">chat templates per model family</span></summary>
+  <p class="hint">What Ollama's <code>create</code> picks per architecture, served with every <code>ollama pull</code> from
+    this archive. The archive learns one each time it pushes a model to an Ollama{% if ollama_targets %}
+    ({{ ollama_targets|join(', ') }}){% endif %}.</p>
+  <table>
+    <thead><tr><th>Architecture</th><th>Renderer / parser</th><th>Template</th><th>Parameters</th><th>Source</th></tr></thead>
+    {% for r in recipes %}
+    <tr><td><code>{{ r.architecture }}</code></td><td>{{ r.renderer or '–' }} / {{ r.parser or '–' }}</td>
+      <td class="sub">{{ 'custom' if r.template else 'from renderer' if r.renderer else 'Ollama default' }}</td>
+      <td class="mono small">{{ r.params }}</td><td class="sub">{{ r.source }}</td></tr>
+    {% else %}<tr><td colspan="5" class="empty">None yet.</td></tr>
+    {% endfor %}
+  </table>
+</details>
 {% endblock %}
