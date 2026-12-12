@@ -1,0 +1,46 @@
+"""Accent colour: a server default (graphite unless changed), per-browser choice, and CSS for every preset."""
+import re
+from pathlib import Path
+
+import pytest
+
+from modellocker.config import ACCENTS, Settings
+from test_network import lib  # noqa: F401  (fixture)
+from test_settings import SAME, _form
+
+CSS = (Path(__file__).resolve().parents[1] / "modellocker" / "static" / "style.css").read_text(encoding="utf-8")
+
+
+def test_default_is_graphite_and_every_page_carries_it(lib):  # noqa: F811
+    page = lib["c"].get("/")
+    assert lib["s"].accent == "graphite"
+    assert '<html lang="en" data-accent="graphite" data-accent-default="graphite">' in page.text
+    for a in ACCENTS:                                       # the picker offers each one
+        assert f'data-accent-set="{a}"' in page.text
+    assert 'title="Graphite (default)"' in page.text
+
+
+def test_changing_the_default_reaches_pages(lib):  # noqa: F811
+    c, s = lib["c"], lib["s"]
+    r = c.post("/settings", headers=SAME, data=_form(s, MODELLOCKER_ACCENT="violet"), follow_redirects=False)
+    assert r.status_code == 303 and s.accent == "violet"
+    assert 'data-accent="violet" data-accent-default="violet"' in c.get("/").text
+    r = c.post("/settings", headers=SAME, data=_form(s, MODELLOCKER_ACCENT="red"))
+    assert r.status_code == 400 and s.accent == "violet"   # not a preset: nothing saved
+
+
+def test_bad_environment_value_is_refused(monkeypatch):
+    monkeypatch.setenv("MODELLOCKER_ACCENT", "neon")
+    with pytest.raises(ValueError):
+        Settings.from_env()
+    monkeypatch.setenv("MODELLOCKER_ACCENT", "Berry")
+    assert Settings.from_env().accent == "berry"
+
+
+def test_every_preset_has_light_and_dark_colours():
+    for a in ACCENTS:
+        block = re.search(r':root\[data-accent="%s"\] \{([^}]*)\}' % a, CSS)
+        assert block, a
+        for var in ("--al", "--al-ink", "--al-soft", "--ad", "--ad-ink", "--ad-soft"):
+            assert re.search(r"%s: #[0-9a-f]{3}(?:[0-9a-f]{3})?;" % var, block.group(1)), (a, var)
+    assert "red" not in ACCENTS and "green" not in ACCENTS and "amber" not in ACCENTS   # those mean status

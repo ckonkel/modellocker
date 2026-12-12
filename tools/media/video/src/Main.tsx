@@ -5,7 +5,7 @@ import {
 
 // Brand tokens (docs/brand/README.md)
 const C = {
-  paper: "#f7f6f2", surface: "#ffffff", ink: "#16171a", muted: "#676b72", line: "#e4e2db", accent: "#2b55c0",
+  paper: "#f7f6f2", surface: "#ffffff", ink: "#16171a", muted: "#676b72", line: "#e4e2db", accent: "#33363b",
   ok: "#1d7347", okSoft: "#e5f2ea", warn: "#8a5800", warnSoft: "#fbf0d9", bad: "#b3261e",
   gpu1: "#3b6fe0", gpu2: "#8a5be8", ram: "#b8b2a6",
 };

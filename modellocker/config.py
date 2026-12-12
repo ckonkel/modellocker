@@ -26,6 +26,9 @@ VARIANTS = ["", "base", "instruct", "reasoning", "distilled", "low-refusal", "fi
 # How a model gets scores: "published" = imported from leaderboards / model cards,
 # "local" = run our own evals on the runner PC (falls back to published if it won't fit), "off" = none.
 EVAL_MODES = ["published", "local", "off"]
+# Accent colours for links, the current page, counts and meters. Graphite keeps the page in greys so the logo
+# and the status colours (fits, with RAM, errors) carry the colour; red, green and amber are never offered.
+ACCENTS = ["graphite", "violet", "cobalt", "berry"]
 
 TOP_DIRS = ["models", "staging", "quarantine", "manifests", "reports", "evaluations", "workflows", "runtimes", "views"]
 
@@ -141,6 +144,7 @@ class Settings:
     host_library: str = ""                  # where /library is on the host, for tools running on the same computer
     maintenance_hours: tuple[int, int] | None = None   # (start, end) local hours for re-hashing, pruning, snapshots
     evals: str = "published"              # default eval mode; a model can override it
+    accent: str = "graphite"              # default accent; each browser can pick its own
     runner_name: str = "your PC"          # the machine models are meant to run on
     runner_vram_gb: float = 12.8
     runner_ram_gb: float = 64.0
@@ -194,6 +198,7 @@ class Settings:
             maintenance_hours=_hours(os.environ.get("MODELLOCKER_MAINTENANCE_HOURS", "")),
             starter_list=Path(os.environ["MODELLOCKER_STARTER_LIST"]) if os.environ.get("MODELLOCKER_STARTER_LIST") else STARTER_LIST,
             evals=_choice("MODELLOCKER_EVALS", EVAL_MODES, "published"),
+            accent=_choice("MODELLOCKER_ACCENT", ACCENTS, "graphite"),
             runner_name=os.environ.get("MODELLOCKER_RUNNER_NAME", "").strip() or "your PC",
             runner_vram_gb=_float("MODELLOCKER_RUNNER_VRAM_GB", 12),
             runner_ram_gb=_float("MODELLOCKER_RUNNER_RAM_GB", 64.0),

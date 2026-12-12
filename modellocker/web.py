@@ -29,7 +29,7 @@ from fastapi.templating import Jinja2Templates
 
 from . import db, fetch, prune, recovery, sources
 from . import __version__
-from .config import CATEGORIES, EVAL_MODES, STATUSES, VARIANTS, Settings
+from .config import ACCENTS, CATEGORIES, EVAL_MODES, STATUSES, VARIANTS, Settings
 from .worker import Worker
 from . import benchmarks as benchmod
 from . import appsettings, finder, glossary
@@ -163,6 +163,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                  watching=lambda org: org.lower() in {a.lower() for a in settings.watch_authors},
                                  WATCH_LOCKED=appsettings.locked(appsettings.BY_ENV["MODELLOCKER_WATCH_AUTHORS"]),
                                  ago=ago, when=when, term=lambda key, text=None: glossary.term(lambda: settings.hints, key, text),
+                                 accent_default=lambda: settings.accent, ACCENTS=ACCENTS,
                                  machines_configured=lambda: conn.execute(
                                      "SELECT 1 FROM machines WHERE source!='settings'").fetchone() is not None,
                                  specs_of=lambda m: visualsmod.specs(conn, m))

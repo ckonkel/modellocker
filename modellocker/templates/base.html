@@ -1,14 +1,16 @@
 {% from "_icons.html" import icon %}
 {%- set path = request.url.path -%}
 <!doctype html>
-<html lang="en">
+<html lang="en" data-accent="{{ accent_default() }}" data-accent-default="{{ accent_default() }}">
 <head>
 <meta charset="utf-8">
 <link rel="icon" type="image/png" href="/static/favicon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1b1d" media="(prefers-color-scheme: dark)">
-<script>try { const t = localStorage.getItem("ml-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (_) {}</script>
+<script>try { const r = document.documentElement, t = localStorage.getItem("ml-theme"), a = localStorage.getItem("ml-accent");
+  if (t === "light" || t === "dark") r.dataset.theme = t;
+  if ({{ ACCENTS|tojson }}.includes(a)) r.dataset.accent = a; } catch (_) {}</script>
 <title>{% block title %}Library{% endblock %} · ModelLocker</title>
 <link rel="preload" href="/static/inter-regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css">
@@ -51,10 +53,15 @@
       <div class="sub">{{ RUNNER_SPEC }}</div>
     </form>
     {% if SELF.update_available %}<a class="update-note" href="/about">{{ icon('updates') }} ModelLocker {{ SELF.latest }} is out</a>{% endif %}
+  </div>
+  <div class="appearance">
     <div class="theme" role="group" aria-label="Appearance" data-theme-switch>
       <button type="button" data-set="auto" title="Follow the system">{{ icon('auto') }}Auto</button>
       <button type="button" data-set="light" title="Light" aria-label="Light">{{ icon('sun') }}</button>
       <button type="button" data-set="dark" title="Dark" aria-label="Dark">{{ icon('moon') }}</button>
+    </div>
+    <div class="accents" role="group" aria-label="Accent colour" data-accent-switch>
+      {% for a in ACCENTS %}<button type="button" data-accent-set="{{ a }}" title="{{ a|capitalize }}{{ ' (default)' if a == accent_default() }}" aria-label="{{ a|capitalize }} accent"></button>{% endfor %}
     </div>
     <a class="ver" href="/about">ModelLocker {{ SELF.current }}</a>
     {% if AUTH_ON %}<form method="post" action="/logout"><button class="ghost small">{{ icon('lock') }} Sign out</button></form>{% endif %}

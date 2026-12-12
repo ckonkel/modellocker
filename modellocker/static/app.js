@@ -100,6 +100,23 @@ document.querySelectorAll("[data-starter]").forEach((form) => {
   update();
 });
 
+// Accent: this browser's choice, saved like the theme. Picking the server's default forgets the choice, so a
+// later change of the default on the Settings page reaches this browser again.
+document.querySelectorAll("[data-accent-switch]").forEach((group) => {
+  const root = document.documentElement;
+  const show = () => group.querySelectorAll("button").forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.dataset.accentSet === root.dataset.accent)));
+  group.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-accent-set]");
+    if (!b) return;
+    const v = b.dataset.accentSet;
+    root.dataset.accent = v;
+    try { v === root.dataset.accentDefault ? localStorage.removeItem("ml-accent") : localStorage.setItem("ml-accent", v); } catch (_) {}
+    show();
+  });
+  show();
+});
+
 // Appearance: Auto follows the system; Light or Dark is saved in this browser.
 document.querySelectorAll("[data-theme-switch]").forEach((group) => {
   const root = document.documentElement;

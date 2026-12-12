@@ -48,6 +48,7 @@ who can get in.
 | `HF_HUB_DISABLE_XET` | `modellocker.env` | 1 | Hugging Face downloads use plain HTTP, so a paused or interrupted file resumes where it stopped; 0 uses Xet, which can be faster but restarts an interrupted file |
 | `MODELLOCKER_PICTURES` | `modellocker.env`, *Settings page* | 1 | fetch each publisher's logo once (Hugging Face, Civitai) into `<library>/assets/`; 0 shows lettered tiles and contacts nobody |
 | `MODELLOCKER_HINTS` | `modellocker.env`, *Settings page* | 1 | tooltips that explain terms like Q4_K_M, Offload and mmproj, 0 = off |
+| `MODELLOCKER_ACCENT` | `modellocker.env`, *Settings page* | graphite | default accent colour: graphite, violet, cobalt or berry. Each browser can pick its own under the light and dark switch |
 | `MODELLOCKER_WATCH_AUTHORS` | `modellocker.env`, *Settings page* | | Hugging Face orgs whose new releases show under Discovered |
 | `MODELLOCKER_NOTIFY_URL` | `modellocker.env`, *Settings page* | | incoming webhook for the weekly summary (Slack, Discord, Mattermost) |
 | `HF_TOKEN`, `CIVITAI_TOKEN` | `modellocker.env` | | for gated repos and some Civitai files |

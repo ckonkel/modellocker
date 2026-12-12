@@ -40,12 +40,17 @@ The interface is ink on warm paper with one blue accent. Colour carries meaning;
 | Muted `--muted` | `#676b72` | `#a3a29c` | Secondary text |
 | Faint `--faint` | `#6f737a` | `#8d8c86` | Hashes, timestamps, section labels (still 4.5:1) |
 | Control `--control` | `#8f9298` | `#6d6c67` | Input, checkbox and switch borders (3:1) |
-| Accent `--accent` | `#2f4fa3` | `#a3b5e6` | Links, the current page, counts, focus. Never a button fill |
+| Accent `--accent` | `#33363b` | `#dcdbd6` | Graphite, the default: links, the current page, counts, meters, focus. Never a button fill |
 | OK `--ok` | `#1d7347` | `#6fcf98` | Verified, fits in the GPU |
 | Warn `--warn` | `#8a5800` | `#e6b45c` | Runs with part in RAM, updates |
 | Bad `--bad` | `#b3261e` | `#ff8f86` | Damage, too big, errors |
 
-**Hardware**, in placement bars: GPU 1 `#3b6fe0`, GPU 2 `#8a5be8`, GPU 3 `#0f9bb5`, GPU 4 `#d9468f`, RAM `#b8b2a6`
+**Accent choices.** People can pick violet `#6a3cb8`/`#c8a6f0`, cobalt `#2f4fa3`/`#a3b5e6` or berry `#a3306f`/`#f0a6cb` (light/dark) instead of graphite. Red, green and amber are never
+offered: they mean errors, fits and with-RAM. Marketing images always use graphite. Because graphite is close to
+the ink, state never relies on the accent alone: text links are underlined, focus is a 2 px ring with a gap, and
+selected items are also bold or barred.
+
+**Hardware**, in placement bars: GPU 1 is the accent, GPU 2 `#0f9bb5`, GPU 3 `#d9468f`, GPU 4 `#8a5be8`, RAM `#b8b2a6`
 (hatched).
 
 **Kinds of model**, a hue each, taken from the logo's spectrum: Language `#3b6fe0`, Image `#d9468f`,
