@@ -55,6 +55,9 @@ if has video; then
   echo "== video"
   mkdir -p "$M/video/public"
   cp "$M"/fonts/*.ttf "$ROOT/docs/brand/logo.svg" "$ROOT/docs/brand/wordmark.svg" "$W/library.png" "$W/starter.png" "$M/video/public/"
+  # the soundtrack is synthesised (no third-party audio), its hits on the frames in video/timeline.json
+  docker run --rm -v "$M/video":/v -w /v python:3.13-slim sh -c \
+    "pip install -q numpy==2.1.3 2>/dev/null; python soundtrack.py public/soundtrack.wav"
   docker run --rm -v "$M/video":/v -w /v "$NODE" sh -c \
     "npm install --no-audit --no-fund --loglevel=error && npx remotion render src/index.ts Main out/modellocker-4x5.mp4 && npx remotion render src/index.ts Wide out/modellocker-16x9.mp4"
   owner tools/media/video
@@ -71,7 +74,7 @@ if has gifs; then
   docker run --rm -v "$ROOT":/repo -w /repo alpine sh -c "apk add -q ffmpeg && \
     ffmpeg -v error -y -framerate 10 -i tools/media/work/terminal/frames/%04d.png -vf 'split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none' docs/demo.gif && \
     ffmpeg -v error -y -i tools/media/out/modellocker-16x9.mp4 -vf 'fps=12,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle' docs/tour.gif && \
-    ffmpeg -v error -y -ss 5.4 -i tools/media/out/modellocker-16x9.mp4 -frames:v 1 docs/brand/hero-16x9.png"
+    ffmpeg -v error -y -ss 8.4 -i tools/media/out/modellocker-16x9.mp4 -frames:v 1 docs/brand/hero-16x9.png"
   owner docs; owner tools/media/work
 fi
 echo "done: docs/ (screenshots, demo.gif, tour.gif), docs/brand/linkedin-*.png, tools/media/out/*.mp4"
