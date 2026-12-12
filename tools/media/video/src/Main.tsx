@@ -311,7 +311,7 @@ const Library: React.FC<{ wide: boolean }> = ({ wide }) => {
   const push = interpolate(f, [30, 175], [1, 1.07], { ...clamp, easing: Easing.inOut(Easing.cubic) });
   const CLICK = 60, SEAL = 70;
   const seal = spring({ frame: f - SEAL, fps, config: { damping: 9, mass: 0.6, stiffness: 180 } });
-  const row = { x: 267 * k, y: 312 * k + 40, w: Math.min(shown - 280, 1140) * k, h: 82 * k };
+  const row = { x: 267 * k, y: 312 * k + 40, w: shown * k, h: 82 * k };
   const hl = spring({ frame: f - CLICK, fps, config: { damping: 20 } });
   const full = "sha256 9f1c2e7a3b44d0e1c58a6f2b7e90d4a1";
   const resolved = Math.floor(interpolate(f, [SEAL, SEAL + 22], [0, full.length], clamp));
@@ -330,7 +330,7 @@ const Library: React.FC<{ wide: boolean }> = ({ wide }) => {
           {wide ? <Words text="Every file pinned and verified." start={6} /> : <><div><Words text="Every file pinned" start={6} /></div><div><Words text="and verified." start={12} /></div></>}
         </div>
         <div style={{ ...fadeUp(f, 18), fontSize: wide ? 26 : 28, lineHeight: 1.4, color: "#4d5158", marginTop: 16, maxWidth: wide ? 1500 : 900 }}>
-          Pinned to an upstream commit, checked against the publisher's SHA-256 and re-checked every 90 days.
+          Pinned to a commit, checked against the publisher's SHA-256.
         </div>
       </div>
       <div style={{ position: "absolute", top, left: 0, right: 0, display: "flex", justifyContent: "center", perspective: 2400 }}>
@@ -409,7 +409,7 @@ const Fit: React.FC<{ wide: boolean }> = ({ wide }) => {
   const w = wide ? 760 : 900;
   return (
     <Layout wide={wide} kicker="Every machine" lines={["Know what runs where.", "And how fast."]} soft
-      body={wide ? "Qwen4-35B-A3B, 32 GB with working memory, checked against each computer: how it would split across GPUs and RAM, or if it's too big." : undefined}>
+      body={wide ? "See if a model fits each computer, and how fast it will run." : undefined}>
       <div style={{ display: "flex", flexDirection: "column", gap: wide ? 18 : 22, zoom: wide ? 1.1 : 1.04 }}>
         {!wide && <div style={{ ...fadeUp(f, 10), fontSize: 26, color: C.muted, marginTop: -26 }}>Qwen4-35B-A3B · 32 GB with working memory</div>}
         <MachineCard name="workstation" spec="2× RTX 3090 · 128 GB" level="gpu" tps={85} delay={9} width={w}
@@ -434,13 +434,13 @@ const Network: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig();
   const W = wide ? 1130 : 912, H = wide ? 760 : 780;
   const cw = wide ? 470 : 500, ch = wide ? 196 : 200;
-  const hub = { x: wide ? 170 : 150, y: H / 2 };
+  const hub = { x: wide ? 300 : 175, y: H / 2 };
   const ys = [ch / 2 + 6, H / 2, H - ch / 2 - 6];
   const hubIn = spring({ frame: f - 6, fps, config: { damping: 12, mass: 0.7 } });
   const push = interpolate(f, [20, 175], [1, 1.05], { ...clamp, easing: Easing.inOut(Easing.cubic) });
   return (
     <Layout wide={wide} kicker="Load anywhere" lines={["From your network,", "not the internet."]}
-      body="Ollama, llama.cpp, LM Studio, ComfyUI and agents pull from the archive. An alias like best-coding gets each machine the best model that fits it.">
+      body="Every tool pulls from your archive. One alias gets each machine the model that fits it.">
       <div style={{ position: "relative", width: W, height: H, transform: `scale(${push})` }}>
         <svg width={W} height={H} style={{ position: "absolute", inset: 0, overflow: "visible" }}>
           {NODES.map((n, i) => {
