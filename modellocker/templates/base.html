@@ -15,7 +15,7 @@
   if (a === "custom") { const c = JSON.parse(localStorage.getItem("ml-accent-custom") || "null");
     if (c) { r.dataset.accent = a; for (const k in c) if (/^--a[ld](-ink|-soft)?$/.test(k) && /^#[0-9a-f]{6}$/.test(c[k])) r.style.setProperty(k, c[k]); } } } catch (_) {}</script>
 {# Firefox paints each new page from scratch (no paint holding): give the very first frame the right background #}
-<style>html { background: #f7f6f2; } html[data-theme="dark"] { background: #131312; }
+<style>html { background: #f7f6f2; } html[data-theme="dark"] { background: #131312; } body { visibility: hidden; }
 @media (prefers-color-scheme: dark) { html:not([data-theme="light"]) { background: #131312; } }</style>
 <title>{% block title %}Library{% endblock %} · ModelLocker</title>
 {% for w in ("regular", "medium", "semibold", "bold") %}<link rel="preload" href="/static/inter-{{ w }}.woff2" as="font" type="font/woff2" crossorigin>

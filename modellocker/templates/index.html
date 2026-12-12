@@ -51,7 +51,9 @@
   {% if subcats %}<span class="sep"></span>{% for c, n in subcats %}<a class="chip {{ 'on' if category == c }}" href="?{{ qs(category=c) }}">{{ c.split('/', 1)[1] }} <span class="n">{{ n }}</span></a>{% endfor %}{% endif %}
 </div>
 
-{% if discovered %}<p class="note">{{ discovered }} new model{{ 's' if discovered != 1 }} from publishers you watch. <a href="/discovered">Review {{ 'it' if discovered == 1 else 'them' }} <span class="arr" aria-hidden="true">→</span></a></p>{% endif %}
+{% if discovered %}<p class="note dismiss" id="disc-note" data-key="{{ discovered }}">{{ discovered }} new model{{ 's' if discovered != 1 }} from publishers you watch. <a href="/discovered">Review {{ 'it' if discovered == 1 else 'them' }} <span class="arr" aria-hidden="true">→</span></a>
+  <button type="button" class="note-x" aria-label="Dismiss until there are more" title="Dismiss until there are more">{{ icon('x') }}</button></p>
+<script>try { const n = document.getElementById("disc-note"); if (localStorage.getItem("ml-disc-dismissed") === n.dataset.key) n.hidden = true; } catch (_) {}</script>{% endif %}
 
 {% macro avatar(m, size='') -%}{% set lg = logo_of(m) -%}
 <span class="avatar {{ size }}" title="{{ lg.name }}">{% if lg.url %}<img src="{{ lg.url }}" alt="" loading="lazy">{% else %}<span class="mono">{{ lg.initials }}</span>{% endif %}</span>
@@ -71,6 +73,7 @@
   {% for m in models %}{% set f = fits[m.id] %}{% set b = benches[m.id] %}
   {% set k = kind_of(m.category) %}
   <a class="mcard" href="/model/{{ m.id }}" style="--k: {{ k.color }}">
+    {% if not m.track %}<span class="lockmark" title="Locked: this version is kept, no update checks" aria-label="Locked">{{ icon('lock') }}</span>{% endif %}
     <div class="mtop">{{ avatar(m) }}
       <div class="who"><div class="org">{{ source_org(m.source, m.repo_id) }}</div><div class="name">{{ m.name }}</div></div>
     </div>
@@ -81,8 +84,7 @@
     {% elif b.mode != 'off' and b.summary %}<div class="score"><span>Scores</span> {{ b.summary }}</div>{% endif %}
     <div class="meta">
       {{ fitbadge(f) }}
-      {% if not m.track %}<span class="pill locked" title="Locked: no update checks">{{ icon('lock') }} locked</span>
-      {% elif m.upstream_state not in ('ok', 'unknown', '', None) %}<span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
+      {% if m.track and m.upstream_state not in ('ok', 'unknown', '', None) %}<span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
       {% if m.status not in ('active',) %}<span class="pill s-{{ m.status }}">{{ m.status }}</span>{% endif %}
       {% if m.aliases %}<span class="alias-text" title="Aliases">{{ m.aliases }}</span>{% endif %}
       <span class="size" style="margin-left:auto">{{ m.size|human }}</span>
@@ -97,7 +99,7 @@
   <tbody>
   {% for m in models %}{% set f = fits[m.id] %}{% set b = benches[m.id] %}
     <tr>
-      <td class="model"><div class="mrow">{{ avatar(m, 'sm') }}<div><a href="/model/{{ m.id }}"><div class="nm">{{ m.name }}</div></a>
+      <td class="model"><div class="mrow">{{ avatar(m, 'sm') }}<div><a href="/model/{{ m.id }}"><div class="nm">{{ m.name }}{% if not m.track %} <span class="lockmark-sm" title="Locked: this version is kept, no update checks" aria-label="Locked">{{ icon('lock') }}</span>{% endif %}</div></a>
         {% set up = upstream_url(m.source, m.repo_id) %}
         <div class="org">{% if up %}<a class="muted" href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ source_label(m.source, m.repo_id) }} ↗</a>{% else %}{{ source_label(m.source, m.repo_id) }}{% endif %}</div>
         {% if m.notes %}<div class="desc" title="{{ m.notes }}">{{ m.notes }}</div>{% endif %}

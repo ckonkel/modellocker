@@ -356,3 +356,10 @@ document.addEventListener("click", (e) => {
     first.replaceWith(frag);
   });
 })();
+
+// Dismissing the "new models from publishers you watch" notice: it stays away until the number changes.
+document.querySelectorAll(".note-x").forEach((b) => b.addEventListener("click", () => {
+  const n = b.closest(".note"); if (!n) return;
+  try { localStorage.setItem("ml-disc-dismissed", n.dataset.key); } catch (_) {}
+  n.hidden = true;
+}));

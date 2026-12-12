@@ -64,3 +64,13 @@ def test_static_assets_are_fingerprinted_and_cached(lib):
     assert r.status_code == 200 and "immutable" in r.headers["cache-control"]
     font = lib["c"].get("/static/inter-bold.woff2")
     assert font.headers["cache-control"] == "public, max-age=86400"
+
+
+def test_first_frame_is_never_unstyled(lib):
+    """Firefox can paint before the stylesheet: the page stays hidden until it applies, and the inline logo and
+    wordmark carry their own size so they can never fill the screen."""
+    page = lib["c"].get("/").text
+    assert "body { visibility: hidden; }" in page
+    assert 'class="logo" width="26" height="26"' in page and 'width="103" height="12.5"' in page
+    css = lib["c"].get("/static/style.css").text
+    assert "body { visibility: visible; }" in css
