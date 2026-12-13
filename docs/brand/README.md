@@ -8,7 +8,7 @@ One page so the app, the README, social images and videos look like the same thi
 - The package, command and image are lowercase: `modellocker`.
 - Plain, calm and specific. Say what happens ("checked against the publisher's SHA-256"), not how amazing it is.
   No exclamation marks, no "AI-powered", no emoji in the product.
-- Tagline: **Download AI models once. Keep them for good.** Supporting line: *A self-hosted archive for open-weight
+- Tagline: **Download AI models once. Serve them across your network.** Supporting line: *A self-hosted archive for open-weight
   models: verified, read-only copies on your own disks, ready for Ollama, llama.cpp, Hugging Face tools and agents.*
 
 ## Logo

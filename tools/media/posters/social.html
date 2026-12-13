@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:I;src:url(Inter-Regular.ttf);font-weight:400}
+@font-face{font-family:I;src:url(Inter-ExtraBold.ttf);font-weight:800}
+*{box-sizing:border-box;margin:0}
+body{width:1280px;height:640px;overflow:hidden;font-family:I;background:#f9f9f7;color:#16171a;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.brand{display:flex;align-items:center;gap:44px}
+.brand img{width:150px;height:150px}
+.brand .wm svg{height:84px;width:auto;display:block;color:#16171a}
+p{margin-top:56px;font-size:34px;line-height:1.45;color:#5f636a;letter-spacing:-.005em}
+</style></head><body>
+<div class="brand"><img src="logo.svg"><div class="wm" id="wm"></div></div>
+<p>Download AI models once. Serve them across your network.<br>Verified, read-only copies on your own server.</p>
+<script>fetch('wordmark.svg').then(r=>r.text()).then(t=>{document.getElementById('wm').innerHTML=t;document.body.dataset.ready=1})</script>
+</body></html>

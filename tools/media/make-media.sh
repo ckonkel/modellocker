@@ -45,10 +45,11 @@ if has posters; then
   P="$W/posters"; rm -rf "$P"; mkdir -p "$P"
   cp "$M"/posters/*.html "$M"/fonts/*.ttf "$ROOT/docs/brand/logo.svg" "$ROOT/docs/brand/wordmark.svg" "$W"/*.png "$P/"
   docker run --rm -v "$ROOT":/repo "$PY" \
-    sh -c "pip install -q playwright==1.55.0 2>/dev/null; python /repo/tools/media/posters/render.py /repo/tools/media/work/posters poster fit"
+    sh -c "pip install -q playwright==1.55.0 2>/dev/null; python /repo/tools/media/posters/render.py /repo/tools/media/work/posters poster fit social"
   owner tools/media/work
   cp "$P/poster.png" "$ROOT/docs/brand/linkedin-post.png"
   cp "$P/fit.png" "$ROOT/docs/brand/linkedin-fit.png"
+  cp "$P/social.png" "$ROOT/docs/brand/social-preview.png"
 fi
 
 if has video; then

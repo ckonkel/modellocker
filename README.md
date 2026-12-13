@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>Download AI models once. Keep them for good.</b><br>
+  <b>Download AI models once. Serve them across your network.</b><br>
   A self-hosted archive for open-weight models: verified, read-only copies on your own disks, ready for Ollama,
   llama.cpp, Hugging Face tools and agents.
 </p>

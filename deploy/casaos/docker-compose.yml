@@ -45,7 +45,7 @@ x-casaos:
   title:
     en_US: ModelLocker
   tagline:
-    en_US: Download AI models once. Keep them for good.
+    en_US: Download AI models once. Serve them across your network.
   description:
     en_US: >-
       A self-hosted archive for open-weight AI models. ModelLocker downloads models from Hugging Face, Civitai,
