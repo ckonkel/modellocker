@@ -32,6 +32,7 @@ try { const r = document.documentElement, t = localStorage.getItem("ml-theme"), 
   <a class="btn add" href="/add">{{ icon('add') }}<span> Add model</span></a>
   <input type="checkbox" id="navt" class="navt" aria-label="Menu">
   <label for="navt" class="navbtn" aria-hidden="true"><span></span><span></span><span></span></label>
+  <div class="drawer"><div class="drawer-in">
   <nav>
     <a href="/" class="{{ 'on' if path == '/' or path.startswith('/model') }}">{{ icon('library') }} Library</a>
     <a href="/import" class="{{ 'on' if path.startswith('/import') }}">{{ icon('import') }} Import</a>
@@ -71,6 +72,7 @@ try { const r = document.documentElement, t = localStorage.getItem("ml-theme"), 
     <a class="ver" href="/about">ModelLocker {{ SELF.current }}</a>
     {% if AUTH_ON %}<form method="post" action="/logout"><button class="ghost small">{{ icon('lock') }} Sign out</button></form>{% endif %}
   </div>
+  </div></div>
 </aside>
 <main>
 {% block body %}{% endblock %}
