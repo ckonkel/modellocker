@@ -29,14 +29,14 @@
     </td>
     <td class="msg">{{ j.message }}{% if j.control %} <span class="pill warn">{{ j.control }} requested</span>{% endif %}
       {% if hints.get(j.id) %}<span class="plain-error">{{ hints[j.id] }}</span>{% endif %}</td>
-    <td class="sub">{{ j.updated_at[5:16] }}</td>
+    <td class="sub" title="{{ j.updated_at[:19].replace('T', ' ') }} UTC">{{ when(j.updated_at) }}</td>
     <td class="actions">
       {% if j.status in ('queued', 'running') and j.kind in ('download', 'import') %}
         <form method="post" action="/jobs/{{ j.id }}/pause"><button class="ghost small">Pause</button></form>
-        <form method="post" action="/jobs/{{ j.id }}/cancel"><button class="ghost small">Cancel</button></form>
+        <form method="post" action="/jobs/{{ j.id }}/cancel" data-confirm="Cancel this {{ j.kind }}?" data-confirm-body="What it has fetched so far is deleted. You can start it again later." data-confirm-ok="Cancel it" data-confirm-danger><button class="ghost small">Cancel</button></form>
       {% elif j.status == 'paused' %}
         <form method="post" action="/jobs/{{ j.id }}/retry"><button class="small">Resume</button></form>
-        <form method="post" action="/jobs/{{ j.id }}/cancel"><button class="ghost small">Cancel</button></form>
+        <form method="post" action="/jobs/{{ j.id }}/cancel" data-confirm="Cancel this {{ j.kind }}?" data-confirm-body="What it has fetched so far is deleted. You can start it again later." data-confirm-ok="Cancel it" data-confirm-danger><button class="ghost small">Cancel</button></form>
       {% elif j.status in ('failed', 'cancelled') %}
         <form method="post" action="/jobs/{{ j.id }}/retry"><button class="ghost small">Retry</button></form>
       {% endif %}</td>

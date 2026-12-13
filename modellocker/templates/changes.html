@@ -6,7 +6,16 @@
 {% if error %}<p class="error">Could not compare: {{ error }}</p>{% elif d %}
 <p class="lede" style="margin:.4rem 0 1rem">Your copy <code>{{ (d.local or 'none')[:12] }}</code> → upstream
   <a href="{{ d.url }}" target="_blank" rel="noreferrer noopener"><code>{{ d.upstream[:12] }}</code> ↗</a></p>
+{% if d.local == d.upstream %}
+<div class="note">You already have the newest revision. Nothing to review.</div>
+<p><a class="btn ghost" href="/model/{{ m.id }}">Back to {{ m.name }}</a></p>
+{% else %}
 <div class="note {{ 'warn' if d.weights_changed }}">{{ d.verdict }}</div>
+<form method="post" action="/model/{{ m.id }}/download" class="actions" style="margin:.2rem 0 1rem">
+  <input type="hidden" name="revision" value="{{ d.upstream.lstrip('v') if m.source == 'civitai' else d.upstream }}">
+  <button>Download this revision</button>
+  <span class="hint">{{ d.download|human }}. It is archived next to your current copy; aliases keep pointing at the old one until you move them (or a policy does).</span>
+</form>
 <div class="statusbar" style="grid-template-columns: repeat(4, 1fr)">
   <div><div class="k">Added</div><div class="v diff-add">{{ d.count.added }}</div></div>
   <div><div class="k">Changed</div><div class="v diff-chg">{{ d.count.changed }}</div></div>
@@ -27,12 +36,6 @@
   </tbody>
 </table>
 {% if d.new_upstream_files %}<p class="hint">Also upstream, outside your file selection: {% for f in d.new_upstream_files %}<code>{{ f }}</code>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
-{% if d.local != d.upstream %}
-<form method="post" action="/model/{{ m.id }}/download" class="actions" style="margin-top:1rem">
-  <input type="hidden" name="revision" value="{{ d.upstream.lstrip('v') if m.source == 'civitai' else d.upstream }}">
-  <button>Download this revision</button>
-  <span class="hint">It is archived next to your current copy. Aliases keep pointing at the old one until you move them (or a policy does).</span>
-</form>
 {% endif %}
 {% endif %}
 {% endblock %}

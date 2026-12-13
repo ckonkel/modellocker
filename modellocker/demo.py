@@ -94,6 +94,16 @@ def run(settings: Settings, verified: Path | None = None) -> str:
         conn.execute("UPDATE models SET upstream_state='update-available', upstream_sha=? WHERE id=?",
                      ("7c1e9a04b2d85f36e0a9c4b1d7f2e8a3c5b60d19", model_id(r)))
         db.event(conn, "new-revision", "hf:unsloth/gemma-4-12b-it-GGUF: new upstream 7c1e9a04b2d8", model_id(r))
+        # the review page compares with Hugging Face, which doesn't have this made-up commit: keep a canned answer
+        from . import review
+        local = conn.execute("SELECT * FROM revisions WHERE id=?", (r,)).fetchone()
+        main = conn.execute("SELECT relpath, size FROM files WHERE revision_id=? ORDER BY size DESC LIMIT 1", (r,)).fetchone()
+        rows = [review._row(main["relpath"], "changed", main["size"], main["size"] + 41_943_040),
+                review._row("chat_template.jinja", "added", None, 7_412),
+                review._row("README.md", "changed", 4_096, 5_210)]
+        canned = review._summarise(rows, local, "7c1e9a04b2d85f36e0a9c4b1d7f2e8a3c5b60d19", [],
+                                   "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF")
+        db.kv_set(conn, f"demo-review:{model_id(r)}", json.dumps(canned))
     # a model kept exactly as it is
     if (r := pick("UltraSharp")):
         conn.execute("UPDATE models SET track=0, upstream_state='ok' WHERE id=?", (model_id(r),))

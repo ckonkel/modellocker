@@ -46,7 +46,8 @@ document.querySelectorAll("[data-tabs]").forEach((group) => {
     };
     dlg.returnValue = "";
     dlg.showModal();
-    ok.focus();
+    // A destructive yes is never the default: Enter on a danger dialog cancels.
+    ("confirmDanger" in form.dataset ? dlg.querySelector('[value="cancel"]') : ok).focus();
   }, true);
 })();
 
@@ -377,4 +378,31 @@ document.addEventListener("keydown", (e) => {
   let i = all.indexOf(tab);
   i = e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length;
   e.preventDefault(); all[i].focus(); all[i].click(); all[i].scrollIntoView({ block: "nearest", inline: "nearest" });
+});
+
+// "Go back" on an error page returns to the form with what was typed still in it.
+document.querySelectorAll("[data-back]").forEach((a) => a.addEventListener("click", (e) => {
+  if (history.length > 1) { e.preventDefault(); history.back(); }
+}));
+
+// Turning scheduled pruning to Auto lets the archive delete old revisions by itself: ask once when saving.
+document.querySelectorAll('select[name="MODELLOCKER_PRUNE"]').forEach((sel) => {
+  const was = sel.value, form = sel.form;
+  sel.addEventListener("change", () => {
+    if (sel.value === "auto" && was !== "auto") {
+      form.dataset.confirm = "Let ModelLocker delete old revisions by itself?";
+      form.dataset.confirmBody = "Each prune suggestion on Storage is deleted when its grace period ends, unless you pin it. Aliased, pinned and critical models are never touched.";
+      form.dataset.confirmOk = "Turn on Auto";
+    } else {
+      delete form.dataset.confirm; delete form.dataset.confirmBody; delete form.dataset.confirmOk;
+    }
+  });
+});
+
+// The sidebar shows a fade above its pinned bottom bar while there is more of it below.
+document.querySelectorAll(".side").forEach((side) => {
+  const sync = () => side.classList.toggle("more-below", side.scrollHeight - side.clientHeight - side.scrollTop > 4);
+  side.addEventListener("scroll", sync, { passive: true });
+  addEventListener("resize", sync);
+  sync();
 });

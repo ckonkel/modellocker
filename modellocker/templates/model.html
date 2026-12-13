@@ -2,6 +2,7 @@
 {% from "_icons.html" import icon %}
 {% from "_watch.html" import watch %}
 {% block title %}{{ m.name }}{% endblock %}
+{% block head %}{% if active and active.status in ('queued', 'running') %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy>Copy</button></div>{% endmacro %}
 {% block body %}
 {% set up = upstream_url(m.source, m.repo_id) %}
@@ -20,8 +21,8 @@
       {% elif checked %}<span class="seal" title="Every file matched its SHA-256">{{ icon('shield') }} verified {{ ago(checked|min) }}</span>{% endif %}
       <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with part in RAM', 'no': 'Too big to run', 'unknown': 'Size unknown'}[fit.level] }}{% if fit.speed %} · {{ fit.speed }}{% endif %}</span></div>
     <div class="tags">
-      {% if m.status != 'active' %}<span class="pill s-{{ m.status }}">{{ m.status }}</span>{% endif %}
-      {% if m.track %}{% if m.upstream_state not in ('ok', '', None) %}<span class="pill u-{{ m.upstream_state }}">upstream: {{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
+      {% if m.status not in ('active', 'approved') %}<span class="pill s-{{ m.status }}">{{ m.status }}</span>{% endif %}
+      {% if m.track %}{% if revs and m.upstream_state not in ('ok', '', None) %}<span class="pill u-{{ m.upstream_state }}">upstream: {{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
       {% else %}<span class="pill locked">{{ icon('lock') }} Locked</span>{% endif %}
       {% for a in aliases %}<span class="tag alias">{{ a.name }}{% if a.profile != 'default' %}@{{ a.profile }}{% endif %}</span>{% endfor %}
     </div>
@@ -43,14 +44,16 @@
     </form>{% endif %}
     {% if not m.track %}
     {% elif m.upstream_state == 'update-available' %}<a class="btn" href="/model/{{ m.id }}/changes">Review update</a>
+    {% elif active %}<a class="btn ghost" href="/jobs">{{ 'Downloading…' if active.status == 'running' else ('Paused' if active.status == 'paused' else 'Waiting to download…') }}</a>
     {% elif m.source in ('hf', 'civitai', 'modelscope', 'ollama', 'url') %}
     <form method="post" action="/model/{{ m.id }}/download" class="inline">
       <button class="{{ 'ghost' if revs }}">{{ 'Get newest revision' if revs else 'Download' }}</button>
     </form>{% endif %}
-    {% if m.status == 'discovered' %}<form method="post" action="/model/{{ m.id }}/dismiss" class="inline"><button class="ghost">Dismiss</button></form>{% endif %}
+    {% if m.status == 'discovered' %}<form method="post" action="/model/{{ m.id }}/dismiss" class="inline" data-confirm="Dismiss {{ m.name }}?" data-confirm-body="It leaves Discovered and isn't suggested again." data-confirm-ok="Dismiss"><button class="ghost">Dismiss</button></form>{% endif %}
   </div>
 </div>
 
+{% if error %}<p class="error" role="alert">{{ error[:1].upper() ~ error[1:] }}.</p>{% endif %}
 <div class="mgrid">
 <div>
   {% if m.notes %}<p class="lead">{{ m.notes }}</p>{% endif %}
@@ -77,7 +80,7 @@
         <form method="post" action="/revision/{{ latest.id }}/ollama" class="inline">
           <span class="sub">Send to Ollama:</span>
           <select name="target" aria-label="Ollama server">{% for t in u.push_targets %}<option>{{ t }}</option>{% endfor %}</select>
-          <input name="name" value="{{ suggested }}" size="22" pattern="[a-zA-Z0-9][a-zA-Z0-9._\-/:]*" aria-label="Name in Ollama">
+          <input name="name" value="{{ suggested }}" size="22" pattern="[a-zA-Z0-9][a-zA-Z0-9._\-\/:]*" aria-label="Name in Ollama">
           {% if n.projector %}<label class="check small"><input type="checkbox" name="projector" value="1" checked> vision</label>{% endif %}
           <button class="ghost small">Push</button>
         </form>{% endif %}
@@ -95,7 +98,14 @@
   {% endif %}
 
   <h2>Revisions</h2>
-  {% if not revs %}<p class="empty">Not downloaded yet.</p>{% endif %}
+  {% if active %}
+  <div class="card dl-progress" role="status">
+    <div class="card-head"><span class="pill j-{{ active.status }}">{{ {'queued': 'waiting', 'running': 'downloading', 'paused': 'paused'}[active.status] }}</span>
+      <span class="sub">{% if active.status == 'running' and active.total %}{{ got|human }} of {{ active.total|human }}{% elif active.status == 'running' %}{{ got|human }} so far{% elif active.status == 'queued' %}starts when a download slot is free{% else %}resume it on Activity{% endif %}
+        · checked against the publisher's SHA-256 when it finishes · <a href="/jobs">Activity</a></span></div>
+    {% if active.status == 'running' and active.total %}<div class="meter"><div style="width: {{ [100, got / active.total * 100]|min }}%"></div></div>{% endif %}
+  </div>
+  {% elif not revs %}<p class="empty">Not downloaded yet.</p>{% endif %}
   {% for r in revs %}
   <div class="card {% if r.status != 'present' %}dim{% endif %}">
     <div class="card-head">
@@ -134,7 +144,9 @@
       {% if r.status == 'present' %}
       <form method="post" action="/alias" class="inline">
         <input type="hidden" name="revision_id" value="{{ r.id }}">
-        <input name="name" placeholder="alias, e.g. best-coding" size="18" aria-label="Alias">
+        <input name="name" placeholder="alias, e.g. best-coding" size="18" aria-label="Alias" required
+          pattern="[a-z0-9][a-z0-9._\-]{0,63}" title="lowercase letters, digits, dots, dashes, underscores">
+        <input type="hidden" name="next" value="/model/{{ m.id }}">
         <select name="profile" aria-label="For machine" title="Which machine this alias is for">
           <option value="default">default machine</option>
           {% for mc in MACHINES %}<option value="{{ mc.name }}">{{ mc.name }}</option>{% endfor %}
@@ -170,6 +182,15 @@
     <label class="wide">Description<textarea name="notes" rows="3">{{ m.notes or '' }}</textarea></label>
     <div><button>Save details</button></div>
   </form></details>
+  {% set present = revs|rejectattr('status', 'equalto', 'deleted')|list %}
+  {% if aliases %}<p class="sub danger-zone">To delete this model, first remove or move its alias{{ 'es' if aliases|length > 1 }} on <a href="/aliases">Aliases</a>.</p>
+  {% else %}
+  <form method="post" action="/model/{{ m.id }}/delete" class="danger-zone"
+    data-confirm="Delete {{ m.name }}?"
+    data-confirm-body="{% if present %}Its {{ present|length }} revision{{ 's' if present|length > 1 }} ({{ size|human }}) {{ 'are' if present|length > 1 else 'is' }} deleted from disk and the archive forgets it. {% else %}The archive forgets it. {% endif %}{% if m.upstream_state in ('removed', 'gated', 'disabled') %}It is gone upstream, so you may not be able to download it again. {% endif %}{% if backed %}Off-site copies stay in the bucket. {% endif %}This can't be undone."
+    data-confirm-ok="Delete" data-confirm-danger>
+    <button class="ghost small danger-text">Delete model…</button>
+  </form>{% endif %}
 </div>
 
 <aside>

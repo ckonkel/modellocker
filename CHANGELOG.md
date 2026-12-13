@@ -4,6 +4,44 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 `ghcr.io/spoisseroux/modellocker:<version>`, `:<major>.<minor>` and `:latest`. Upgrade notes are in
 [docs/upgrading.md](docs/upgrading.md).
 
+## Unreleased
+
+From a pre-launch audit of the first run, the workflows and the UI:
+
+- **Delete a model** from its page. A confirmation names the revisions and the size freed. It is refused while an
+  alias points at the model or a download for it is running.
+- Pasting a Hugging Face repo into Add opens its quant picker, with each file's size and fit, instead of a form
+  that would fetch the whole repo.
+- A model's page shows the download as it happens (waiting, downloading x of y, paused) and refreshes until it's
+  archived.
+- "What changed upstream" no longer contradicts itself when you already have the newest revision. That page now
+  clears the stale flag, and it has its Download button at the top. The demo's update has a canned review that
+  works offline.
+- **Machines:**
+  - "Add a machine" no longer overwrites a machine with the same name.
+  - The first real computer you add replaces the placeholder (now called `my-pc` everywhere) as the default.
+  - The welcome card links straight to describing it, and adding models comes first.
+- **Connect:**
+  - It says when only this computer can reach the archive, and how to change that.
+  - Its commands use your newest model instead of `<org>/<repo>:<quant>`.
+  - A new API key appears at the top of the page, once. A refresh can't create a second key, and key names
+    must be unique.
+- The Updates badge counts upstream news, not your own actions.
+- **Forms:** mistakes in a form come back as a page that says what to fix, never as raw JSON. The API-key and
+  alias name checks work in Chrome again.
+- **Confirmations:**
+  - These actions now ask first: removing an alias, deleting a collection, cancelling a download, dismissing a
+    discovery, and switching pruning to Auto.
+  - In dark mode the red button's text is readable.
+  - Enter cancels instead of confirming.
+- **Layout:**
+  - On a phone, the Updates table no longer runs off the screen.
+  - On short laptop screens the sidebar tightens and fades to show there's more.
+  - Filter chips wrap on desktop.
+  - Library rows put a gap between fit and speed.
+  - Activity shows readable times.
+  - The Ollama tab no longer reads like an error.
+
 ## 0.3.1
 
 - **Fix:** on the computer running ModelLocker, `ollama pull` with the command from Connect, Aliases or a model

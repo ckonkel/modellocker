@@ -16,13 +16,24 @@
   </div>
 </div>
 
+{% if new_key %}
+<div class="panel secret-panel" role="status" id="new-key" tabindex="-1">
+  <h3>New API key for {{ new_key_name }}</h3>
+  <p class="sub">Copy it now: it is stored hashed and won't be shown again.</p>
+  {{ cmd(new_key) }}
+</div>
+{% endif %}
 <div class="panel address">
   <div><span class="sub">This archive's address</span>{{ cmd(base) }}</div>
   {% if insecure %}<p class="note warn">This is plain HTTP, so Ollama needs <code>--insecure</code>. Set
     <code>MODELLOCKER_PUBLIC_URL</code> to an HTTPS address (for example <code>https://nas.your-tailnet.ts.net</code>)
     and it goes away.</p>{% endif %}
-  {% if not aliases %}<p class="sub">No aliases yet, so the commands below say <code>&lt;alias&gt;</code>.
-    <a href="/aliases">Create one</a> (like <code>best-coding</code>) and they fill in.</p>{% endif %}
+  {% if host_only %}<p class="note warn">Only this computer can reach the archive at this address. To load models on
+    your other computers, set <code>MODELLOCKER_BIND</code> and <code>MODELLOCKER_PUBLIC_URL</code>:
+    <a href="https://github.com/spoisseroux/modellocker/blob/main/docs/install.md#reaching-it-from-other-machines" target="_blank" rel="noopener">reaching it from other machines</a>.</p>{% endif %}
+  {% if not aliases %}<p class="sub">No aliases yet, so alias commands say <code>&lt;alias&gt;</code>.
+    <a href="/aliases">Create one</a> (like <code>best-coding</code>) and they fill in.{% if example %} The other
+    commands use {{ example.name }}, your newest model.{% endif %} Each model's page has its exact commands.</p>{% endif %}
 </div>
 
 <h2>Load a model</h2>
@@ -36,10 +47,10 @@
     {% if machine %}<p class="cmd-label">The alias as picked for {{ machine }}</p>
     {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/library/' ~ a ~ ':' ~ machine) }}{% endif %}
     <p class="cmd-label">Any archived GGUF model</p>
-    {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/<org>/<repo>:<quant>') }}
+    {{ cmd(example.ollama if example else 'ollama pull' ~ insecure ~ ' ' ~ host ~ '/<org>/<repo>:<quant>') }}
     <p class="cmd-label">A model archived from the Ollama library, byte for byte</p>
     {{ cmd('ollama pull' ~ insecure ~ ' ' ~ host ~ '/ollama/<name>:<tag>') }}
-    <p class="sub">Chat templates are included automatically ({{ recipes|length }} model families known; details under
+    <p class="sub">Chat templates are included automatically ({{ recipes|length }} model famil{{ 'ies' if recipes|length != 1 else 'y' }} known; details under
       Ollama recipes below).</p>
   {% endcall %}
   {% call pane('tools', 'comfyui') %}
@@ -74,7 +85,7 @@
   {% endcall %}
   {% call pane('tools', 'llamacpp') %}
     <p class="sub">Any archived GGUF model, with its vision projector if it has one:</p>
-    {{ cmd('MODEL_ENDPOINT=' ~ base ~ '/hf/ llama-server -hf <org>/<repo>:<quant>') }}
+    {{ cmd(example.llamacpp if example else 'MODEL_ENDPOINT=' ~ base ~ '/hf/ llama-server -hf <org>/<repo>:<quant>') }}
     <p class="sub">Or an alias, by its stable URL:</p>
     {{ cmd('llama-server -mu ' ~ base ~ '/dl/' ~ a) }}
   {% endcall %}
@@ -151,13 +162,7 @@
 </section>
 
 <h2 id="keys">API keys</h2>
-{% if new_key %}
-<div class="panel secret-panel" role="status">
-  <h3>New key for {{ new_key_name }}</h3>
-  <p class="sub">Copy it now: it is stored hashed and won't be shown again.</p>
-  {{ cmd(new_key) }}
-</div>
-{% endif %}
+{% if key_error %}<p class="error" role="alert">{{ key_error }}.</p>{% endif %}
 <div class="cols2">
   <div>
   {% if keys %}
@@ -179,7 +184,7 @@
   </div>
   <form method="post" action="/connect/keys" class="panel stackform keyform">
     <h3>Create a key</h3>
-    <label>Name <input name="name" required placeholder="claude-code" pattern="[A-Za-z0-9._-]{1,40}"
+    <label>Name <input name="name" required placeholder="claude-code" pattern="[A-Za-z0-9._\-]{1,40}"
       title="letters, digits, dots, dashes, underscores"></label>
     <fieldset>
       <legend>It can</legend>

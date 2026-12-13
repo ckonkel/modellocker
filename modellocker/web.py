@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import secrets
 import json
 from datetime import datetime, timedelta, timezone
 import logging
@@ -58,6 +59,8 @@ EDITABLE = ["name", "category", "publisher", "base_model", "variant", "modality"
             "active_params", "context_len", "quant", "est_memory", "engines", "limitations", "priority",
             "status", "retention_reason", "notes", "include_patterns", "eval_mode", "location"]
 log = logging.getLogger("modellocker.web")
+NEWS = ("new-revision", "license-change", "corrupt", "alias-upgrade-available", "alias-upgraded", "discovered",
+        "modellocker-update", "prune-report", "prune-skipped", "pruned", "snapshot-failed")
 
 
 
@@ -244,11 +247,13 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return await call_next(request)
 
     def render(request: Request, name: str, **ctx: Any) -> HTMLResponse:
-        unseen = conn.execute("SELECT COUNT(*) FROM events WHERE seen=0").fetchone()[0]
+        # the Updates badge counts news from upstream and from the archive's own checks, not what you just did
+        unseen = conn.execute(f"SELECT COUNT(*) FROM events WHERE seen=0 AND (kind LIKE 'upstream-%' OR kind IN "
+                              f"({','.join('?' * len(NEWS))}))", NEWS).fetchone()[0]
         running = conn.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]
         found = conn.execute("SELECT COUNT(*) FROM models WHERE status='discovered'").fetchone()[0]
         here = machinesmod.current(conn, request)
-        ctx.setdefault("RUNNER", here["name"] if here else "your PC")
+        ctx.setdefault("RUNNER", here["name"] if here else "my-pc")
         ctx.setdefault("RUNNER_SPEC", machinesmod.spec(here))
         ctx.setdefault("MACHINES", machinesmod.all_machines(conn))
         return templates.TemplateResponse(request, name, {"unseen": unseen, "running_jobs": running, "discovered_count": found,
@@ -259,11 +264,21 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     from fastapi.exceptions import RequestValidationError
     from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
     from starlette.exceptions import HTTPException as StarletteHTTPException
-    MACHINE_PATHS = ("/api/", "/v1/", "/v2/", "/hf/", "/mcp", "/files/", "/dl/", "/card/", "/comfyui/", "/visual/")
+    MACHINE_PATHS = ("/api/", "/v1/", "/v2/", "/hf/", "/mcp", "/files/", "/dl/", "/comfyui/", "/visual/")
 
     def wants_page(request: Request) -> bool:
         return (request.method == "GET" and not request.url.path.startswith(MACHINE_PATHS)
                 and "text/html" in request.headers.get("accept", ""))
+
+    def browser_form(request: Request) -> bool:
+        """A form posted from a page: it gets a page back, never raw JSON."""
+        return (request.method == "POST" and not request.url.path.startswith(MACHINE_PATHS)
+                and "text/html" in request.headers.get("accept", ""))
+
+    def problem_page(request: Request, message: str, status: int) -> HTMLResponse:
+        resp = render(request, "error.html", message=message)
+        resp.status_code = status
+        return resp
 
     @app.exception_handler(StarletteHTTPException)
     async def not_found_page(request: Request, exc: StarletteHTTPException):
@@ -271,6 +286,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             resp = render(request, "404.html")
             resp.status_code = 404
             return resp
+        if 400 <= exc.status_code < 500 and browser_form(request):
+            detail = exc.detail if isinstance(exc.detail, str) else "The form couldn't be used as sent."
+            return problem_page(request, detail, exc.status_code)
         return await http_exception_handler(request, exc)
 
     @app.exception_handler(RequestValidationError)
@@ -279,6 +297,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             resp = render(request, "404.html")
             resp.status_code = 404
             return resp
+        if browser_form(request):            # a field left empty or not a number
+            fields = sorted({str(e["loc"][-1]).replace("_", " ") for e in exc.errors() if e.get("loc")})
+            return problem_page(request, "Missing or not valid: " + (", ".join(fields) or "a field"), 422)
         return await request_validation_exception_handler(request, exc)
 
     from . import auth as authmod
@@ -375,7 +396,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, q: str = "", category: str = "", status: str = "", fit: str = "", view: str = "",
-              sort: str = "name", collection: str = ""):
+              sort: str = "name", collection: str = "", deleted: str = ""):
         view = view if view in ("cards", "rows") else request.cookies.get("ail_view", "rows")
         sql = ("SELECT m.*, (SELECT COALESCE(SUM(size),0) FROM revisions r WHERE r.model_id=m.id AND r.status!='deleted') AS size, "
                "(SELECT COUNT(*) FROM revisions r WHERE r.model_id=m.id AND r.status!='deleted') AS nrev, "
@@ -431,7 +452,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                       status=status, fit=fit, view=view, sort=sort, params=params, qs=qs, total=len(everything),
                       tops=sorted(tops.items(), key=lambda kv: -kv[1]), subcats=sorted(subcats.items()),
                       fitcount=fitcount, updates=updates, discovered=discovered, usage=prune.usage(conn, settings),
-                      coll=coll, current_query=qs())
+                      coll=coll, current_query=qs(), deleted=deleted[:200])
         resp.set_cookie("ail_view", view, max_age=365 * 86400, samesite="lax")
         return resp
 
@@ -440,6 +461,14 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         q = q.strip()
         if q and finder.looks_like_source(q):          # a link or org/name: straight to the form
             source, q = q, ""
+            try:
+                s = sources.parse(source)
+            except ValueError:
+                s = None
+            if s is not None and s.source == "hf" and not s.revision:
+                # A Hugging Face repo: the picker shows each quant with its size and fit, so a paste doesn't
+                # quietly mean "download the whole repo".
+                return back(f"/explore/{quote(s.repo_id)}")
         src = src if src in finder.SOURCES else "all"
         results, errors = [], {}
         if q:
@@ -556,7 +585,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return {"job_ids": jobs}
 
     @app.get("/model/{model_id}", response_class=HTMLResponse)
-    def model_page(request: Request, model_id: int, lock: str = ""):
+    def model_page(request: Request, model_id: int, lock: str = "", error: str = ""):
         m = model_or_404(model_id)
         revs = conn.execute("SELECT * FROM revisions WHERE model_id=? ORDER BY downloaded_at DESC", (model_id,)).fetchall()
         files = {r["id"]: conn.execute("SELECT * FROM files WHERE revision_id=? ORDER BY relpath", (r["id"],)).fetchall()
@@ -582,18 +611,29 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                 "WHERE cm.model_id=? ORDER BY c.name", (model_id,)).fetchall()
         backed = {b["revision_id"]: b["target"] for b in conn.execute(
             "SELECT b.* FROM backups b JOIN revisions r ON r.id=b.revision_id WHERE r.model_id=?", (model_id,))}
-        return render(request, "model.html", lock_note=lock, fit=fit, fit_all=fit_all, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
+        active = next((j for j in jobs if j["status"] in ("queued", "running", "paused") and j["kind"] == "download"), None)
+        got = 0
+        if active is not None and active["status"] == "running" and active["staging"] and Path(active["staging"]).exists():
+            got = fetch.tree_size(Path(active["staging"]))
+        return render(request, "model.html", lock_note=lock, error=error, active=active, got=got, fit=fit, fit_all=fit_all, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
                       size=size, backed=backed, in_colls=in_colls,
                       ollama_targets=settings.ollama_targets, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs)
 
     @app.get("/model/{model_id}/changes", response_class=HTMLResponse)
     def model_changes(request: Request, model_id: int, revision: str = ""):
         m = model_or_404(model_id)
+        canned = db.kv_get(conn, f"demo-review:{model_id}")       # the demo library's made-up update
         try:
-            d = reviewmod.diff(settings, conn, m, api_factory(), http_factory(), revision)
+            if canned and m["upstream_state"] == "update-available" and not revision:
+                d = json.loads(canned)
+            else:
+                d = reviewmod.diff(settings, conn, m, api_factory(), http_factory(), revision)
             error = ""
         except Exception as exc:  # noqa: BLE001 - shown to the user
             d, error = None, f"{exc.__class__.__name__}: {exc}"
+        if d and d["local"] == d["upstream"] and m["upstream_state"] == "update-available":
+            # the flag was stale (the newest revision is already here): clear it so Updates stops offering it
+            conn.execute("UPDATE models SET upstream_state='ok' WHERE id=?", (model_id,))
         return render(request, "changes.html", m=m, d=d, error=error)
 
     @app.post("/model/{model_id}/edit")
@@ -650,6 +690,16 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         conn.execute("DELETE FROM models WHERE id=?", (model_id,))
         return back("/discovered")
 
+    @app.post("/model/{model_id}/delete")
+    def delete_model(model_id: int):
+        model_or_404(model_id)
+        try:
+            gone = prune.delete_model(settings, conn, model_id)
+        except fetch.FetchError as exc:
+            return back(f"/model/{model_id}?error={quote(str(exc))}")
+        db.write_manifest(conn, settings.root)
+        return back("/?" + urlencode({"deleted": f"{gone['name']} deleted, {human(gone['freed'])} freed"}))
+
     @app.post("/revision/{rev_id}/verify")
     def verify(rev_id: int):
         rev = conn.execute("SELECT * FROM revisions WHERE id=?", (rev_id,)).fetchone()
@@ -705,8 +755,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         elif profile != "default" and machinesmod.by_name(conn, profile) is None:
             problem = f"no machine called {profile}: add it on the Machines page first"
         if problem:
-            if next == "/aliases":
-                return back(f"/aliases?error={quote(problem)}")
+            if next == "/aliases" or re.fullmatch(r"/model/\d+", next):
+                return back(f"{next}?error={quote(problem)}")
             raise HTTPException(400, problem)
         conn.execute("INSERT INTO aliases(name, profile, revision_id, updated_at) VALUES (?,?,?,?) "
                      "ON CONFLICT(name, profile) DO UPDATE SET revision_id=excluded.revision_id, updated_at=excluded.updated_at",
@@ -818,11 +868,13 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                 manifest, notes = registrymod.manifest_for(conn, settings.rev_dir(rev), rev, main, proj)
                 if m["source"] == "ollama":
                     notes = {**notes, "recipe": "the original Ollama library", "architecture": "this model"}
-                chat = (f"chat setup: {notes['recipe']} recipe for {notes['architecture']}" if notes["recipe"] else
-                        f"No Ollama recipe for {notes['architecture'] or 'this architecture'} yet: it runs with Ollama's "
-                        "default template. Push it to an Ollama once (push_to_ollama) and the archive learns one.")
+                chat = (f"Chat template: the {notes['recipe']} recipe for {notes['architecture']}." if notes["recipe"] else
+                        "Runs with Ollama's default chat template.")
                 use["ollama"] = {"command": f"ollama pull{insecure} {ref}", "notes": chat,
                                  "push_targets": list(settings.ollama_targets)}
+                if not notes["recipe"]:          # for agents: how the archive learns a template for this architecture
+                    use["ollama"]["recipe_hint"] = (f"No Ollama recipe for {notes['architecture'] or 'this architecture'} "
+                                                    "yet. Push it to an Ollama once (push_to_ollama) and the archive learns one.")
         elif hf_shaped and main and main.endswith(".safetensors") and category.startswith("llm"):
             use["vllm"] = {"command": f"HF_ENDPOINT={hf} vllm serve {repo}{rev_flag}", "notes": ""}
             use["transformers"] = {"command": f"HF_ENDPOINT={hf} python -c \"from transformers import AutoModelForCausalLM; "
@@ -858,8 +910,26 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return f"{settings.host_library}/{rel.as_posix()}"
 
     @app.get("/connect", response_class=HTMLResponse)
-    def connect_page(request: Request, new_key: str = "", new_key_name: str = "", source_msg: str = ""):
+    def connect_page(request: Request, shown: str = "", key_error: str = "", source_msg: str = ""):
         base = base_url(request)
+        new_key = new_key_name = ""
+        if re.fullmatch(r"[A-Za-z0-9_-]{16,64}", shown):           # a key just created: shown once, then forgotten
+            got = db.kv_get(conn, f"newkey:{shown}")
+            conn.execute("DELETE FROM kv WHERE k=?", (f"newkey:{shown}",))
+            if got:
+                new_key_name, new_key = json.loads(got)
+        example = None                   # the newest archived GGUF, so the commands below run as they are
+        for row in conn.execute("SELECT m.repo_id FROM models m JOIN revisions r ON r.model_id=m.id "
+                                "WHERE r.status='present' AND m.source='hf' ORDER BY r.downloaded_at DESC, r.id DESC LIMIT 20"):
+            try:
+                u = use_info(base, row["repo_id"])
+            except LookupError:
+                continue
+            if "ollama" in u["use"] and "llama.cpp" in u["use"]:
+                example = {"name": u["model"], "ollama": u["use"]["ollama"]["command"],
+                           "llamacpp": u["use"]["llama.cpp"]["command"]}
+                break
+        host_only = (urlparse(base).hostname or "") in ("localhost", "127.0.0.1", "::1")
         keys = conn.execute("SELECT * FROM api_keys ORDER BY revoked_at IS NOT NULL, id DESC").fetchall()
         log = conn.execute("SELECT l.*, k.name AS key FROM api_log l LEFT JOIN api_keys k ON k.id=l.key_id "
                            "ORDER BY l.id DESC LIMIT 25").fetchall()
@@ -878,6 +948,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                       insecure=" --insecure" if base.startswith("http://") else "", keys=keys, log=log,
                       recipes=sorted(learned.values(), key=lambda r: r["architecture"]), anon=settings.anon_scopes,
                       ollama_targets=list(settings.ollama_targets), new_key=new_key, new_key_name=new_key_name,
+                      key_error=key_error, example=example, host_only=host_only,
                       comfy=comfy_context(base), sources=sourcekeys.status(conn, settings), source_msg=source_msg,
                       runner_machines=[r for r in machinesmod.all_machines(conn) if r["runner_url"]])
 
@@ -933,13 +1004,24 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     async def connect_create_key(request: Request):
         form = await request.form()
         name = str(form.get("name") or "").strip()
+        scopes = [str(s) for s in form.getlist("scopes")]
+        problem = ""
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", name):
-            raise HTTPException(400, "key name: letters, digits, . _ - (max 40)")
+            problem = "Key names use letters, digits, dots, dashes and underscores (up to 40)"
+        elif conn.execute("SELECT 1 FROM api_keys WHERE name=? AND revoked_at IS NULL", (name,)).fetchone():
+            problem = f"There is already a key called {name}: pick another name, or revoke that one first"
+        elif not scopes:
+            problem = "Tick at least one thing the key can do"
+        if problem:
+            return back(f"/connect?key_error={quote(problem)}#keys")
         try:
-            key = agentmod.create_key(conn, name, [str(s) for s in form.getlist("scopes")])
+            key = agentmod.create_key(conn, name, scopes)
         except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
-        return connect_page(request, new_key=key, new_key_name=name)   # shown once, never in a URL
+            return back(f"/connect?key_error={quote(str(exc))}#keys")
+        # The key never goes in a URL: a one-time ticket does, so a refresh can't make a second key.
+        ticket = secrets.token_urlsafe(18)
+        db.kv_set(conn, f"newkey:{ticket}", json.dumps([name, key]))
+        return back(f"/connect?shown={ticket}")
 
     @app.post("/connect/keys/{key_id}/revoke")
     def connect_revoke_key(key_id: int):
@@ -1161,18 +1243,29 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         names, mems = form.getlist("gpu_name"), form.getlist("gpu_vram")
         gpus = [{"name": n, "vram_gb": v} for n, v in zip(names, mems)]
         unified = bool(form.get("unified"))
+        rename_from = str(form.get("rename_from") or "")
+        new_name = str(form.get("name") or "").strip().lower()
+        if not rename_from and machinesmod.by_name(conn, new_name):     # "Add a machine" never overwrites one
+            return back(f"/machines?error={quote(f'there is already a machine called {new_name}: use its Edit button to change it')}")
+        placeholder_only = all(r["source"] == "settings" for r in machinesmod.all_machines(conn))
         try:
             if unified:
                 ram = float(form.get("ram_gb") or 0)
                 gpus = [{"name": (names[0] if names else "") or "Apple silicon", "vram_gb": round(ram * 0.75, 1)}]
             machinesmod.save(conn, str(form.get("name") or ""), 0, form.get("ram_gb") or 0, unified=unified,
-                             rename_from=str(form.get("rename_from") or ""), gpus=gpus,
+                             rename_from=rename_from, gpus=gpus,
                              ram_kind=str(form.get("ram_kind") or ""), local=bool(form.get("local")),
                              runner_url=str(form.get("runner_url") or ""))
         except ValueError as exc:
             return back(f"/machines?error={quote(str(exc))}")
+        resp = back("/machines")
+        saved = machinesmod.by_name(conn, new_name)
+        if placeholder_only and not rename_from and saved is not None:
+            # the first real computer replaces the made-up one as the default, and this browser shows its fit marks
+            machinesmod.set_default(conn, saved["name"])
+            resp.set_cookie(machinesmod.COOKIE, saved["name"], max_age=365 * 86400, samesite="lax")
         db.write_manifest(conn, settings.root)
-        return back("/machines")
+        return resp
 
     @app.post("/machines/default")
     def machines_default(name: str = Form(...)):

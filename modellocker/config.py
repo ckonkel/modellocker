@@ -145,7 +145,7 @@ class Settings:
     maintenance_hours: tuple[int, int] | None = None   # (start, end) local hours for re-hashing, pruning, snapshots
     evals: str = "published"              # default eval mode; a model can override it
     accent: str = "graphite"              # default accent; each browser can pick its own
-    runner_name: str = "your PC"          # the machine models are meant to run on
+    runner_name: str = "my-pc"          # the machine models are meant to run on
     runner_vram_gb: float = 12.8
     runner_ram_gb: float = 64.0
     ollama_targets: dict[str, str] = field(default_factory=dict)   # name -> Ollama base URL
@@ -199,7 +199,7 @@ class Settings:
             starter_list=Path(os.environ["MODELLOCKER_STARTER_LIST"]) if os.environ.get("MODELLOCKER_STARTER_LIST") else STARTER_LIST,
             evals=_choice("MODELLOCKER_EVALS", EVAL_MODES, "published"),
             accent=_choice("MODELLOCKER_ACCENT", ACCENTS, "graphite"),
-            runner_name=os.environ.get("MODELLOCKER_RUNNER_NAME", "").strip() or "your PC",
+            runner_name=os.environ.get("MODELLOCKER_RUNNER_NAME", "").strip() or "my-pc",
             runner_vram_gb=_float("MODELLOCKER_RUNNER_VRAM_GB", 12),
             runner_ram_gb=_float("MODELLOCKER_RUNNER_RAM_GB", 64.0),
             ollama_targets=_ollama(os.environ.get("MODELLOCKER_OLLAMA", "")),

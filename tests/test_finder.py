@@ -63,8 +63,10 @@ def test_search_every_source(tmp_path):
     assert "Qwen3-8B-GGUF" in page and "ms%3AQwen/Qwen3-8B-GGUF" in page
     only = c.get("/api/search?q=qwen3&src=civitai").json()
     assert [r["source"] for r in only["results"]] == ["civitai"] and only["results"][0]["category"] == "image/checkpoints"
-    # pasting a link skips the search and fills the form
-    form = c.get("/add?q=Qwen/Qwen3-8B-GGUF").text
+    # pasting a Hugging Face repo skips the search and opens its quant picker; other links fill the form
+    r = c.get("/add?q=Qwen/Qwen3-8B-GGUF", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/explore/Qwen/Qwen3-8B-GGUF"
+    form = c.get("/add?source=Qwen/Qwen3-8B-GGUF").text
     assert 'name="source" value="Qwen/Qwen3-8B-GGUF"' in form and "<option selected>llm/general" in form
 
 

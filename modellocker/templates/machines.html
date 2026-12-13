@@ -52,7 +52,7 @@
       {% if mc.name != RUNNER %}<a class="btn ghost small" href="/machines/use?name={{ mc.name|urlencode }}&next=/">Show fit for it</a>{% endif %}
       {% if not mc.is_default %}<form method="post" action="/machines/default" class="inline"><input type="hidden" name="name" value="{{ mc.name }}"><button class="ghost small">Make default</button></form>{% endif %}
       <a class="btn ghost small" href="/machines?edit={{ mc.name|urlencode }}#edit">Edit</a>
-      {% if rows|length > 1 %}<form method="post" action="/machines/delete" class="inline" data-confirm="Remove {{ mc.name }}?" data-confirm-body="Its fit marks and per-machine aliases go with it. Models stay in the library." data-confirm-ok="Remove" data-confirm-danger><input type="hidden" name="name" value="{{ mc.name }}"><button class="ghost small">Remove</button></form>{% endif %}
+      {% if rows|length > 1 %}<form method="post" action="/machines/delete" class="inline" data-confirm="Remove {{ mc.name }}?" data-confirm-body="Its fit marks go with it. Models stay in the library. Aliases set for this machine must be removed first." data-confirm-ok="Remove" data-confirm-danger><input type="hidden" name="name" value="{{ mc.name }}"><button class="ghost small">Remove</button></form>{% endif %}
     </div>
   </section>
 {% endfor %}

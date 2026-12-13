@@ -57,3 +57,42 @@ def delete_revision(settings: Settings, conn: sqlite3.Connection, revision_id: i
     conn.execute("UPDATE revisions SET status='deleted' WHERE id=?", (revision_id,))
     db.event(conn, "deleted", f"{rev['key']}@{rev['revision']} ({rev['size'] / 1e9:.2f} GB freed)", rev["model_id"])
     return "deleted"
+
+
+def delete_model(settings: Settings, conn: sqlite3.Connection, model_id: int) -> dict:
+    """Remove a model and every copy of it: its folders, revisions and registry rows. Refuses while an alias points at
+    it (tools pulling the alias would break) or a job for it is queued or running. Returns what was freed."""
+    m = conn.execute("SELECT * FROM models WHERE id=?", (model_id,)).fetchone()
+    if m is None:
+        raise FetchError("model not found")
+    names = [r[0] for r in conn.execute(
+        "SELECT a.name || CASE WHEN a.profile='default' THEN '' ELSE '@' || a.profile END FROM aliases a "
+        "JOIN revisions r ON r.id=a.revision_id WHERE r.model_id=? ORDER BY a.name", (model_id,))]
+    if names:
+        raise FetchError(f"aliases still point at it ({', '.join(names)}): remove or move them on Aliases first")
+    if conn.execute("SELECT 1 FROM jobs WHERE model_id=? AND status IN ('queued','running')", (model_id,)).fetchone():
+        raise FetchError("a job for it is queued or running: cancel it on Activity first")
+    revs = conn.execute("SELECT * FROM revisions WHERE model_id=?", (model_id,)).fetchall()
+    freed = 0
+    for rev in revs:
+        if rev["status"] == "deleted":
+            continue
+        path = settings.rev_dir(rev).resolve()
+        if settings.loc_root(rev["location"]).resolve() not in path.parents:
+            raise FetchError("revision path escapes the library root")
+        if path.exists():
+            make_writable(path)
+            shutil.rmtree(path)
+        freed += rev["size"] or 0
+    ids = [r["id"] for r in revs]
+    marks = ",".join("?" * len(ids))
+    if ids:
+        for table in ("files", "prune_plan", "backups"):
+            conn.execute(f"DELETE FROM {table} WHERE revision_id IN ({marks})", ids)
+        conn.execute(f"DELETE FROM revisions WHERE id IN ({marks})", ids)
+    conn.execute("DELETE FROM jobs WHERE model_id=?", (model_id,))
+    conn.execute("UPDATE events SET model_id=NULL WHERE model_id=?", (model_id,))
+    conn.execute("DELETE FROM models WHERE id=?", (model_id,))
+    db.kv_set(conn, f"dismissed:{m['key']}", db.now())          # a watched publisher doesn't bring it back
+    db.event(conn, "deleted", f"{m['key']} removed ({freed / 1e9:.2f} GB freed)")
+    return {"name": m["name"], "freed": freed}

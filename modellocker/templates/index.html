@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% block body %}
+{% if deleted %}<p class="note" role="status" data-toast="{{ deleted }}">{{ deleted }}</p>{% endif %}
 <div class="page-head">
   <div>
     {% if coll %}<div class="crumbs"><a href="/">Library</a> / collection</div>
@@ -126,7 +127,7 @@
     <label>Notes <textarea name="notes" rows="3">{{ coll.notes }}</textarea></label>
     <div class="actions"><button class="small">Save</button></div>
   </form>
-  <form method="post" action="/collections/{{ coll.slug }}/delete" class="inline" style="margin-top:.6rem"><button class="danger small">Delete collection</button> <span class="hint">The models stay in the library.</span></form>
+  <form method="post" action="/collections/{{ coll.slug }}/delete" class="inline" style="margin-top:.6rem" data-confirm="Delete the collection {{ coll.name }}?" data-confirm-body="The models stay in the library; only the grouping goes." data-confirm-ok="Delete" data-confirm-danger><button class="danger small">Delete collection</button> <span class="hint">The models stay in the library.</span></form>
 </details>
 {% endif %}
 {% endif %}

@@ -83,7 +83,7 @@
       </div>
       <div class="actions">
         {% if p and p.previous_revision_id %}<form method="post" action="/alias/rollback" class="inline"><input type="hidden" name="name" value="{{ a.name }}"><input type="hidden" name="profile" value="{{ a.profile }}"><button class="ghost small">Roll back</button></form>{% endif %}
-        <form method="post" action="/alias/delete" class="inline"><input type="hidden" name="name" value="{{ a.name }}"><input type="hidden" name="profile" value="{{ a.profile }}"><button class="ghost small">Remove</button></form>
+        <form method="post" action="/alias/delete" class="inline" data-confirm="Remove the alias {{ a.name }}{% if a.profile != 'default' %}@{{ a.profile }}{% endif %}?" data-confirm-body="Tools that pull {{ a.name }} stop finding it. The model stays in the library." data-confirm-ok="Remove" data-confirm-danger><input type="hidden" name="name" value="{{ a.name }}"><input type="hidden" name="profile" value="{{ a.profile }}"><button class="ghost small">Remove</button></form>
       </div>
     </div>
     {% endfor %}

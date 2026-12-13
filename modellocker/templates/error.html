@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}That didn't work{% endblock %}
+{% block body %}
+<div class="page-head"><div>
+  <h1>That didn't work</h1>
+  <p class="error" role="alert">{{ message[:1].upper() ~ message[1:] }}{{ '' if message.endswith('.') else '.' }}</p>
+  <p class="lede">Nothing was changed. Go back, fix it and try again.</p>
+</div></div>
+<div class="actions"><a class="btn" href="{{ request.headers.get('referer') or '/' }}" data-back>Go back</a><a class="btn ghost" href="/">Library</a></div>
+{% endblock %}
