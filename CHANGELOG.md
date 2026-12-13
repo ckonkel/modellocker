@@ -20,6 +20,9 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 - **Update available** badges on library cards and model pages, with **Update**, **Review changes** and **Skip this
   version** on the model page and under Updates. A skipped version is never offered again on any source; a newer
   one is. A failed update says why on the model page, with **Try again**.
+- Switching a model off Don't update checks it right away ("Checking for a new version now…"), so a newer version
+  shows up, or downloads on Auto-update, without waiting for the weekly check. Agents' `lock_model` and
+  `set_auto_update` do the same.
 - A spinner in the corner of a card while its model downloads or updates; the library refreshes when that changes,
   never while you're typing or a dialog is open.
 - Upstream changes: a renamed Hugging Face repo is noted and holds Auto-update until you look (Hugging Face keeps

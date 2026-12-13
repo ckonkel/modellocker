@@ -28,7 +28,8 @@ Each model page has an **Updates** panel with three choices (the add forms offer
   **Skip this version** to stay on what you have: that revision isn't offered again, a newer one is. Picking
   Auto-update clears skips.
 - **Don't update**: keep it exactly as downloaded, a known-good build, a version a project depends on. It isn't
-  checked upstream, never listed under **Updates**, and shows a lock in the library.
+  checked upstream, never listed under **Updates**, and shows a lock in the library. Switching it to Ask me or
+  Auto-update checks that model right away instead of waiting for the next scheduled check.
 
 While a model downloads or updates, its card shows a spinner in the corner and the version you have keeps working.
 

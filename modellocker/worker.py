@@ -240,6 +240,8 @@ class Worker(threading.Thread):
                     continue
                 if self.push_lane or self.index != 0:
                     pass
+                elif watch.run_requested(self.settings, conn, api, http):
+                    db.write_manifest(conn, self.settings.root)            # one model, right after Don't update
                 elif self.watch_now.is_set() or watch_due(conn, self.settings.watch_interval_hours):
                     self.watch_now.clear()
                     report = watch.run_all(self.settings, conn, api, http)

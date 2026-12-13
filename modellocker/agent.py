@@ -428,6 +428,10 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
             conn.execute("UPDATE models SET upstream_state='ok' WHERE id=? AND upstream_state IN "
                          "('update-available','check-failed')", (m["id"],))
         db.event(conn, "locked" if locked else "unlocked", m["key"], m["id"])
+        if not locked and not m["track"]:
+            from . import watch
+            watch.request_check(conn, m["id"])                 # checked right away, not at the next weekly check
+            return {"model": m["repo_id"], "locked": False, "checking": True}
         return {"model": m["repo_id"], "locked": locked}
     if name == "skip_update":
         from . import watch
@@ -453,7 +457,10 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
         conn.execute("UPDATE models SET auto_update=?, track=CASE WHEN ? THEN 1 ELSE track END WHERE id=?",
                      (int(on), int(on), m["id"]))
         db.event(conn, "auto-update-on" if on else "auto-update-off", m["key"], m["id"])
-        return {"model": m["repo_id"], "auto_update": on, "locked": bool(not on and not m["track"])}
+        if on and not m["track"]:
+            watch.request_check(conn, m["id"])
+        return {"model": m["repo_id"], "auto_update": on, "locked": bool(not on and not m["track"]),
+                "checking": bool(on and not m["track"])}
     if name == "download_model":
         m = _model(ctx, args.get("model"))
         return {"job_id": ctx.queue("download", m["id"], str(args.get("revision") or "").strip()), "model": m["repo_id"]}

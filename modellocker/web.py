@@ -673,12 +673,14 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         newest_rev = max((r["downloaded_at"] or "" for r in revs if r["status"] == "present"), default="")
         last_failed = (dict(last_dl, hint=explain(last_dl["message"])) if last_dl is not None and
                        last_dl["status"] == "failed" and (last_dl["updated_at"] or "") >= newest_rev else None)
+        is_checking = watchmod.checking(conn, model_id) and m["track"]
         auto_note = (watchmod.why_not_auto(conn, settings, m) if m["auto_update"] and m["track"]
                      and m["upstream_state"] == "update-available" else "")
         renamed = db.kv_get(conn, f"renamed:{model_id}") or ""
         return render(request, "model.html", lock_note=lock, error=error, active=active, got=got, finishing=finishing, fit=fit, fit_all=fit_all, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
                       check_error=check_error, renamed=renamed, skipped=watchmod.skipped(conn, model_id),
                       offered=watchmod.offered(conn, m), last_failed=last_failed, auto_note=auto_note,
+                      checking=is_checking,
                       size=size, backed=backed, in_colls=in_colls,
                       ollama_targets=settings.ollama_targets, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs)
 
@@ -749,6 +751,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         else:
             if not m["track"]:
                 set_lock(m, False)
+                if m["source"] in ("hf", "civitai", "modelscope", "ollama", "url"):
+                    watchmod.request_check(conn, model_id)               # don't wait a week to find out
             conn.execute("UPDATE models SET auto_update=? WHERE id=?", (int(mode == "auto"), model_id))
             if mode == "auto":
                 db.kv_set(conn, f"skipped:{model_id}", "")           # Auto-update means: take what comes

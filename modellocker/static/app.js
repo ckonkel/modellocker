@@ -442,7 +442,8 @@ document.querySelectorAll("form.updates-form").forEach((form) => {
       form.dataset.confirmCancelDefault = "";
     } else if (was === "locked") {
       form.dataset.confirm = `Check ${name} for updates again?`;
-      form.dataset.confirmBody = "New versions will be listed under Updates, with an Update available badge, for you to decide.";
+      form.dataset.confirmBody = "ModelLocker checks it right away, then at every scheduled check. " +
+        "A new version shows an Update available badge here and under Updates, for you to decide.";
       form.dataset.confirmOk = "Check for updates";
     }
     if (pointer) form.requestSubmit();

@@ -300,3 +300,31 @@ def test_a_rename_holds_auto_update_and_old_style_ids_are_not_renames(env):
     api.repos["gpt2"].renamed_to = "openai-community/gpt2"
     watch.run_all(s, conn, api, None)
     assert db.kv_get(conn, f"renamed:{mid}") == ""
+
+
+def test_switching_off_dont_update_checks_that_model_right_away(client):
+    c, s, conn, api = client
+    mid = archive(s, conn, api)
+    c.post(f"/model/{mid}/updates", data={"mode": "locked"}, headers=H)
+    api.repos["org/Model-GGUF"] = FakeRepo(GGUF_REPO, sha="b" * 40)        # a new version while it was locked
+    assert state(conn, mid) == "ok"
+    r = c.post(f"/model/{mid}/updates", data={"mode": "ask"}, headers=H, follow_redirects=False)
+    page = c.get(r.headers["location"]).text
+    assert watch.checking(conn, mid) and "Checking for a new version now" in page and 'name="ml-refresh"' in page
+    assert watch.run_requested(s, conn, api, None) and not watch.run_requested(s, conn, api, None)
+    assert state(conn, mid) == "update-available" and not watch.checking(conn, mid)
+    page = c.get(r.headers["location"]).text
+    assert "Update available" in page and "Checking for a new version" not in page
+    c.post(f"/model/{mid}/updates", data={"mode": "ask"}, headers=H)       # already on Ask me: nothing new to check
+    assert not watch.checking(conn, mid)
+
+
+def test_turning_on_auto_update_from_dont_update_checks_and_queues_it(client):
+    c, s, conn, api = client
+    mid = archive(s, conn, api)
+    c.post(f"/model/{mid}/updates", data={"mode": "locked"}, headers=H)
+    api.repos["org/Model-GGUF"] = FakeRepo(GGUF_REPO, sha="b" * 40)
+    c.post(f"/model/{mid}/updates", data={"mode": "auto"}, headers=H)
+    assert watch.run_requested(s, conn, api, None)
+    assert conn.execute("SELECT COUNT(*) FROM jobs WHERE model_id=? AND kind='download' AND status='queued'",
+                        (mid,)).fetchone()[0] == 1

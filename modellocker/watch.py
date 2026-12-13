@@ -202,7 +202,7 @@ def hold_key(model_id: int) -> str:
 
 
 def auto_update(settings: Settings, conn: sqlite3.Connection, api: Any, http: Any,
-                license_changed: dict[int, str] | None = None) -> dict[str, list[str]]:
+                license_changed: dict[int, str] | None = None, only: int | None = None) -> dict[str, list[str]]:
     """Queue downloads for models set to download new versions automatically.
 
     * Only Hugging Face, Civitai and ModelScope, and only models with a copy already archived.
@@ -222,10 +222,11 @@ def auto_update(settings: Settings, conn: sqlite3.Connection, api: Any, http: An
                      "automatically until you review it and download an update yourself.", mid)
             out["auto-update-skipped"].append(m["key"])
     marks = ",".join("?" * len(AUTO_SOURCES))
+    one = " AND m.id=?" if only is not None else ""
     for m in conn.execute(f"SELECT * FROM models m WHERE auto_update=1 AND track=1 AND status!='discovered' "
                           f"AND upstream_state='update-available' AND source IN ({marks}) AND EXISTS "
-                          "(SELECT 1 FROM revisions r WHERE r.model_id=m.id AND r.status='present')",
-                          AUTO_SOURCES).fetchall():
+                          f"(SELECT 1 FROM revisions r WHERE r.model_id=m.id AND r.status='present'){one}",
+                          AUTO_SOURCES + ((only,) if only is not None else ())).fetchall():
         if db.kv_get(conn, hold_key(m["id"])):
             continue
         upstream = m["upstream_sha"] or ""
@@ -265,18 +266,52 @@ def auto_update(settings: Settings, conn: sqlite3.Connection, api: Any, http: An
     return out
 
 
+def check_model(settings: Settings, conn: sqlite3.Connection, m: sqlite3.Row, api: Any, http: Any) -> str | None:
+    """Check one model upstream; None for imported files, which have no upstream."""
+    if m["source"] == "hf":
+        return check_hf_model(settings, conn, m, api)
+    if m["source"] == "civitai":
+        return check_civitai_model(conn, m, http)
+    if m["source"] in providers.CHECKERS:
+        return check_other(conn, m, http)
+    return None
+
+
+def request_check(conn: sqlite3.Connection, model_id: int) -> None:
+    """Ask the worker to check this one model as soon as it's free (after Don't update is switched off)."""
+    db.kv_set(conn, f"check-now:{model_id}", db.now())
+
+
+def checking(conn: sqlite3.Connection, model_id: int) -> bool:
+    return bool(db.kv_get(conn, f"check-now:{model_id}"))
+
+
+def run_requested(settings: Settings, conn: sqlite3.Connection, api: Any, http: Any) -> bool:
+    """Check one model someone asked about; False when none is waiting."""
+    row = conn.execute("SELECT k FROM kv WHERE k LIKE 'check-now:%' AND v!='' ORDER BY v LIMIT 1").fetchone()
+    if row is None:
+        return False
+    mid = int(row["k"].split(":", 1)[1])
+    db.kv_set(conn, row["k"], "")
+    m = conn.execute("SELECT * FROM models WHERE id=? AND track=1 AND status!='discovered'", (mid,)).fetchone()
+    if m is None:
+        return True
+    lic = m["upstream_license"]
+    check_model(settings, conn, m, api, http)
+    now = conn.execute("SELECT upstream_license FROM models WHERE id=?", (mid,)).fetchone()["upstream_license"]
+    changed = {mid: f"{lic} -> {now}"} if lic and now and now != lic else {}
+    auto_update(settings, conn, api, http, changed, only=mid)
+    return True
+
+
 def run_all(settings: Settings, conn: sqlite3.Connection, api: Any, http: Any) -> dict:
     summary: dict[str, list[str]] = {}
     before = {r["id"]: r["upstream_license"] for r in conn.execute("SELECT id, upstream_license FROM models")}
     for m in conn.execute("SELECT * FROM models WHERE track=1 AND status!='discovered'").fetchall():
-        if m["source"] == "hf":
-            state = check_hf_model(settings, conn, m, api)
-        elif m["source"] == "civitai":
-            state = check_civitai_model(conn, m, http)
-        elif m["source"] in providers.CHECKERS:
-            state = check_other(conn, m, http)
-        else:
+        state = check_model(settings, conn, m, api, http)
+        if state is None:
             continue                                   # imported files have no upstream to check
+        db.kv_set(conn, f"check-now:{m['id']}", "")
         summary.setdefault(state, []).append(m["key"])
     changed = {r["id"]: f"{before[r['id']]} -> {r['upstream_license']}" for r in conn.execute(
                "SELECT id, upstream_license FROM models")

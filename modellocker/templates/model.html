@@ -2,7 +2,7 @@
 {% from "_icons.html" import icon %}
 {% from "_watch.html" import watch %}
 {% block title %}{{ m.name }}{% endblock %}
-{% block head %}{% if active and active.status in ('queued', 'running') %}<meta name="ml-refresh" content="5">{% endif %}{% endblock %}
+{% block head %}{% if checking %}<meta name="ml-refresh" content="3">{% elif active and active.status in ('queued', 'running') %}<meta name="ml-refresh" content="5">{% endif %}{% endblock %}
 {% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy>Copy</button></div>{% endmacro %}
 {% block body %}
 {% set up = upstream_url(m.source, m.repo_id) %}
