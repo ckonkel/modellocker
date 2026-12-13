@@ -4,6 +4,14 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 `ghcr.io/spoisseroux/modellocker:<version>`, `:<major>.<minor>` and `:latest`. Upgrade notes are in
 [docs/upgrading.md](docs/upgrading.md).
 
+## 0.3.1
+
+- **Fix:** on the computer running ModelLocker, `ollama pull` with the command from Connect, Aliases or a model
+  page stopped partway through. Ollama tries IPv6 for `localhost` and doesn't fall back when fetching the model
+  file, while the default install listens on 127.0.0.1 only. Commands now name `127.0.0.1` when you browse at
+  `localhost`.
+- New tagline: *Download AI models once. Serve them across your network.* The README examples use an HTTPS address.
+
 ## 0.3.0
 
 - **Connect leads with loading a model.** The archive's address comes first (with a nudge to HTTPS when it's plain
