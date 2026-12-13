@@ -58,8 +58,8 @@
 {% endfor %}
 </div>
 
-<section class="panel how-fit">
-  <h3>How fit and speed are worked out</h3>
+<details class="panel how-fit">
+  <summary><h3>How fit and speed are worked out</h3></summary>
   <div class="how3">
     <div><span class="pill fit-badge fit-gpu">Full speed</span>
       <p>The whole model fits in GPU memory. <b>Language models split across all your GPUs</b>, the way Ollama,
@@ -72,7 +72,7 @@
         on each GPU and for the part in RAM. Mixture-of-experts models only read their active experts. A rough
         guide, not a benchmark: name the exact card so its bandwidth is known.</p></div>
   </div>
-</section>
+</details>
 
 <div class="cols2">
   {% set e = (rows|selectattr('name', 'equalto', edit)|list|first) if edit else none %}

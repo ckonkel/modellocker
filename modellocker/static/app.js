@@ -144,6 +144,8 @@ document.querySelectorAll("[data-accent-switch]").forEach((group) => {
     const b = e.target.closest("button[data-accent-set]");
     if (!b) return;
     const v = b.dataset.accentSet;
+    root.classList.add("accent-anim"); clearTimeout(group._anim);
+    group._anim = setTimeout(() => root.classList.remove("accent-anim"), 450);
     if (v === "custom") {
       setHue(savedHue());
       if (picker) picker.color = { h: savedHue(), s: 100, l: 50 };
