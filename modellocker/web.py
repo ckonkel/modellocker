@@ -300,6 +300,12 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     def base_url(request: Request) -> str:
         return settings.public_url or str(request.base_url).rstrip("/")
 
+    def ollama_host(base: str) -> str:
+        # Ollama dials "localhost" over IPv6 first and its blob downloads don't fall back, while the default install
+        # only listens on 127.0.0.1: same-computer pulls failed halfway. Print the address that works.
+        netloc = urlparse(base).netloc
+        return "127.0.0.1" + netloc[len("localhost"):] if netloc.split(":")[0] == "localhost" else netloc
+
     def file_url(request: Request, rev_id: int, relpath: str) -> str:
         return f"{base_url(request)}/files/{rev_id}/{quote(relpath)}"
 
@@ -801,7 +807,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             use["lm-studio"] = {"command": f"curl -L --create-dirs -o ~/.lmstudio/models/{lms_dir}/{PurePosixPath(main).name} {url}",
                                 "notes": "LM Studio picks up GGUFs under ~/.lmstudio/models/<publisher>/<repo>/."}
             if not serve.is_sharded(main) and (hf_shaped or m["source"] == "ollama"):
-                host = urlparse(base).netloc
+                host = ollama_host(base)
                 insecure = " --insecure" if base.startswith("http://") else ""
                 if is_alias:
                     ref = f"{host}/library/{repo.split('/', 1)[1]}" + (f":{profile.lower()}" if profile else "")
@@ -866,7 +872,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         alias = "best-coding" if "best-coding" in aliases else (aliases[0] if aliases else "<alias>")
         pick = conn.execute("SELECT profile FROM aliases WHERE name=? AND profile!='default' ORDER BY profile LIMIT 1",
                             (alias,)).fetchone()
-        return render(request, "connect.html", base=base, host=urlparse(base).netloc,
+        return render(request, "connect.html", base=base, host=ollama_host(base),
                       aliases=aliases, alias=alias, machine=pick[0] if pick else "",
                       library_path=settings.host_library if settings.host_library.startswith("/") else "/mnt/library",
                       insecure=" --insecure" if base.startswith("http://") else "", keys=keys, log=log,
@@ -1104,7 +1110,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             "WHERE r2.model_id=r.model_id AND r2.status='present') ORDER BY m.category, lower(m.name)").fetchall()
         return render(request, "aliases.html", rows=rows, base=base, pols=pols, metrics=metrics, error=error,
                       latest=latest, machines=machinesmod.all_machines(conn),
-                      host=urlparse(base).netloc, insecure=" --insecure" if base.startswith("http://") else "",
+                      host=ollama_host(base), insecure=" --insecure" if base.startswith("http://") else "",
                       default_machine=dm["name"] if dm else "default")
 
     @app.post("/alias/policy")

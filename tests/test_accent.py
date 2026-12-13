@@ -83,3 +83,11 @@ def test_connect_page_leads_with_loading_and_uses_real_aliases(lib):
     assert 'role="tablist"' in page and 'aria-selected="true"' in page and "LM Studio" in page
     assert "No aliases yet" in page or "/library/" in page
     assert '<details class="fold"' in page                      # activity and recipes are folded away
+
+
+def test_ollama_commands_avoid_localhost(lib):  # noqa: F811
+    # Ollama tries ::1 for "localhost" and its blob downloads don't fall back to 127.0.0.1, where the default
+    # install listens, so a same-computer pull failed halfway. Commands name 127.0.0.1 instead.
+    lib["s"].public_url = ""                                 # the address comes from the request, as on a fresh install
+    page = lib["c"].get("/connect", headers={"host": "localhost:8770"}).text
+    assert "ollama pull --insecure 127.0.0.1:8770/" in page and "ollama pull --insecure localhost" not in page

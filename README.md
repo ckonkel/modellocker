@@ -63,7 +63,7 @@ and reaching it from other machines (it only listens on localhost until you chan
   be paused, resumed, cancelled and run in parallel, and errors say what to do in plain language.
 - **Import what you have.** A Hugging Face cache, an Ollama models folder or loose GGUFs are hashed and copied in
   ([import](docs/import.md)).
-- **Load them anywhere.** `ollama pull --insecure nas:8770/...`, `HF_ENDPOINT=http://nas:8770/hf`, llama.cpp, LM Studio,
+- **Load them anywhere.** `ollama pull nas.your-tailnet.ts.net/...`, `HF_ENDPOINT=https://nas.your-tailnet.ts.net/hf`, llama.cpp, LM Studio,
   ComfyUI, stable URLs per alias, or push straight to an Ollama server ([connect](docs/connect.md)).
 - **Know what fits where, and how fast.** Describe each computer (several GPUs, Apple unified memory, RAM type), by
   hand or with one command on each. Every model gets an estimate of how it would split across the GPUs and RAM, and a rough
