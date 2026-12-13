@@ -59,7 +59,7 @@
       </div>
     </details>
     <label class="check"><input type="checkbox" name="download_now" value="1" checked> Download now</label>
-{% include "_updates_select.html" %}
+{% set no_auto = source.startswith('http') and not ('huggingface.co' in source or 'civitai.com' in source or 'modelscope.c' in source) %}{% include "_updates_select.html" %}
     <div class="actions"><button>Add</button><a class="btn ghost" href="/add">Cancel</a></div>
   </section>
   <p class="hint">Gated Hugging Face models and some Civitai files need a token:

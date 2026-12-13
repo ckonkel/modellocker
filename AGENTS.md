@@ -5,7 +5,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) too.
 
 ## What it is
 
-A self-hosted archive of open-weight AI models. It runs as one container, usually on a NAS: it downloads models,
+A self-hosted model manager, server and archive for open-weight AI models. It runs as one container, usually on a NAS: it downloads models,
 pins and SHA-256-verifies every file, makes them read-only, and serves them to Ollama, llama.cpp, Hugging Face
 tools and agents (MCP) on the local network. The computers that run the models are separate **machines**.
 

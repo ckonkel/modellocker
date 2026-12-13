@@ -1,0 +1,42 @@
+{% set mode = 'locked' if not m.track else ('auto' if m.auto_update else 'ask') %}
+{% set can_auto = m.source in ('hf', 'civitai', 'modelscope') %}
+{% set gone = m.upstream_state in ('removed', 'gated', 'disabled') %}
+{% set pick = 'updates-' ~ m.id %}{% set field = 'mode' %}
+{% set waiting = m.track and m.upstream_state == 'update-available' and revs and not active %}
+<section class="updates-panel" id="updates" aria-labelledby="updates-h">
+  <form method="post" action="/model/{{ m.id }}/updates" class="updates-form" data-mode="{{ mode }}"
+    data-name="{{ m.name }}" data-size="{{ size|human }}">
+    <h2 id="updates-h" class="up-h">Updates</h2>
+    {% include "_updates_choice.html" %}
+    <button class="ghost small" data-save>Save</button>
+  </form>
+  <p class="up-help" id="{{ pick }}-help" role="status">{% if lock_note == 'auto' %}Saved. New versions download by themselves after each check.
+    {%- elif lock_note == 'ask' %}Saved. When a new version appears you'll see Update available here and under Updates.
+    {%- elif lock_note == 'locked' %}Saved. Locked to this version; ModelLocker doesn't check for new ones.
+    {%- elif lock_note == 'skipped' %}Skipped. You stay on the version you have; a newer one will be offered when it appears.
+    {%- elif mode == 'auto' %}New versions download by themselves after each check{% if m.last_checked %} (last checked {{ ago(m.last_checked) }}){% endif %}. Every file is verified, and the version you have stays until it's pruned.
+    {%- elif mode == 'locked' %}Locked to this version. ModelLocker doesn't check for new ones.
+    {%- else %}ModelLocker checks for new versions{% if m.last_checked %} (last checked {{ ago(m.last_checked) }}){% endif %}. When one appears you'll see Update available here and under Updates; nothing downloads until you say so.{% endif %}</p>
+
+  {% if waiting %}
+  <div class="up-new">
+    <div><span class="pill u-update-available">Update available</span>
+      <span class="sub">{% if m.source != 'url' %}{{ (latest.revision if latest else '')[:12] }} → {% endif %}<code>{{ offered[:12] if m.source != 'url' else 'the file changed upstream' }}</code></span></div>
+    <div class="up-actions">
+      {% if m.source in ('hf', 'civitai') %}<a class="btn ghost small" href="/model/{{ m.id }}/changes">Review changes</a>{% endif %}
+      <form method="post" action="/model/{{ m.id }}/skip" class="inline"><input type="hidden" name="revision" value="{{ offered }}"><button class="ghost small">Skip this version</button></form>
+      <form method="post" action="/model/{{ m.id }}/download" class="inline"><input type="hidden" name="revision" value="{{ offered if m.source != 'url' else '' }}"><input type="hidden" name="next" value="/model/{{ m.id }}"><button class="small">{{ 'Try again' if last_failed else 'Update' }}</button></form>
+    </div>
+  </div>
+  {% if mode == 'auto' %}<p class="up-note">{% if auto_note %}It won't download by itself: {{ auto_note }}.{% else %}It downloads by itself at the next check, or choose Update now.{% endif %}</p>{% endif %}
+  {% elif active %}
+  <div class="up-new"><div>{% if active.status != 'paused' %}<span class="spin" aria-hidden="true"></span> {% endif %}<span class="sub">{{ 'Paused.' if active.status == 'paused' else ('Waiting to download.' if active.status == 'queued' else ('Downloading and verifying the new version.' if revs else 'Downloading and verifying.')) }}{% if revs %} The version you have keeps working meanwhile.{% endif %}</span></div>
+    <div class="up-actions"><a class="btn ghost small" href="/jobs">Activity</a></div></div>
+  {% endif %}
+
+  {% if last_failed and not active %}<p class="up-note bad">The last download didn't finish ({{ ago(last_failed.updated_at) }}){% if last_failed.hint %}: {{ last_failed.hint }}{% endif %}. Nothing changed{% if latest %}; you still have {{ latest.revision[:12] }}{% endif %}.</p>{% endif %}
+  {% if renamed %}<p class="up-note">Renamed upstream to <b>{{ renamed }}</b>. Hugging Face redirects the old name, so checks and downloads still work; this copy keeps its name and folder.</p>{% endif %}
+  {% if gone %}<p class="up-note bad">{{ {'removed': 'Removed upstream', 'gated': 'Gated upstream: it now needs approval or a token', 'disabled': 'Disabled upstream'}[m.upstream_state] }}. Your copy is kept and still served; ModelLocker won't prune it. It keeps checking, and tells you if it comes back.</p>{% endif %}
+  {% if check_error and m.track %}<p class="up-note">The last check failed ({{ ago(check_error.at) }}): <code>{{ check_error.error }}</code>. It tries again at the next check.</p>{% endif %}
+  {% if skipped and m.track and not waiting and skipped == offered and lock_note != 'skipped' %}<p class="up-note">You skipped <code>{{ skipped[:12] }}</code>; a newer version will be offered.</p>{% endif %}
+</section>

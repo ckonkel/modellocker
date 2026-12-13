@@ -1,0 +1,8 @@
+{% from "_icons.html" import icon %}
+{# the Updates choice; expects `pick` (an id prefix), `mode`, `can_auto` and `field` (the form field's name) #}
+<fieldset class="seg seg-radio" aria-describedby="{{ pick }}-help">
+  <legend class="visually-hidden">Updates</legend>
+  {% if can_auto or mode == 'auto' %}<label class="seg-opt"><input type="radio" name="{{ field }}" value="auto"{% if mode == 'auto' %} checked{% endif %}><span>{{ icon('updates') }}Auto-update</span></label>{% endif %}
+  <label class="seg-opt"><input type="radio" name="{{ field }}" value="ask"{% if mode == 'ask' %} checked{% endif %}><span>{{ icon('bell') }}Ask me</span></label>
+  <label class="seg-opt"><input type="radio" name="{{ field }}" value="locked"{% if mode == 'locked' %} checked{% endif %}><span>{{ icon('lock') }}Don't update</span></label>
+</fieldset>

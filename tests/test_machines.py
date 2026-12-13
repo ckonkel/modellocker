@@ -147,12 +147,12 @@ def test_locked_models_keep_their_version(client):
     c, s, conn, api = client
     mid = archive(s, conn, api)
     conn.execute("UPDATE models SET upstream_state='update-available' WHERE id=?", (mid,))
-    assert "Review update" in c.get(f"/model/{mid}").text
+    assert "Update available" in c.get(f"/model/{mid}").text
     assert c.post(f"/model/{mid}/lock", data={"locked": "1"}, headers=H, follow_redirects=False).status_code == 303
     m = conn.execute("SELECT track, upstream_state FROM models WHERE id=?", (mid,)).fetchone()
     assert m["track"] == 0 and m["upstream_state"] == "ok"
     page = c.get(f"/model/{mid}").text
-    assert "Locked" in page and "Stays at this version" in page and "Review update" not in page
+    assert "Locked" in page and "doesn't check for new ones" in page and "Update available" not in page
     assert "locked" in c.get("/").text
     checked = conn.execute("SELECT id FROM models WHERE track=1 AND status!='discovered'").fetchall()
     assert mid not in [r["id"] for r in checked]                   # the weekly check skips it
@@ -164,7 +164,7 @@ def test_locked_models_keep_their_version(client):
     assert r.headers["location"].endswith("?lock=ask")
     assert conn.execute("SELECT track FROM models WHERE id=?", (mid,)).fetchone()[0] == 1
     page = c.get(r.headers["location"]).text
-    assert 'data-mode="ask"' in page and "Asking first" in page
+    assert 'data-mode="ask"' in page and "Saved. When a new version appears" in page
 
 
 def test_lock_when_adding(client):

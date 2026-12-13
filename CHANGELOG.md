@@ -6,23 +6,34 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## Unreleased
 
-### New versions: ask, download automatically, or locked
+### Updates: auto-update, ask me, or don't update
 
-- One **New versions** choice on each model page replaces the Lock button: **Ask me** (the default; new revisions
-  wait under Updates), **Download automatically**, or **Locked**. The add forms, Explore and the Ollama page offer
-  the same choice, and **Update new models automatically** on the Settings page (`MODELLOCKER_AUTO_UPDATE=1`) sets
-  the starting choice.
-- Download automatically (Hugging Face, Civitai, ModelScope) queues the new revision after each upstream check and
-  verifies every file; the current revision stays until it is pruned. *auto-updated* appears under Updates only once
-  the new revision has verified. It is *held* while it would pass the archive size limit, *skipped* after a Hugging
-  Face license change until you review it, and a failed download is tried again at the next check (three times per
+- Each model page has an **Updates** panel with one choice: **Auto-update**, **Ask me** (the default) or **Don't
+  update**. It replaces the Lock button; the lock shows only on models set to Don't update. The add forms, Explore
+  and the Ollama page offer the same choice, and **Update new models automatically** on the Settings page
+  (`MODELLOCKER_AUTO_UPDATE=1`) sets the starting choice.
+- Auto-update (Hugging Face, Civitai, ModelScope) downloads the new revision after each upstream check and verifies
+  every file; the version you have stays until it's pruned. *auto-updated* appears under Updates only once the new
+  revision has verified. It is *held* while it would pass the archive size limit, *skipped* after a Hugging Face
+  license change until you review it, and a failed download is tried again at the next check (three times per
   revision).
-- The library marks these models *auto-updates* (list, cards and phone).
-- Agents: `set_auto_update`; `add_model` takes `auto_update` and reports the model's `updates` choice;
-  `model_details` reports it too, and the MCP instructions explain the three choices.
+- **Update available** badges on library cards and model pages, with **Update**, **Review changes** and **Skip this
+  version** on the model page and under Updates. A skipped version is never offered again on any source; a newer
+  one is. A failed update says why on the model page, with **Try again**.
+- A spinner in the corner of a card while its model downloads or updates; the library refreshes when that changes,
+  never while you're typing or a dialog is open.
+- Upstream changes: a renamed Hugging Face repo is noted and holds Auto-update until you look (Hugging Face keeps
+  redirecting the old name), a model that returns after being removed says so, Civitai and direct links treat
+  410 Gone as removed, and a failed check keeps a waiting update or a removed state visible instead of replacing
+  it, with the error on the model page.
+- Agents: `set_auto_update`, `skip_update`; `add_model` takes `auto_update` and reports the model's `updates`
+  choice; `model_details` and `check_updates` report it, and the MCP instructions explain the choices.
+- Migrations tolerate two processes starting at once.
 
 ### Changed
 
+- ModelLocker is described as what it is day to day: a self-hosted model manager, server and archive. New tagline:
+  *Manage your local AI models. Serve them across your network.*
 - The README is shorter: two screenshots instead of a gallery.
 - `docs/agents.md`: `test_source_key` is listed under `mutate`, where it has been since 0.3.2.
 

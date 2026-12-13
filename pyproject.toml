@@ -1,7 +1,7 @@
 [project]
 name = "modellocker"
 version = "0.3.2"
-description = "Self-hosted, verified archive of open-weight AI models"
+description = "Self-hosted model manager, server and archive for open-weight AI models"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

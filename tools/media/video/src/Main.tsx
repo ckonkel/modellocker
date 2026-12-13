@@ -236,7 +236,7 @@ const Title: React.FC<{ wide: boolean }> = ({ wide }) => {
       </div>
       <div style={{ ...fadeUp(f, 14), marginTop: 30 }}><Brand size={96} mark={false} /></div>
       <div style={{ fontSize: wide ? 92 : 80, fontWeight: 800, letterSpacing: "-0.04em", lineHeight: 1.06, marginTop: 50 }}>
-        <div><Words text="Download AI models once." start={22} step={3} /></div>
+        <div><Words text="Manage your local AI models." start={22} step={3} /></div>
         <div><Words text="Serve them across your network." start={34} step={3} color={C.muted} /></div>
       </div>
     </AbsoluteFill>
@@ -521,7 +521,7 @@ const Network: React.FC<{ wide: boolean }> = ({ wide }) => {
 const End: React.FC<{ wide: boolean }> = ({ wide }) => {
   const f = useCurrentFrame();
   const pop = useSpring(3, { damping: 9, mass: 0.7, stiffness: 150 });
-  const chips = ["Open source", "One container on your server", "Light and dark, mobile too"];
+  const chips = ["Model manager", "Model server", "Archive", "Open source, one container"];
   const url = "github.com/spoisseroux/modellocker";
   return (
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", flexDirection: "column", textAlign: "center", transform: `scale(${interpolate(f, [0, 90], [1.03, 1], clamp)})` }}>
@@ -531,7 +531,7 @@ const End: React.FC<{ wide: boolean }> = ({ wide }) => {
         <Burst at={6} x={70} y={55} n={16} reach={200} />
       </div>
       <div style={{ fontSize: wide ? 62 : 54, fontWeight: 800, letterSpacing: "-0.035em", marginTop: 40, lineHeight: 1.08 }}>
-        <div><Words text="One archive for every model." start={12} step={2} /></div>
+        <div><Words text="One place for every model." start={12} step={2} /></div>
         <div><Words text="Served to every machine." start={20} step={2} color={C.muted} /></div>
       </div>
       <div style={{ ...fadeUp(f, 30), display: "flex", gap: 12, marginTop: 36, flexWrap: "wrap", justifyContent: "center", maxWidth: 980 }}>

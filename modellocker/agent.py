@@ -23,7 +23,7 @@ from . import db
 SCOPES = ("read", "queue", "mutate")
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
-    "ModelLocker: a self-hosted archive of open-weight models. Every model here is checked against its source's "
+    "ModelLocker: a self-hosted manager, server and archive of open-weight models. Every model here is checked against its source's "
     "hashes and served "
     "on the local network. Typical flow: search_library (optionally fits_only) -> model_details -> how_to_use, "
     "then run the returned command in the harness. Aliases such as best-coding are stable names that always "
@@ -187,6 +187,11 @@ TOOLS += [
      "inputSchema": {"type": "object", "required": ["model"], "properties": {
          "model": _s("string", "Model id or repo"),
          "locked": _s("boolean", "true to lock (default), false to unlock")}}},
+    {"name": "skip_update", "scope": "mutate",
+     "description": "Stay on the archived revision: the waiting upstream revision isn't offered again (a newer one "
+                    "is). To take the update instead, use download_model with its revision.",
+     "inputSchema": {"type": "object", "required": ["model"], "properties": {
+         "model": _s("string", "Model id or repo")}}},
     {"name": "set_auto_update", "scope": "mutate",
      "description": "Turn automatic updates on or off for a model (Hugging Face, Civitai or ModelScope, with a copy "
                     "archived). On: when the upstream check finds a new revision it is downloaded and verified without "
@@ -409,7 +414,9 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
                                                "ORDER BY j.id DESC LIMIT 20")]
     if name == "check_updates":
         return {"last_check": db.kv_get(conn, "last_watch"),
-                "models": [{"id": m["id"], "repo": m["repo_id"], "state": m["upstream_state"]} for m in conn.execute(
+                "models": [{"id": m["id"], "repo": m["repo_id"], "state": m["upstream_state"],
+                            "upstream_revision": m["upstream_sha"] or None,
+                            "renamed_to": db.kv_get(conn, f"renamed:{m['id']}") or None} for m in conn.execute(
                     "SELECT * FROM models WHERE track=1 AND upstream_state IN ('update-available','removed','gated',"
                     "'disabled','check-failed') ORDER BY name")]}
     if name == "lock_model":
@@ -422,15 +429,27 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
                          "('update-available','check-failed')", (m["id"],))
         db.event(conn, "locked" if locked else "unlocked", m["key"], m["id"])
         return {"model": m["repo_id"], "locked": locked}
+    if name == "skip_update":
+        from . import watch
+        m = _model(ctx, args.get("model"))
+        waiting = watch.offered(conn, m)
+        if m["upstream_state"] != "update-available" or not waiting:
+            raise ToolError(f"{m['repo_id']} has no update waiting")
+        db.kv_set(conn, f"skipped:{m['id']}", waiting)
+        conn.execute("UPDATE models SET upstream_state='ok' WHERE id=?", (m["id"],))
+        db.event(conn, "update-skipped", f"{m['key']}: staying on the archived revision, skipped {waiting[:12]}", m["id"])
+        return {"model": m["repo_id"], "skipped": waiting}
     if name == "set_auto_update":
         from . import watch
         m = _model(ctx, args.get("model"))
         on = args.get("enabled") not in (False, "false", 0, "0", None)
         if m["status"] == "discovered":
-            raise ValueError(f"{m['repo_id']} is only discovered; add it first (add_model)")
+            raise ToolError(f"{m['repo_id']} is only discovered; add it first (add_model)")
         if on and m["source"] not in watch.AUTO_SOURCES:
-            raise ValueError("only Hugging Face, Civitai and ModelScope models can download new versions automatically")
+            raise ToolError("only Hugging Face, Civitai and ModelScope models can download new versions automatically")
         db.kv_set(conn, watch.hold_key(m["id"]), "")
+        if on:
+            db.kv_set(conn, f"skipped:{m['id']}", "")
         conn.execute("UPDATE models SET auto_update=?, track=CASE WHEN ? THEN 1 ELSE track END WHERE id=?",
                      (int(on), int(on), m["id"]))
         db.event(conn, "auto-update-on" if on else "auto-update-off", m["key"], m["id"])

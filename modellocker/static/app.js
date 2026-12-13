@@ -45,6 +45,7 @@ document.querySelectorAll("[data-tabs]").forEach((group) => {
     const cancelFirst = "confirmDanger" in form.dataset || "confirmCancelDefault" in form.dataset;
     dlg.onclose = () => {
       if (dlg.returnValue === "ok") { form.dataset.confirmed = "1"; form.requestSubmit(); }
+      else form.dispatchEvent(new Event("confirm-cancel"));
     };
     dlg.returnValue = "";
     dlg.showModal();
@@ -414,34 +415,54 @@ document.querySelectorAll(".side").forEach((side) => {
   sync();
 });
 
-// "New versions" on a model page: Save shows only when the choice changed; Download automatically asks first,
-// and leaving Locked says update checks come back.
+// Updates on a model page: clicking a choice saves it. With the keyboard, arrow keys only move the choice and
+// Save appears, so you can reach Don't update without saving Ask me on the way. Auto-update and leaving Don't update
+// ask first; Cancel puts the old choice back. Without JavaScript the Save button does the same.
 document.querySelectorAll("form.updates-form").forEach((form) => {
-  const sel = form.querySelector("select"), save = form.querySelector("[data-save]");
+  const save = form.querySelector("[data-save]"), radios = [...form.querySelectorAll('input[name="mode"]')];
   const was = form.dataset.mode, name = form.dataset.name, size = form.dataset.size;
-  const help = form.querySelector(".lock-note"), saved = help.textContent;
-  const sync = () => {
-    const changed = sel.value !== was;
-    save.hidden = !changed;
-    // the line under the control describes what is picked; the after-save note stays until something changes
-    help.textContent = changed ? form.dataset["help" + sel.value[0].toUpperCase() + sel.value.slice(1)] : saved;
-    for (const k of ["confirm", "confirmBody", "confirmOk", "confirmCancelDefault"]) delete form.dataset[k];
-    if (!changed) return;
-    if (sel.value === "auto") {
-      form.dataset.confirm = `Download new versions of ${name} automatically?`;
-      form.dataset.confirmBody = `This model is ${size} now, and a new version can be as big. It downloads after ` +
-        "each upstream check and every file is verified; the current version stays until it is pruned. Nothing " +
-        "downloads if it would pass the archive size limit, or, on Hugging Face, after a license change until you " +
-        "review it. Aliases move only if their own policy says so." +
-        (was === "locked" ? " ModelLocker will check it for updates again." : "");
-      form.dataset.confirmOk = "Turn on";
+  let pointer = false;
+  save.hidden = true;
+  form.addEventListener("pointerdown", () => { pointer = true; });
+  form.addEventListener("keydown", () => { pointer = false; });
+  const restore = () => { radios.forEach((r) => { r.checked = r.value === was; }); save.hidden = true; };
+  form.addEventListener("confirm-cancel", restore);
+  form.addEventListener("change", () => {
+    const pick = radios.find((r) => r.checked)?.value;
+    for (const k of ["confirm", "confirmBody", "confirmOk", "confirmCancelDefault", "confirmed"]) delete form.dataset[k];
+    save.hidden = !pick || pick === was;
+    if (!pick || pick === was) return;
+    if (pick === "auto") {
+      form.dataset.confirm = `Auto-update ${name}?`;
+      form.dataset.confirmBody = `New versions download by themselves after each check. This model is ${size}; a new ` +
+        "version can be as big.\n\nEvery file is verified and the version you have stays until it's pruned. Nothing " +
+        "downloads if it would pass the archive size limit, or, on Hugging Face, after a license change or a rename " +
+        "until you review it. Aliases move only if their own policy says so.";
+      form.dataset.confirmOk = "Turn on Auto-update";
       form.dataset.confirmCancelDefault = "";
     } else if (was === "locked") {
-      form.dataset.confirm = `Unlock ${name}?`;
-      form.dataset.confirmBody = "ModelLocker will check it for updates again.";
-      form.dataset.confirmOk = "Unlock";
+      form.dataset.confirm = `Check ${name} for updates again?`;
+      form.dataset.confirmBody = "New versions will be listed under Updates, with an Update available badge, for you to decide.";
+      form.dataset.confirmOk = "Check for updates";
     }
-  };
-  sel.addEventListener("change", sync);
-  sync();
+    if (pointer) form.requestSubmit();
+  });
 });
+
+// Pages that follow a download refresh themselves, but never while a dialog is open or you're typing. The library
+// only reloads when a model's download state actually changed.
+const calm = () => !document.hidden && !document.querySelector("dialog[open]") &&
+  !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+const every = document.querySelector('meta[name="ml-refresh"]');
+if (every) setInterval(() => { if (calm()) location.reload(); }, (parseInt(every.content, 10) || 5) * 1000);
+if (location.pathname === "/" && document.querySelector("[data-busy]")) {
+  const sig = (doc) => [...doc.querySelectorAll(".cardstate, [data-busy], .mmeta")].map((e) => e.textContent.trim()).join("|");
+  const now = sig(document);
+  const poll = setInterval(async () => {
+    if (!calm()) return;
+    try {
+      const html = await (await fetch(location.href, { headers: { "X-Poll": "1" } })).text();
+      if (sig(new DOMParser().parseFromString(html, "text/html")) !== now) { clearInterval(poll); location.reload(); }
+    } catch { /* offline for a moment: try again next time */ }
+  }, 10000);
+}

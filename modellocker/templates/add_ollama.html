@@ -35,7 +35,7 @@
       <h3>Add to library</h3>
       <label>Category <select name="category">{% for c in CATEGORIES %}<option {{ 'selected' if c == category }}>{{ c }}</option>{% endfor %}</select></label>
       <label>Notes <textarea name="notes" rows="2" placeholder="Why it's here"></textarea></label>
-{% include "_updates_select.html" %}
+{% set no_auto = True %}{% include "_updates_select.html" %}
       <button {{ 'disabled' if not tags }}>Download</button>
     </section>
   </aside>

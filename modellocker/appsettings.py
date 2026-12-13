@@ -68,9 +68,9 @@ FIELDS = [
           "How often archived models are checked for new revisions, license changes and removals.",
           "Keeping current", lo=1, hi=24 * 90),
     Field("MODELLOCKER_AUTO_UPDATE", "auto_update_default", "bool", "Update new models automatically",
-          "Sets New versions to Download automatically for Hugging Face, Civitai and ModelScope models you add from "
-          "now on (Add, Explore, the starter list, Discovered, agents). Models already in the library keep their own "
-          "setting.",
+          "New models start on Auto-update (Hugging Face, Civitai and ModelScope; others start on Ask me) when "
+          "added from Add, Explore, the starter list, Discovered or an agent. Models already in the library keep "
+          "their choice.",
           "Keeping current"),
     Field("MODELLOCKER_WATCH_AUTHORS", "watch_authors", "list", "Publishers to watch",
           "Hugging Face orgs or users, comma-separated. Their new models show under Discovered.", "Keeping current"),

@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS benchmarks (   -- published scores, keyed by model ke
   imported_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS benchmarks_key ON benchmarks(model_key);
+CREATE INDEX IF NOT EXISTS jobs_model ON jobs(model_id, kind, status);
 CREATE TABLE IF NOT EXISTS ollama_recipes (  -- what Ollama's create decides per GGUF architecture (registry pulls)
   architecture TEXT PRIMARY KEY,
   renderer TEXT DEFAULT '',

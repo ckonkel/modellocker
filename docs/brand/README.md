@@ -8,8 +8,8 @@ One page so the app, the README, social images and videos look like the same thi
 - The package, command and image are lowercase: `modellocker`.
 - Plain, calm and specific. Say what happens ("checked against the hashes its source publishes"), not how amazing it is.
   No exclamation marks, no "AI-powered", no emoji in the product.
-- Tagline: **Download AI models once. Serve them across your network.** Supporting line: *A self-hosted archive for open-weight
-  models: verified, read-only copies on your own disks, ready for Ollama, llama.cpp, Hugging Face tools and agents.*
+- Tagline: **Manage your local AI models. Serve them across your network.** Supporting line: *A self-hosted model manager, server and archive for open-weight models: see what each one does and which of your computers runs it, keep it updated or locked, and load it from Ollama, llama.cpp, LM Studio, ComfyUI, Hugging Face tools and agents. Every copy is verified and kept, even if upstream deletes it.*
+  Say "model manager, server and archive", in that order: what it is day to day first, why it lasts second.
 
 ## Logo
 

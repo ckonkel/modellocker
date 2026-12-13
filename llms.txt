@@ -1,6 +1,6 @@
 # ModelLocker
 
-> A self-hosted archive of open-weight AI models. One container (usually on a NAS) downloads models from Hugging Face, Civitai, ModelScope, the Ollama library or URLs, pins and SHA-256-verifies every file, makes it read-only, and serves it on the local network to Ollama, llama.cpp, Hugging Face tools, ComfyUI, OpenAI-compatible harnesses and agents (MCP).
+> A self-hosted model manager, server and archive for open-weight AI models. One container (usually on a NAS) downloads models from Hugging Face, Civitai, ModelScope, the Ollama library or URLs, pins and SHA-256-verifies every file, makes it read-only, and serves it on the local network to Ollama, llama.cpp, Hugging Face tools, ComfyUI, OpenAI-compatible harnesses and agents (MCP).
 
 Everything in the web UI can be done by an agent: MCP at /mcp, JSON at /api/status, and a CLI inside the container (`python -m modellocker status|keys|source-key`).
 
@@ -18,6 +18,6 @@ Everything in the web UI can be done by an agent: MCP at /mcp, JSON at /api/stat
 
 ## Optional
 - [Sources](https://github.com/spoisseroux/modellocker/blob/main/docs/sources.md)
-- [Keeping current](https://github.com/spoisseroux/modellocker/blob/main/docs/keeping-current.md): weekly upstream checks; per model New versions: ask, download automatically (guarded by the size limit and license changes) or locked; review updates; alias policies; pruning
+- [Keeping current](https://github.com/spoisseroux/modellocker/blob/main/docs/keeping-current.md): weekly upstream checks; per model Updates choice: Auto-update (guarded by the size limit, license changes and renames), Ask me (Update or Skip this version) or Don't update; upstream removals and renames; alias policies; pruning
 - [Storage and backups](https://github.com/spoisseroux/modellocker/blob/main/docs/storage.md)
 - [Security](https://github.com/spoisseroux/modellocker/blob/main/docs/security.md)

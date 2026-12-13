@@ -1,4 +1,4 @@
-"""New versions: ask, download automatically, or locked."""
+"""Updates: Auto-update, Ask me, or Don't update."""
 from modellocker import db, watch, worker
 from tests.test_library import GGUF_REPO, FakeRepo, client, env, run_next  # noqa: F401 - fixtures
 from tests.test_machines import archive
@@ -79,10 +79,10 @@ def test_one_control_for_new_versions(client):
     c, s, conn, api = client
     mid = archive(s, conn, api)
     page = c.get(f"/model/{mid}").text
-    assert 'data-mode="ask"' in page and "Download automatically" in page and "You review and download them" in page
+    assert 'data-mode="ask"' in page and "Auto-update" in page and "nothing downloads until you say so" in page
     r = c.post(f"/model/{mid}/updates", data={"mode": "auto"}, headers=H, follow_redirects=False)
     assert r.headers["location"].endswith("?lock=auto")
-    assert "New versions download after each check" in c.get(r.headers["location"]).text
+    assert "New versions download by themselves" in c.get(r.headers["location"]).text
     assert tuple(conn.execute("SELECT track, auto_update FROM models WHERE id=?", (mid,)).fetchone()) == (1, 1)
     assert "auto-updates" in c.get("/").text
     c.post(f"/model/{mid}/updates", data={"mode": "locked"}, headers=H)                  # locking turns auto off
@@ -96,7 +96,7 @@ def test_one_control_for_new_versions(client):
 
 def test_the_add_forms_and_the_settings_default(client):
     c, s, conn, api = client
-    assert '<option value="ask" selected>' in c.get("/add?source=org/x").text
+    assert 'name="updates" value="ask" checked' in c.get("/add?source=org/x").text
     c.post("/add", data={"source": "org/One", "category": "llm/general", "updates": "auto"}, headers=H)
     c.post("/add", data={"source": "org/Two", "category": "llm/general", "updates": "locked"}, headers=H)
     s.auto_update_default = True
@@ -104,7 +104,7 @@ def test_the_add_forms_and_the_settings_default(client):
     c.post("/add", data={"source": "org/Four", "category": "llm/general", "lock": "1"}, headers=H)  # old checkbox
     got = {r["repo_id"]: (r["track"], r["auto_update"]) for r in conn.execute("SELECT repo_id, track, auto_update FROM models")}
     assert got == {"org/One": (1, 1), "org/Two": (0, 0), "org/Three": (1, 1), "org/Four": (0, 0)}
-    assert '<option value="auto" selected>' in c.get("/add?source=org/x").text
+    assert 'name="updates" value="auto" checked' in c.get("/add?source=org/x").text
 
 
 def test_a_failed_auto_download_says_so_and_is_tried_again(env):
@@ -145,8 +145,8 @@ def test_only_sources_with_exact_revisions_and_readding_keeps_the_choice(client)
     assert conn.execute("SELECT auto_update FROM models WHERE id=?", (mid,)).fetchone()[0] == 1
     conn.execute("UPDATE models SET source='url' WHERE id=?", (mid,))
     assert c.post(f"/model/{mid}/updates", data={"mode": "auto"}, headers=H).status_code == 422
-    assert "Download automatically" not in c.get(f"/model/{mid}").text.split('id="upd-mode"')[1].split("</select>")[0] \
-        or 'value="auto" selected' in c.get(f"/model/{mid}").text   # shown only while it's still the saved choice
+    conn.execute("UPDATE models SET auto_update=0 WHERE id=?", (mid,))
+    assert 'value="auto"' not in c.get(f"/model/{mid}").text          # offered only where it can work
 
 
 
@@ -159,3 +159,144 @@ def test_two_processes_migrating_at_once(tmp_path):
                 return []
             return conn.execute(sql, *a)
     db.migrate(Stale())                                                  # adding them again is not an error
+
+
+def test_update_badge_update_and_skip(client):
+    c, s, conn, api = client
+    mid = archive(s, conn, api)
+    api.repos["org/Model-GGUF"] = FakeRepo(GGUF_REPO, sha="b" * 40)
+    watch.run_all(s, conn, api, None)
+    page = c.get(f"/model/{mid}").text
+    assert "Update available" in page and "Skip this version" in page and 'action="/model/%d/download"' % mid in page
+    assert 'class="cardstate upd"' in c.get("/?view=cards").text
+    r = c.post(f"/model/{mid}/skip", data={"revision": "b" * 40}, headers=H, follow_redirects=False)
+    assert r.headers["location"].endswith("?lock=skipped")
+    assert conn.execute("SELECT upstream_state FROM models WHERE id=?", (mid,)).fetchone()[0] == "ok"
+    watch.run_all(s, conn, api, None)                                    # not offered again
+    assert conn.execute("SELECT upstream_state FROM models WHERE id=?", (mid,)).fetchone()[0] == "ok"
+    api.repos["org/Model-GGUF"] = FakeRepo(GGUF_REPO, sha="c" * 40)        # a newer one is
+    watch.run_all(s, conn, api, None)
+    assert conn.execute("SELECT upstream_state FROM models WHERE id=?", (mid,)).fetchone()[0] == "update-available"
+    r = c.post(f"/model/{mid}/download", data={"revision": "c" * 40, "next": f"/model/{mid}"}, headers=H,
+               follow_redirects=False)
+    assert r.headers["location"].endswith(f"/model/{mid}")
+    assert "Updating" in c.get("/?view=cards").text and "data-busy" in c.get("/").text   # spinner while it runs
+
+
+def test_upstream_renamed_removed_back_and_failed_checks(env):
+    s, conn, api = env
+    mid = archive(s, conn, api)
+    api.repos["org/Model-GGUF"] = FakeRepo(GGUF_REPO, sha="b" * 40)
+    api.repos["org/Model-GGUF"].renamed_to = "neworg/Model-GGUF"
+    watch.run_all(s, conn, api, None)
+    assert db.kv_get(conn, f"renamed:{mid}") == "neworg/Model-GGUF" and "upstream-renamed" in kinds(conn, mid)
+    real = api.model_info
+
+    def down(*a, **k):
+        raise ConnectionError("no route to host")
+    api.model_info = down                                                # a failed check keeps the waiting update
+    watch.run_all(s, conn, api, None)
+    assert conn.execute("SELECT upstream_state FROM models WHERE id=?", (mid,)).fetchone()[0] == "update-available"
+    assert "no route to host" in db.kv_get(conn, f"check-error:{mid}")
+    api.model_info = real
+    api.missing.add("org/Model-GGUF")
+    watch.run_all(s, conn, api, None)
+    assert conn.execute("SELECT upstream_state FROM models WHERE id=?", (mid,)).fetchone()[0] == "removed"
+    api.missing.discard("org/Model-GGUF")
+    watch.run_all(s, conn, api, None)
+    assert "upstream-back" in kinds(conn, mid)
+    assert db.kv_get(conn, f"check-error:{mid}") == ""
+
+
+class Head:
+    def __init__(self, etag, code=200):
+        self.status_code, self.headers = code, {"etag": etag}
+
+    def raise_for_status(self):
+        pass
+
+
+class Http:
+    def __init__(self, etag):
+        self.etag = etag
+
+    def head(self, *a, **k):
+        return Head(self.etag)
+
+
+def state(conn, mid):
+    return conn.execute("SELECT upstream_state FROM models WHERE id=?", (mid,)).fetchone()[0]
+
+
+def test_skip_sticks_on_direct_links_and_shows_the_new_file(client):
+    c, s, conn, api = client
+    mid = archive(s, conn, api)
+    conn.execute("UPDATE models SET source='url', repo_id='https://example.test/m.gguf', upstream_sha='\"v1\"' WHERE id=?",
+                 (mid,))
+    m = lambda: conn.execute("SELECT * FROM models WHERE id=?", (mid,)).fetchone()   # noqa: E731
+    assert watch.check_other(conn, m(), Http('"v2"')) == "update-available"
+    assert watch.offered(conn, m()) == '"v2"' and m()["upstream_sha"] == '"v1"'      # the archived file keeps its ETag
+    assert "the file changed upstream" in c.get(f"/model/{mid}").text
+    c.post(f"/model/{mid}/skip", data={"revision": '"v2"'}, headers=H)
+    assert watch.check_other(conn, m(), Http('"v2"')) == "ok"                       # not offered again
+    assert watch.check_other(conn, m(), Http('"v3"')) == "update-available"         # a newer file is
+
+
+def test_a_stale_skip_keeps_the_newer_update_and_auto_update_clears_skips(client):
+    c, s, conn, api = client
+    mid = archive(s, conn, api)
+    api.repos["org/Model-GGUF"] = FakeRepo(GGUF_REPO, sha="c" * 40)
+    watch.run_all(s, conn, api, None)
+    c.post(f"/model/{mid}/skip", data={"revision": "b" * 40}, headers=H)               # an older page's form
+    assert state(conn, mid) == "update-available"
+    c.post(f"/model/{mid}/skip", data={"revision": "c" * 40}, headers=H)
+    assert state(conn, mid) == "ok"
+    c.post(f"/model/{mid}/updates", data={"mode": "auto"}, headers=H)
+    assert watch.skipped(conn, mid) == ""
+    assert watch.run_all(s, conn, api, None) is not None and state(conn, mid) == "update-available"
+
+
+def test_update_is_queued_once_and_a_failed_one_says_so(client):
+    c, s, conn, api = client
+    mid = archive(s, conn, api)
+    api.repos["org/Model-GGUF"] = FakeRepo(GGUF_REPO, sha="b" * 40)
+    watch.run_all(s, conn, api, None)
+    for _ in range(2):
+        c.post(f"/model/{mid}/download", data={"revision": "b" * 40, "next": f"/model/{mid}"}, headers=H)
+    assert conn.execute("SELECT COUNT(*) FROM jobs WHERE model_id=? AND kind='download' AND status='queued'",
+                        (mid,)).fetchone()[0] == 1
+    api.missing.add("org/Model-GGUF")
+    run_next(s, conn, api)
+    page = c.get(f"/model/{mid}").text
+    assert "The last download didn&#39;t finish" in page or "The last download didn't finish" in page
+    assert "Try again" in page
+
+
+def test_dont_update_before_the_first_download_is_not_a_dead_end(client):
+    c, s, conn, api = client
+    api.repos["org/Model-GGUF"] = FakeRepo(GGUF_REPO)
+    from tests.test_library import add_model
+    mid = add_model(conn, patterns="*Q4_K_M*")
+    conn.execute("UPDATE models SET track=0 WHERE id=?", (mid,))
+    page = c.get(f"/model/{mid}").text
+    assert 'id="updates"' in page and f'action="/model/{mid}/download"' in page
+
+
+def test_a_rename_holds_auto_update_and_old_style_ids_are_not_renames(env):
+    s, conn, api = env
+    mid = archive(s, conn, api)
+    conn.execute("UPDATE models SET auto_update=1 WHERE id=?", (mid,))
+    api.repos["org/Model-GGUF"] = FakeRepo(GGUF_REPO, sha="b" * 40)
+    api.repos["org/Model-GGUF"].renamed_to = "neworg/Model-GGUF"
+    watch.run_all(s, conn, api, None)
+    assert "renamed" in db.kv_get(conn, watch.hold_key(mid))
+    assert not conn.execute("SELECT 1 FROM jobs WHERE model_id=? AND kind='download' AND status='queued'",
+                            (mid,)).fetchone()
+    api.repos["org/Model-GGUF"].renamed_to = None                          # the name came back
+    watch.run_all(s, conn, api, None)
+    assert db.kv_get(conn, f"renamed:{mid}") == ""
+    conn.execute("UPDATE models SET repo_id='gpt2' WHERE id=?", (mid,))
+    api.repos["gpt2"] = FakeRepo(GGUF_REPO, sha="b" * 40)
+    api.repos["gpt2"].renamed_to = "openai-community/gpt2"
+    watch.run_all(s, conn, api, None)
+    assert db.kv_get(conn, f"renamed:{mid}") == ""

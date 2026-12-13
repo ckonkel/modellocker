@@ -72,7 +72,8 @@ password.</p><p>If everyone who can reach this port is trusted, set <code>MODELL
 <p><a href="https://github.com/spoisseroux/modellocker/blob/main/docs/security.md">Security and sign-in</a></p></body></html>"""
 NEWS = ("new-revision", "license-change", "corrupt", "alias-upgrade-available", "alias-upgraded", "discovered",
         "modellocker-update", "prune-report", "prune-skipped", "pruned", "snapshot-failed", "auto-update-queued",
-        "auto-updated", "auto-update-held", "auto-update-skipped", "auto-update-failed")
+        "auto-updated", "auto-update-held", "auto-update-skipped", "auto-update-failed", "upstream-renamed",
+        "upstream-removed", "upstream-gated", "upstream-disabled", "upstream-back")
 
 
 
@@ -397,7 +398,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         b = base_url(request)
         docs = "https://github.com/spoisseroux/modellocker/blob/main/docs"
         lines = [f"# ModelLocker {__version__} at {b}", "",
-                 "> A self-hosted archive of open-weight AI models: downloads, verifies and serves them on this network.",
+                 "> A self-hosted model manager, server and archive for open-weight AI models: downloads, verifies, keeps current "
+                 "and serves them on this network.",
                  "", "## For agents",
                  f"- MCP (Streamable HTTP): {b}/mcp  (Authorization: Bearer ak_...; scopes read, queue, mutate)",
                  f"- Status and what's left to set up: GET {b}/api/status  (or the server_status tool)",
@@ -433,7 +435,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                "WHERE r.model_id=m.id AND r.status='present') AS verified_at, "
                "(SELECT COUNT(*) FROM revisions r WHERE r.model_id=m.id AND r.status='corrupt') AS ncorrupt, "
                "(SELECT group_concat(a.name || CASE WHEN a.profile='default' THEN '' ELSE '@' || a.profile END, ', ') "
-               "FROM aliases a JOIN revisions r ON r.id=a.revision_id WHERE r.model_id=m.id) AS aliases "
+               "FROM aliases a JOIN revisions r ON r.id=a.revision_id WHERE r.model_id=m.id) AS aliases, "
+               "(SELECT j.status FROM jobs j WHERE j.model_id=m.id AND j.kind='download' AND "
+               "j.status IN ('queued','running','paused') ORDER BY j.id DESC LIMIT 1) AS busy "
                "FROM models m WHERE m.status!='discovered'")
         coll = conn.execute("SELECT * FROM collections WHERE slug=?", (collection,)).fetchone() if collection else None
         if coll is not None:
@@ -559,7 +563,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                          "category=?, include_patterns=?, track=CASE WHEN ? THEN 0 WHEN status='discovered' THEN 1 "
                          "ELSE track END WHERE id=?", (category, include_patterns, int(lock), existing["id"]))
             model_id = existing["id"]
-            # adding another quant of a model you have keeps its New versions choice; locking still locks
+            # adding another quant of a model you have keeps its Updates choice; locking still locks
             was = conn.execute("SELECT status FROM models WHERE id=?", (model_id,)).fetchone()["status"]
             if lock:
                 conn.execute("UPDATE models SET auto_update=0 WHERE id=?", (model_id,))
@@ -591,7 +595,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             updates: str = Form("")):
         if projector.strip():
             include_patterns = ", ".join(p for p in (include_patterns.strip(), projector.strip()) if p)
-        if updates in ("ask", "auto", "locked"):                         # "New versions" select
+        if updates in ("ask", "auto", "locked"):                         # the Updates choice
             lock, auto = updates == "locked", updates == "auto"
         else:                                                            # older forms and scripts: a lock checkbox
             lock, auto = bool(lock), None
@@ -663,7 +667,18 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                 got = fetch.tree_size(Path(active["staging"]))
             elif active["staging"]:
                 finishing = True                  # the files have left staging: it is verifying and filing them
+        check_error = json.loads(db.kv_get(conn, f"check-error:{model_id}") or "null")
+        from .errors import explain
+        last_dl = next((j for j in jobs if j["kind"] == "download"), None)
+        newest_rev = max((r["downloaded_at"] or "" for r in revs if r["status"] == "present"), default="")
+        last_failed = (dict(last_dl, hint=explain(last_dl["message"])) if last_dl is not None and
+                       last_dl["status"] == "failed" and (last_dl["updated_at"] or "") >= newest_rev else None)
+        auto_note = (watchmod.why_not_auto(conn, settings, m) if m["auto_update"] and m["track"]
+                     and m["upstream_state"] == "update-available" else "")
+        renamed = db.kv_get(conn, f"renamed:{model_id}") or ""
         return render(request, "model.html", lock_note=lock, error=error, active=active, got=got, finishing=finishing, fit=fit, fit_all=fit_all, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
+                      check_error=check_error, renamed=renamed, skipped=watchmod.skipped(conn, model_id),
+                      offered=watchmod.offered(conn, m), last_failed=last_failed, auto_note=auto_note,
                       size=size, backed=backed, in_colls=in_colls,
                       ollama_targets=settings.ollama_targets, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs)
 
@@ -719,7 +734,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
 
     @app.post("/model/{model_id}/updates")
     def set_updates(model_id: int, mode: str = Form(...)):
-        """New versions: ask (listed under Updates), auto (downloaded after each check) or locked (no checks)."""
+        """Updates: ask (listed under Updates), auto (downloaded after each check) or locked (no checks)."""
         m = model_or_404(model_id)
         if mode not in ("ask", "auto", "locked"):
             raise HTTPException(422, "mode must be ask, auto or locked")
@@ -735,6 +750,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             if not m["track"]:
                 set_lock(m, False)
             conn.execute("UPDATE models SET auto_update=? WHERE id=?", (int(mode == "auto"), model_id))
+            if mode == "auto":
+                db.kv_set(conn, f"skipped:{model_id}", "")           # Auto-update means: take what comes
             db.event(conn, "auto-update-on" if mode == "auto" else "auto-update-off", m["key"], model_id)
             db.write_manifest(conn, settings.root)
         return back(f"/model/{model_id}?lock={mode}")
@@ -748,15 +765,33 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         db.event(conn, "locked" if locked else "unlocked", m["key"], m["id"])
         db.write_manifest(conn, settings.root)
 
+    @app.post("/model/{model_id}/skip")
+    def skip_update(model_id: int, revision: str = Form(""), next: str = Form("")):
+        """Stay on the archived revision: this upstream revision isn't offered again; a newer one is."""
+        m = model_or_404(model_id)
+        waiting = watchmod.offered(conn, m)
+        rev = revision.strip() or waiting
+        if not rev:
+            raise HTTPException(409, "there is no upstream revision to skip")
+        db.kv_set(conn, f"skipped:{model_id}", rev)
+        if rev == waiting:                     # a stale form (an older revision) must not hide a newer update
+            conn.execute("UPDATE models SET upstream_state='ok' WHERE id=? AND track=1 AND "
+                         "upstream_state='update-available'", (model_id,))
+        db.event(conn, "update-skipped", f"{m['key']}: staying on the archived revision, skipped {rev[:12]}", model_id)
+        return back("/updates" if next == "/updates" else f"/model/{model_id}?lock=skipped")
+
     @app.post("/model/{model_id}/download")
-    def download_latest(model_id: int, revision: str = Form("")):
+    def download_latest(model_id: int, revision: str = Form(""), next: str = Form("")):
         m = model_or_404(model_id)
         db.kv_set(conn, watchmod.hold_key(model_id), "")                 # downloading by hand clears a license hold
         if m["status"] == "discovered":
             conn.execute("UPDATE models SET status='approved', track=1, auto_update=? WHERE id=?",
                          (int(settings.auto_update_default and auto_ok(m["source"])), model_id))
-        queue("download", model_id, revision.strip())
-        return back("/jobs")
+        here = f"/model/{model_id}"
+        if not conn.execute("SELECT 1 FROM jobs WHERE model_id=? AND kind='download' AND status IN "
+                            "('queued','running','paused')", (model_id,)).fetchone():   # a second click queues nothing
+            queue("download", model_id, revision.strip())
+        return back(next if next == here else "/jobs")
 
     @app.post("/model/{model_id}/dismiss")
     def dismiss(model_id: int):

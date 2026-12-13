@@ -5,32 +5,49 @@
 Every `MODELLOCKER_WATCH_HOURS` (default weekly) the archive checks each tracked model for a new revision, removal,
 gating or a license change, and lists new releases from `MODELLOCKER_WATCH_AUTHORS` under **Discovered**.
 `MODELLOCKER_NOTIFY_URL` receives a short summary. What happens to a new revision depends on the model's
-**New versions** setting.
+**Updates** choice.
 
-## New versions: ask, automatic or locked
+## Updates: auto-update, ask me, or don't update
 
-Each model page has a **New versions** choice (also on the add forms):
+Each model page has an **Updates** panel with three choices (the add forms offer the same):
 
-- **Ask me** (the default): the new revision is listed under **Updates**, and you review and download it.
-- **Download automatically** (Hugging Face, Civitai and ModelScope models with a copy archived): after each check,
-  the new revision is queued and downloaded like any other, every file verified. On Hugging Face, files that didn't
-  change are hard-linked instead of downloaded again. The current revision stays until it is pruned, and
-  *auto-updated* appears under **Updates** only once a new revision has verified. Under **Updates** you also see:
+- **Auto-update** (Hugging Face, Civitai and ModelScope models with a copy archived): after each check the new
+  revision downloads by itself, every file verified. On Hugging Face, files that didn't change are hard-linked
+  instead of downloaded again. The version you have stays until it's pruned, and *auto-updated* appears under
+  **Updates** only once the new revision has verified. Under **Updates** you may also see:
   - *held*: the download would pass the archive size limit. It goes ahead at a later check once there's room.
-  - *skipped*: the license changed upstream (seen on Hugging Face). Nothing downloads automatically until you
-    download an update yourself or save the model's New versions choice again.
-  - *failed*: the download didn't finish. It's tried again at the next check, up to three times per revision.
+  - *skipped*: the license changed, or the repo was renamed, upstream (seen on Hugging Face). Nothing downloads by
+    itself until you download an update yourself or pick Auto-update again. The model page says which.
+  - *failed*: the download didn't finish. It's tried again at the next check, up to three times per revision. The
+    model page shows why, with **Try again**.
 
-  Models removed or gated upstream have nothing new to download. Aliases still move only if their own policy says so.
-  Ollama tags and direct links have no exact revision to fetch, so they offer Ask me and Locked.
-- **Locked**: keep it exactly as downloaded, a known-good build, a version a project depends on, something likely to
-  be withdrawn upstream. It is skipped by the upstream checks, never listed under **Updates**, and shows a
-  **locked** badge in the library.
+  Aliases still move only if their own policy says so. Ollama tags and direct links have no exact revision to fetch,
+  so they offer Ask me and Don't update.
+- **Ask me** (the default): a new revision shows an **Update available** badge on the model's card and page and is
+  listed under **Updates**. Choose **Update** to download it, **Review changes** to see what changed first, or
+  **Skip this version** to stay on what you have: that revision isn't offered again, a newer one is. Picking
+  Auto-update clears skips.
+- **Don't update**: keep it exactly as downloaded, a known-good build, a version a project depends on. It isn't
+  checked upstream, never listed under **Updates**, and shows a lock in the library.
 
-**Update new models automatically** on the Settings page (`MODELLOCKER_AUTO_UPDATE=1`) makes *Download
-automatically* the starting choice for models you add (Add, Explore, the starter list, Discovered, agents); models
-already in the library keep theirs. A registry rebuilt from the manifests starts every model on Ask me. Agents use
-`set_auto_update`, `lock_model`, or `auto_update` / `lock` on `add_model`.
+While a model downloads or updates, its card shows a spinner in the corner and the version you have keeps working.
+
+**Update new models automatically** on the Settings page (`MODELLOCKER_AUTO_UPDATE=1`) makes *Auto-update* the
+starting choice for models you add (Add, Explore, the starter list, Discovered, agents); models already in the
+library keep theirs. A registry rebuilt from the manifests starts every model on Ask me. Agents use
+`set_auto_update`, `lock_model`, `skip_update`, or `auto_update` / `lock` on `add_model`.
+
+## When a model changes or disappears upstream
+
+Nothing local is ever deleted because of what happens upstream.
+
+- **Removed, gated or disabled** (404 or 410 Gone for Civitai and direct links): the model page says so, your copy stays and is still served, and pruning won't
+  touch it: it may be the last copy anywhere. The checks continue, and *upstream-back* appears if it returns.
+- **Renamed** (Hugging Face redirects the old name): *upstream-renamed* names the new repo. Checks and downloads
+  still use the old name through that redirect; your copy keeps its name and folder. Because someone could later
+  take the old name, Auto-update pauses until you update it yourself or pick Auto-update again.
+- **A check that fails** (network, rate limit, an outage) doesn't hide an update that was waiting or a model that's
+  gone. The model page shows the error, and the next check tries again.
 
 ## Review before updating
 

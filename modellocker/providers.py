@@ -243,12 +243,13 @@ def run_url(settings: Settings, conn: sqlite3.Connection, job, model, http: Any,
     etag = head.headers.get("etag") or head.headers.get("last-modified") or ""
     if etag:
         conn.execute("UPDATE models SET upstream_sha=? WHERE id=?", (etag, model["id"]))
+        db.kv_set(conn, f"upstream-new:{model['id']}", "")
     return f"archived {fname} ({digest[:12]})" + (", SHA-256 matched" if expected else ", no published hash to check against")
 
 
 def check_url(conn, m, http: Any) -> str:
     head = http.head(m["repo_id"], follow_redirects=True, timeout=30)
-    if head.status_code == 404:
+    if head.status_code in (404, 410):
         return "removed"
     head.raise_for_status()
     etag = head.headers.get("etag") or head.headers.get("last-modified") or ""
@@ -256,7 +257,13 @@ def check_url(conn, m, http: Any) -> str:
         if etag:
             conn.execute("UPDATE models SET upstream_sha=? WHERE id=?", (etag, m["id"]))
         return "ok"
-    return "ok" if etag == m["upstream_sha"] else "update-available"
+    if etag == m["upstream_sha"]:
+        db.kv_set(conn, f"upstream-new:{m['id']}", "")
+        return "ok"
+    if db.kv_get(conn, f"upstream-new:{m['id']}") != etag:      # the archived file's ETag stays in upstream_sha
+        db.kv_set(conn, f"upstream-new:{m['id']}", etag)
+        db.event(conn, "new-revision", f"{m['key']}: the file changed upstream ({etag[:24]})", m["id"])
+    return "update-available"
 
 
 def _state(conn, m, upstream: str) -> str:

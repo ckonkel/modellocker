@@ -16,6 +16,58 @@ from .fetch import _card_license, CIVITAI_API
 from . import providers
 
 
+GONE = ("removed", "gated", "disabled")
+KEEP_ON_FAILURE = ("update-available",) + GONE      # a failed check doesn't hide these
+
+
+def skipped(conn: sqlite3.Connection, model_id: int) -> str:
+    """The upstream revision someone chose not to download (Skip this version)."""
+    return db.kv_get(conn, f"skipped:{model_id}") or ""
+
+
+def offered(conn: sqlite3.Connection, m: sqlite3.Row) -> str:
+    """The upstream revision waiting to be downloaded. Direct links keep the archived file's ETag in upstream_sha,
+    so the new one is remembered separately."""
+    return db.kv_get(conn, f"upstream-new:{m['id']}") or m["upstream_sha"] or ""
+
+
+def why_not_auto(conn: sqlite3.Connection, settings: Settings, m: sqlite3.Row) -> str:
+    """For an Auto-update model with an update waiting: why it won't download by itself, or '' if it will."""
+    if db.kv_get(conn, hold_key(m["id"])):
+        why = db.kv_get(conn, hold_key(m["id"])) or ""
+        why = f"the license changed upstream ({why})" if "->" in why else why
+        return f"held because {why}. Update it yourself, or pick Auto-update again to let it continue"
+    up = offered(conn, m)
+    if int(db.kv_get(conn, f"auto-update-tries:{m['id']}:{up}") or 0) >= MAX_AUTO_TRIES:
+        return f"it failed {MAX_AUTO_TRIES} times, so it won't be tried again by itself"
+    if db.kv_get(conn, f"auto-update-held:{m['id']}:{up}"):
+        return "held: it would pass the archive size limit. It's tried again at each check"
+    if m["source"] not in AUTO_SOURCES:
+        return "this source has no exact revision to fetch"
+    return ""
+
+
+def check_failed(conn: sqlite3.Connection, m: sqlite3.Row, exc: Exception) -> str:
+    """Remember why, keep a state that still matters (an update waiting, a model gone upstream)."""
+    db.kv_set(conn, f"check-error:{m['id']}", json.dumps({"at": db.now(), "error": f"{exc.__class__.__name__}: {exc}"[:300]}))
+    conn.execute("UPDATE models SET upstream_state=CASE WHEN upstream_state IN (%s) THEN upstream_state "
+                 "ELSE 'check-failed' END, last_checked=? WHERE id=?" % ",".join("?" * len(KEEP_ON_FAILURE)),
+                 (*KEEP_ON_FAILURE, db.now(), m["id"]))
+    return f"check failed: {exc.__class__.__name__}"
+
+
+def _settle(conn: sqlite3.Connection, m: sqlite3.Row, state: str) -> str:
+    """Events for coming back upstream, and a skipped revision that is still the newest."""
+    db.kv_set(conn, f"check-error:{m['id']}", "")
+    if m["upstream_state"] in GONE and state not in GONE:
+        db.event(conn, "upstream-back", f"{m['key']} is available upstream again", m["id"])
+    if state == "update-available":
+        fresh = conn.execute("SELECT * FROM models WHERE id=?", (m["id"],)).fetchone()
+        if skipped(conn, m["id"]) and skipped(conn, m["id"]) == offered(conn, fresh):
+            state = "ok"                                            # you chose to stay on what you have
+    return state
+
+
 def check_hf_model(settings: Settings, conn: sqlite3.Connection, m: sqlite3.Row, api: Any) -> str:
     latest = conn.execute("SELECT revision FROM revisions WHERE model_id=? AND status!='deleted' "
                           "ORDER BY downloaded_at DESC LIMIT 1", (m["id"],)).fetchone()
@@ -28,9 +80,20 @@ def check_hf_model(settings: Settings, conn: sqlite3.Connection, m: sqlite3.Row,
     except hf_errors.RepositoryNotFoundError:
         state = "removed"
     except Exception as exc:  # network etc.
-        conn.execute("UPDATE models SET upstream_state='check-failed', last_checked=? WHERE id=?", (db.now(), m["id"]))
-        return f"check failed: {exc.__class__.__name__}"
+        return check_failed(conn, m, exc)
     else:
+        new_id = getattr(info, "id", None) or m["repo_id"]
+        canonical = "/" not in m["repo_id"] and new_id.lower().endswith("/" + m["repo_id"].lower())   # gpt2 and co.
+        if new_id.lower() == m["repo_id"].lower() or canonical:
+            db.kv_set(conn, f"renamed:{m['id']}", "")
+        elif db.kv_get(conn, f"renamed:{m['id']}") != new_id:
+            db.kv_set(conn, f"renamed:{m['id']}", new_id)          # Hugging Face redirects the old name
+            if m["auto_update"]:                                     # someone could re-register the old name
+                db.kv_set(conn, hold_key(m["id"]), f"it was renamed upstream to {new_id}")
+            db.event(conn, "upstream-renamed", f"{m['key']} is now {new_id} upstream. Hugging Face redirects the old "
+                     "name, so checks and downloads still work; your copy keeps its folder and name."
+                     + (" Auto-update is held until you update it yourself or pick Auto-update again."
+                        if m["auto_update"] else ""), m["id"])
         lic = _card_license(getattr(info, "card_data", None))
         if m["upstream_license"] and lic and lic != m["upstream_license"]:
             db.event(conn, "license-change", f"{m['key']}: {m['upstream_license']} -> {lic} "
@@ -38,9 +101,12 @@ def check_hf_model(settings: Settings, conn: sqlite3.Connection, m: sqlite3.Row,
         state = "ok" if latest and latest["revision"] == info.sha else ("update-available" if latest else "not-downloaded")
         if state == "update-available" and m["upstream_sha"] != info.sha:
             db.event(conn, "new-revision", f"{m['key']}: {latest['revision'][:12]} -> {info.sha[:12]}", m["id"])
-        conn.execute("UPDATE models SET upstream_state=?, upstream_sha=?, upstream_license=?, last_checked=? WHERE id=?",
-                     (state, info.sha, lic or m["upstream_license"], db.now(), m["id"]))
+        conn.execute("UPDATE models SET upstream_sha=?, upstream_license=? WHERE id=?",
+                     (info.sha, lic or m["upstream_license"], m["id"]))
+        state = _settle(conn, m, state)
+        conn.execute("UPDATE models SET upstream_state=?, last_checked=? WHERE id=?", (state, db.now(), m["id"]))
         return state
+    _settle(conn, m, state)
     if m["upstream_state"] != state:
         db.event(conn, f"upstream-{state}", f"{m['key']} is now {state} upstream; local copies are kept", m["id"])
     conn.execute("UPDATE models SET upstream_state=?, last_checked=? WHERE id=?", (state, db.now(), m["id"]))
@@ -50,7 +116,7 @@ def check_hf_model(settings: Settings, conn: sqlite3.Connection, m: sqlite3.Row,
 def check_civitai_model(conn: sqlite3.Connection, m: sqlite3.Row, http: Any) -> str:
     try:
         r = http.get(f"{CIVITAI_API}/models/{m['repo_id']}", timeout=30)
-        if r.status_code == 404:
+        if r.status_code in (404, 410):
             state = "removed"
         else:
             r.raise_for_status()
@@ -58,13 +124,18 @@ def check_civitai_model(conn: sqlite3.Connection, m: sqlite3.Row, http: Any) -> 
             newest = str((meta.get("modelVersions") or [{}])[0].get("id", ""))
             have = {row["revision"] for row in conn.execute(
                 "SELECT revision FROM revisions WHERE model_id=? AND status!='deleted'", (m["id"],))}
-            state = "ok" if f"v{newest}" in have else "update-available"
+            if not newest:                                          # no versions listed: nothing to offer
+                state = "ok" if have else "not-downloaded"
+                newest = (m["upstream_sha"] or "").lstrip("v")
+            else:
+                state = "ok" if f"v{newest}" in have else "update-available"
             if state == "update-available" and m["upstream_sha"] != f"v{newest}":
                 db.event(conn, "new-revision", f"{m['key']}: new version v{newest}", m["id"])
-            conn.execute("UPDATE models SET upstream_sha=? WHERE id=?", (f"v{newest}", m["id"]))
+            if newest:
+                conn.execute("UPDATE models SET upstream_sha=? WHERE id=?", (f"v{newest}", m["id"]))
     except Exception as exc:
-        conn.execute("UPDATE models SET upstream_state='check-failed', last_checked=? WHERE id=?", (db.now(), m["id"]))
-        return f"check failed: {exc.__class__.__name__}"
+        return check_failed(conn, m, exc)
+    state = _settle(conn, m, state)
     if state == "removed" and m["upstream_state"] != "removed":
         db.event(conn, "upstream-removed", f"{m['key']} was removed from Civitai; local copies are kept", m["id"])
     conn.execute("UPDATE models SET upstream_state=?, last_checked=? WHERE id=?", (state, db.now(), m["id"]))
@@ -75,8 +146,8 @@ def check_other(conn: sqlite3.Connection, m: sqlite3.Row, http: Any) -> str:
     try:
         state = providers.CHECKERS[m["source"]](conn, m, http)
     except Exception as exc:  # noqa: BLE001 - network etc.
-        conn.execute("UPDATE models SET upstream_state='check-failed', last_checked=? WHERE id=?", (db.now(), m["id"]))
-        return f"check failed: {exc.__class__.__name__}"
+        return check_failed(conn, m, exc)
+    state = _settle(conn, m, state)
     if state == "removed" and m["upstream_state"] != "removed":
         db.event(conn, "upstream-removed", f"{m['key']} is gone upstream; local copies are kept", m["id"])
     conn.execute("UPDATE models SET upstream_state=?, last_checked=? WHERE id=?", (state, db.now(), m["id"]))
@@ -136,7 +207,7 @@ def auto_update(settings: Settings, conn: sqlite3.Connection, api: Any, http: An
 
     * Only Hugging Face, Civitai and ModelScope, and only models with a copy already archived.
     * A license change upstream (seen on Hugging Face) holds the model until someone downloads an update by hand or
-      saves its New versions choice again.
+      saves its Updates choice again.
     * A download that would pass the size limit is held, and tried again at the next check.
     * A failed download is retried at the next check, up to MAX_AUTO_TRIES times per upstream revision.
     """

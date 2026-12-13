@@ -2,7 +2,7 @@
 {% from "_icons.html" import icon %}
 {% from "_watch.html" import watch %}
 {% block title %}{{ m.name }}{% endblock %}
-{% block head %}{% if active and active.status in ('queued', 'running') %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block head %}{% if active and active.status in ('queued', 'running') %}<meta name="ml-refresh" content="5">{% endif %}{% endblock %}
 {% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy>Copy</button></div>{% endmacro %}
 {% block body %}
 {% set up = upstream_url(m.source, m.repo_id) %}
@@ -22,35 +22,14 @@
       <span class="pill fit-badge fit-{{ fit.level }}">{{ {'gpu': 'Fits in the GPU', 'offload': 'Runs with part in RAM', 'no': 'Too big to run', 'unknown': 'Size unknown'}[fit.level] }}{% if fit.speed %} · {{ fit.speed }}{% endif %}</span></div>
     <div class="tags">
       {% if m.status not in ('active', 'approved') %}<span class="pill s-{{ m.status }}">{{ m.status }}</span>{% endif %}
-      {% if m.track %}{% if revs and m.upstream_state not in ('ok', '', None) %}<span class="pill u-{{ m.upstream_state }}">upstream: {{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
-      {% else %}<span class="pill locked">{{ icon('lock') }} Locked</span>{% endif %}
+      {% if not m.track %}<span class="pill locked" title="Updates: Don't update">{{ icon('lock') }} Locked</span>
+      {% elif revs and m.upstream_state not in ('ok', 'unknown', 'update-available', '', None) %}<span class="pill u-{{ m.upstream_state }}">upstream: {{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
       {% for a in aliases %}<span class="tag alias">{{ a.name }}{% if a.profile != 'default' %}@{{ a.profile }}{% endif %}</span>{% endfor %}
     </div>
   </div>
   <div class="actions">
-    {% if m.status != 'discovered' %}
-    {% set mode = 'locked' if not m.track else ('auto' if m.auto_update else 'ask') %}
-    {% set can_auto = m.source in ('hf', 'civitai', 'modelscope') %}
-    <form method="post" action="/model/{{ m.id }}/updates" class="inline updates-form" data-mode="{{ mode }}"
-      data-help-ask="Checked for new versions. You review and download them." data-help-auto="New versions download after each upstream check. The current one is kept until it is pruned." data-help-locked="Stays at this version. No update checks."
-      data-name="{{ m.name }}" data-size="{{ (revs|selectattr('status', 'equalto', 'present')|map(attribute='size')|list|first or 0)|human }}">
-      <label for="upd-mode" class="sub">New versions</label>
-      <select id="upd-mode" name="mode" aria-describedby="upd-help">
-        <option value="ask"{% if mode == 'ask' %} selected{% endif %}>Ask me</option>
-        {% if can_auto or mode == 'auto' %}<option value="auto"{% if mode == 'auto' %} selected{% endif %}>Download automatically</option>{% endif %}
-        <option value="locked"{% if mode == 'locked' %} selected{% endif %}>Locked</option>
-      </select>
-      <button class="ghost small" data-save>Save</button>
-      <span class="lock-note" id="upd-help" role="status">{% if lock_note == 'auto' %}Automatic. New versions download after each check.
-        {%- elif lock_note == 'ask' %}Asking first. New versions are listed under Updates.
-        {%- elif lock_note == 'locked' %}Locked. It stays at this version.
-        {%- elif mode == 'auto' %}New versions download after each upstream check. The current one is kept until it is pruned.
-        {%- elif mode == 'locked' %}Stays at this version. No update checks.
-        {%- else %}Checked for new versions. You review and download them.{% endif %}</span>
-    </form>{% endif %}
-    {% if not m.track %}
-    {% elif m.upstream_state == 'update-available' %}<a class="btn" href="/model/{{ m.id }}/changes">Review update</a>
-    {% elif active %}<a class="btn ghost" href="/jobs">{{ 'Downloading…' if active.status == 'running' else ('Paused' if active.status == 'paused' else 'Waiting to download…') }}</a>
+    {% if active %}<a class="btn ghost busy-btn" href="/jobs">{% if active.status != 'paused' %}<span class="spin" aria-hidden="true"></span>{% endif %}{{ ('Updating…' if revs else 'Downloading…') if active.status == 'running' else ('Paused' if active.status == 'paused' else 'Waiting to download…') }}</a>
+    {% elif revs and (not m.track or m.upstream_state == 'update-available') %}
     {% elif m.source in ('hf', 'civitai', 'modelscope', 'ollama', 'url') %}
     <form method="post" action="/model/{{ m.id }}/download" class="inline">
       <button class="{{ 'ghost' if revs }}">{{ 'Get newest revision' if revs else 'Download' }}</button>
@@ -58,6 +37,8 @@
     {% if m.status == 'discovered' %}<form method="post" action="/model/{{ m.id }}/dismiss" class="inline" data-confirm="Dismiss {{ m.name }}?" data-confirm-body="It leaves Discovered and isn't suggested again." data-confirm-ok="Dismiss" data-confirm-danger><button class="ghost">Dismiss</button></form>{% endif %}
   </div>
 </div>
+
+{% if m.status != 'discovered' %}{% include "_updates_panel.html" %}{% endif %}
 
 {% if error %}<p class="error" role="alert">{{ error[:1].upper() ~ error[1:] }}.</p>{% endif %}
 <div class="mgrid">

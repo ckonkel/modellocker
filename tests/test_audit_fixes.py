@@ -101,7 +101,7 @@ def test_downloading_model_page_says_so(lib):  # noqa: F811
     conn.execute("INSERT INTO jobs(kind, model_id, status, created_at, updated_at) VALUES ('download',?,'queued',?,?)",
                  (mid, db.now(), db.now()))
     page = c.get(f"/model/{mid}").text
-    assert 'http-equiv="refresh"' in page and "Waiting to download" in page and "Not downloaded yet" not in page
+    assert 'name="ml-refresh"' in page and "Waiting to download" in page and "Not downloaded yet" not in page
     assert 'class="pill s-approved"' not in page and "upstream: unknown" not in page
 
 

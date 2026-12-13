@@ -74,7 +74,9 @@
   {% for m in models %}{% set f = fits[m.id] %}{% set b = benches[m.id] %}
   {% set k = kind_of(m.category) %}
   <a class="mcard" href="/model/{{ m.id }}" style="--k: {{ k.color }}">
-    {% if not m.track %}<span class="lockmark" title="Locked: this version is kept, no update checks" aria-label="Locked">{{ icon('lock') }}</span>{% endif %}
+    {% if m.busy %}<span class="cardstate"{% if m.busy != 'paused' %} data-busy{% endif %} title="{{ 'Paused' if m.busy == 'paused' else ('Updating' if m.nrev else 'Downloading') }}">{% if m.busy != 'paused' %}<span class="spin" aria-hidden="true"></span>{% endif %}{{ 'Paused' if m.busy == 'paused' else ('Updating' if m.nrev else 'Downloading') }}</span>
+    {% elif m.track and m.upstream_state == 'update-available' %}<span class="cardstate upd" title="A new version is available upstream">Update</span>
+    {% elif not m.track %}<span class="lockmark" title="Don't update: this version is kept, no update checks" aria-label="Locked">{{ icon('lock') }}</span>{% endif %}
     <div class="mtop">{{ avatar(m, '', loop.index <= 12) }}
       <div class="who"><div class="org">{{ source_org(m.source, m.repo_id) }}</div><div class="name">{{ m.name }}</div></div>
     </div>
@@ -85,10 +87,10 @@
     {% elif b.mode != 'off' and b.summary %}<div class="score"><span>Scores</span> {{ b.summary }}</div>{% endif %}
     <div class="meta">
       {{ fitbadge(f) }}
-      {% if m.track and m.upstream_state not in ('ok', 'unknown', '', None) %}<span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
+      {% if m.track and m.upstream_state not in ('ok', 'unknown', 'update-available', '', None) %}<span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
       {% if m.status not in ('active',) %}<span class="pill s-{{ m.status }}">{{ m.status }}</span>{% endif %}
       {% if m.aliases %}<span class="alias-text" title="Aliases">{{ m.aliases }}</span>{% endif %}
-      {% if m.auto_update and m.track %}<span class="quiet auto-text" title="New versions download automatically">auto-updates</span>{% endif %}
+      {% if m.auto_update and m.track %}<span class="quiet auto-text" title="Auto-update: new versions download by themselves">auto-updates</span>{% endif %}
       <span class="size" style="margin-left:auto">{{ m.size|human }}</span>
     </div>
     <div class="foot">{{ seal(m) }}</div>
@@ -101,20 +103,21 @@
   <tbody>
   {% for m in models %}{% set f = fits[m.id] %}{% set b = benches[m.id] %}
     <tr>
-      <td class="model"><div class="mrow">{{ avatar(m, 'sm', loop.index <= 16) }}<div><a href="/model/{{ m.id }}"><div class="nm">{{ m.name }}{% if not m.track %} <span class="lockmark-sm" title="Locked: this version is kept, no update checks" aria-label="Locked">{{ icon('lock') }}</span>{% endif %}</div></a>
+      <td class="model"><div class="mrow">{{ avatar(m, 'sm', loop.index <= 16) }}<div><a href="/model/{{ m.id }}"><div class="nm">{{ m.name }}{% if m.busy and m.busy != 'paused' %} <span class="spin" data-busy title="{{ 'Updating' if m.nrev else 'Downloading' }}" aria-label="{{ 'Updating' if m.nrev else 'Downloading' }}"></span>{% elif not m.track %} <span class="lockmark-sm" title="Don't update: this version is kept, no update checks" aria-label="Locked">{{ icon('lock') }}</span>{% endif %}</div></a>
         {% set up = upstream_url(m.source, m.repo_id) %}
         <div class="org">{% if up %}<a class="muted" href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ source_label(m.source, m.repo_id) }} ↗</a>{% else %}{{ source_label(m.source, m.repo_id) }}{% endif %}</div>
         {% if m.notes %}<div class="desc" title="{{ m.notes }}">{{ m.notes }}</div>{% endif %}
-        <div class="mmeta">{{ fitbadge(f) }} · {{ m.size|human }}{% if m.ncorrupt %} · <span class="seal bad">damaged</span>{% elif not m.track %} · locked{% elif m.auto_update and m.upstream_state in ('ok', 'unknown', '', None) %} · auto-updates{% elif m.upstream_state not in ('ok', 'unknown', '', None) %} · {{ m.upstream_state.replace('-', ' ') }}{% endif %}</div></div></div></td>
+        <div class="mmeta">{{ fitbadge(f) }} · {{ m.size|human }}{% if m.ncorrupt %} · <span class="seal bad">damaged</span>{% elif m.busy %} · {{ 'paused' if m.busy == 'paused' else ('updating…' if m.nrev else 'downloading…') }}{% elif not m.track %} · locked{% elif m.auto_update and m.upstream_state in ('ok', 'unknown', '', None) %} · auto-updates{% elif m.upstream_state not in ('ok', 'unknown', '', None) %} · {{ m.upstream_state.replace('-', ' ') }}{% endif %}</div></div></div></td>
       <td class="sub">{% set k = kind_of(m.category) %}<span class="kind" style="--k: {{ k.color }}">{{ icon(k.icon) }}{{ k.label }}</span>{% if k.sub %} <span class="muted">{{ k.sub }}</span>{% endif %}</td>
       <td class="c-format"><span class="metaline">{{ specs_of(m)|join(' · ') }}</span></td>
       <td>{{ fitbadge(f) }}</td>
       <td class="small c-scores">{% if b.mode == 'off' %}<span class="muted">off</span>{% else %}{% if b.mode == 'local' %}<span class="pill ev-local" title="{{ b.tip }}">{{ 'local' if b.local else 'local · pending' }}</span> {% endif %}<span title="{{ b.tip }}">{{ b.summary }}</span>{% if b.url %} <a href="{{ b.url }}" target="_blank" rel="noreferrer noopener" title="Open the source">↗</a>{% endif %}{% endif %}</td>
       <td>{% if m.ncorrupt %}<span class="seal bad">{{ icon('shield') }} damaged</span>
+        {% elif m.busy %}<span class="quiet">{% if m.busy != 'paused' %}<span class="spin" aria-hidden="true"></span> {% endif %}{{ 'paused' if m.busy == 'paused' else ('updating…' if m.nrev else 'downloading…') }}</span>
         {% elif m.upstream_state not in ('ok', 'unknown', '', None) and m.track %}<span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state.replace('-', ' ') }}</span>
         {% elif not m.track %}<span class="quiet" title="Locked: no update checks">{{ icon('lock') }} locked</span>
         {% else %}<span class="quiet seal" title="{{ 'Every file matched its SHA-256 ' ~ ago(m.verified_at) if m.verified_at else 'Not verified yet' }}">{% if m.verified_at %}{{ icon('shield') }} {{ ago(m.verified_at) }}{% else %}not verified{% endif %}</span>{% endif %}
-        {% if m.auto_update and m.track %}<div class="quiet auto-text" title="New versions download automatically">auto-updates</div>{% endif %}
+        {% if m.auto_update and m.track %}<div class="quiet auto-text" title="Auto-update: new versions download by themselves">auto-updates</div>{% endif %}
         {% if m.aliases %}<div class="alias-text" title="Aliases">{{ m.aliases }}</div>{% endif %}</td>
       <td class="num">{{ m.size|human }}</td>
     </tr>

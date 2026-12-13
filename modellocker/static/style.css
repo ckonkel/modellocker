@@ -1039,10 +1039,49 @@ table.flagged td:last-child { white-space: nowrap; }
 @media (max-width: 700px) { .files td.check .sub { display: none; } }
 /* "New versions" on a model page and the add forms */
 [hidden] { display: none !important; }
-.updates-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
-.updates-form .lock-note { flex-basis: 100%; }
-.updates-pick { display: flex; flex-direction: column; gap: .3rem; max-width: 26rem; }
-.updates-pick select { max-width: 16rem; }
+/* New versions: a segmented choice like the library's sort and view switches */
+fieldset.seg-radio { margin: 0; padding: 0; min-width: 0; }
+.seg-radio .seg-opt { position: relative; display: inline-flex; cursor: pointer; }
+.seg-radio .seg-opt + .seg-opt { border-left: 1px solid var(--line-strong); }
+.seg-radio input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.seg-radio .seg-opt span { white-space: nowrap; display: inline-flex; align-items: center; gap: .4rem; padding: .42rem .8rem; color: var(--muted); font-size: .86rem; }
+.seg-radio .seg-opt svg { width: 15px; height: 15px; }
+.seg-radio .seg-opt:hover span { color: var(--ink); }
+.seg-radio input:checked + span { background: var(--ink); color: var(--surface); font-weight: 600; }
+.seg-radio .seg-opt:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 6px; z-index: 1; }
+dialog [data-body] { white-space: pre-line; }
+.updates-panel { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: .9rem 1rem; margin: 1rem 0 1.2rem; }
+.updates-form { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .8rem; }
+.updates-form .up-h { font-size: .95rem; margin: 0; min-width: 4.5rem; }
+.up-help { margin: .55rem 0 0; color: var(--muted); font-size: .86rem; }
+.up-new { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .8rem;
+  padding-top: .8rem; border-top: 1px solid var(--line); }
+.up-new .sub code { font-size: .8rem; }
+.up-actions { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+.up-note { margin: .7rem 0 0; font-size: .86rem; color: var(--muted); }
+.up-note.bad { color: var(--bad); }
+.updates-pick { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; max-width: 34rem; }
+.updates-pick .seg-radio { display: inline-flex; flex-wrap: wrap; max-width: 100%; }
+.updates-pick .seg-radio .seg-opt { flex: 1 1 auto; }
+.updates-pick .seg-radio .seg-opt span { justify-content: center; width: 100%; }
+.updates-pick .label-text { font-size: .86rem; font-weight: 600; }
 .auto-text { font-size: .74rem; }
-@media (max-width: 700px) { .updates-form { flex-basis: 100%; } .updates-form label { flex-basis: 100%; }
-  .updates-form select { flex: 1; min-width: 0; } }
+a.pill { text-decoration: none; }
+/* Downloading or updating: a small spinner */
+.spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line-strong); border-top-color: var(--ink);
+  border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
+.busy-btn { display: inline-flex; align-items: center; gap: .5rem; }
+.mcard .cardstate { position: absolute; top: .8rem; right: .85rem; height: 30px; min-width: 30px; padding: 0 .55rem; border-radius: 9px;
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem; background: var(--raise); color: var(--ink);
+  border: 1px solid var(--line); font-size: .74rem; font-weight: 600; }
+.mcard .cardstate.upd { background: var(--warn-soft, var(--raise)); color: var(--warn, var(--ink)); border-color: transparent; }
+.mcard:has(.cardstate) .who { padding-right: 5.5rem; }
+@media (max-width: 700px) { .updates-form .seg-radio, .updates-pick .seg-radio { width: 100%; display: flex; flex-wrap: nowrap; }
+  .updates-pick { align-items: stretch; } .seg-radio .seg-opt { flex: 1; }
+  .seg-radio .seg-opt span { justify-content: center; width: 100%; padding: .55rem .3rem; white-space: nowrap; }
+  .seg-radio .seg-opt svg { display: none; }
+  .up-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .up-actions > :last-child { order: -1; grid-column: 1 / -1; }
+  .up-actions .btn, .up-actions button { width: 100%; justify-content: center; text-align: center; } }

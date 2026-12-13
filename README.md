@@ -6,9 +6,9 @@
 </p>
 
 <p align="center">
-  <b>Download AI models once. Serve them across your network.</b><br>
-  A self-hosted archive for open-weight models: verified, read-only copies on your own disks, ready for Ollama,
-  llama.cpp, Hugging Face tools and agents.
+  <b>Manage your local AI models. Serve them across your network.</b><br>
+  A self-hosted model manager, server and archive for open-weight models, running as one container on your NAS or
+  server.
 </p>
 
 <p align="center">
@@ -17,12 +17,15 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
-Models disappear. Repos get deleted, gated, relicensed or rewritten, and "latest" quietly changes under you. If you
-want a model next year, the only copy you can count on is your own. ModelLocker keeps it: every revision is pinned to
-an upstream commit (or version or digest), every file is checked against the hash its source publishes, stored with
-read-only permissions, and re-hashed on a schedule so disk damage can't hide. It runs as one small container on your NAS or server. You browse the library to see what each model is
-for, which of your computers runs it and how fast, and every machine on your network loads models from it instead of
-the internet.
+ModelLocker is where your open-weight models live. Browse the library to see what each model is for, which of your
+computers runs it (in the GPU, partly in RAM, or not at all) and roughly how fast. Add models from Hugging Face,
+Ollama, ModelScope or Civitai, choose per model whether new versions download by themselves, wait for you, or never
+come, and load them on every machine from here instead of the internet: Ollama, llama.cpp, LM Studio, ComfyUI,
+Hugging Face tools, OpenAI-compatible harnesses and agents over MCP.
+
+It's also an archive, because models disappear: repos get deleted, gated, renamed or rewritten. Every revision is
+pinned to an upstream commit, checked against the hashes its source publishes, kept read-only and re-hashed on a
+schedule, and nothing is deleted because of what happens upstream.
 
 ![The library: every model with its kind, format, where it runs and when it was last checked](docs/library.png)
 
@@ -39,23 +42,6 @@ your settings. The [install guide](docs/install.md) covers doing it by hand, cho
 and reaching it from other machines (it only listens on localhost until you change that;
 [Tailscale](docs/tailscale.md) is the easy way). Templates for
 **Unraid, TrueNAS SCALE and Synology** are in [deploy/](deploy/).
-
-## Built to keep models for years
-
-- **Exact copies.** Each revision is pinned to an upstream commit (a version id or digest for Civitai, Ollama and
-  plain URLs). Weights are checked against the source's SHA-256, small repo files against their git hash, and the
-  few files a source publishes no hash for are marked "not checked" ([per source](docs/sources.md)). The model card,
-  license, config, tokenizer and chat template are kept with the weights.
-- **Checked, not just stored.** Files get read-only permissions (a guard against accidents, not a lock), and
-  every file is re-hashed every 90 days. Damage is
-  reported with the exact file and how to fix it.
-- **Lock what matters.** A locked model is never checked for updates or offered one: it stays the version you chose.
-- **Survives upstream.** When a repo is deleted, gated or changes license, you're told, and your copy stays:
-  ModelLocker won't delete a model that is gone upstream, and pinned revisions are never pruned.
-- **Readable without ModelLocker.** Plain folders of the original files, each with a JSON manifest of hashes and
-  sources. The registry can be rebuilt from the folders alone.
-- **More than one copy.** Several storage locations with verified moves, and off-site backups to any S3-compatible
-  storage.
 
 ## What it does
 
@@ -83,9 +69,9 @@ and reaching it from other machines (it only listens on localhost until you chan
   without the web UI ([agents](docs/agents.md)).
 - **On a NAS or on the GPU box.** Running on the same computer as the models, tools load files in place with no
   second copy, and heavy checks wait for a maintenance window ([same machine](docs/same-machine.md)).
-- **Keep current, or keep as is.** Weekly upstream checks, and per model a choice: review what changed before you
-  update, download new versions automatically (verified, with size-limit and license-change guards), or lock it
-  so it never changes. Aliases can upgrade to the best-scoring model that fits, and pruning has a dry run first
+- **Keep current, or keep as is.** Weekly upstream checks, and per model a choice: **Auto-update** (verified, with
+  size-limit and license-change guards), **Ask me** (an Update available badge, with Update or Skip this version), or
+  **Don't update**. Aliases can upgrade to the best-scoring model that fits, and pruning has a dry run first
   ([keeping current](docs/keeping-current.md)).
 - **Store it your way.** Several locations (fast SSD, big array) with verified moves, off-site copies on S3, R2,
   B2 or MinIO, and a registry you can rebuild from the files themselves ([storage](docs/storage.md)).
@@ -94,7 +80,25 @@ and reaching it from other machines (it only listens on localhost until you chan
   every page while it is reachable without one. The container is read-only with no capabilities, runs as a normal
   user, and nothing downloaded is ever run ([security](docs/security.md)).
 
-![A model page: what fits on each machine and how fast, its New versions setting, and the commands to load it](docs/screenshots/model.png)
+![A model page: what fits on each machine and how fast, its Updates choice, and the commands to load it](docs/screenshots/model.png)
+
+## Built to keep models for years
+
+- **Exact copies.** Each revision is pinned to an upstream commit (a version id or digest for Civitai, Ollama and
+  plain URLs). Weights are checked against the source's SHA-256, small repo files against their git hash, and the
+  few files a source publishes no hash for are marked "not checked" ([per source](docs/sources.md)). The model card,
+  license, config, tokenizer and chat template are kept with the weights.
+- **Checked, not just stored.** Files get read-only permissions (a guard against accidents, not a lock), and
+  every file is re-hashed every 90 days. Damage is
+  reported with the exact file and how to fix it.
+- **Lock what matters.** A model set to Don't update is never checked or offered a new version: it stays the
+  version you chose.
+- **Survives upstream.** When a repo is deleted, gated, renamed or changes license, you're told, and your copy stays:
+  ModelLocker won't delete a model that is gone upstream, and pinned revisions are never pruned.
+- **Readable without ModelLocker.** Plain folders of the original files, each with a JSON manifest of hashes and
+  sources. The registry can be rebuilt from the folders alone.
+- **More than one copy.** Several storage locations with verified moves, and off-site backups to any S3-compatible
+  storage.
 
 ## How it compares
 

@@ -60,7 +60,8 @@ class FakeApi:
         if repo_id in self.missing:
             raise hf_errors.RepositoryNotFoundError("gone", response=SimpleNamespace(status_code=404, headers={}, request=None, url="x"))
         r = self.repos[repo_id]
-        return SimpleNamespace(sha=r.sha, siblings=r.siblings(), card_data={"license": r.license}, gated=False)
+        return SimpleNamespace(id=getattr(r, "renamed_to", None) or repo_id, sha=r.sha, siblings=r.siblings(),
+                               card_data={"license": r.license}, gated=False)
 
     def list_models(self, author=None, sort=None, limit=None, token=None):
         return [SimpleNamespace(id=i, created_at=datetime.now(timezone.utc) - timedelta(days=400 if 'old' in i else 1)) for i in self.authors.get(author, [])]
