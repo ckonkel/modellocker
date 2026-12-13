@@ -147,3 +147,15 @@ def test_only_sources_with_exact_revisions_and_readding_keeps_the_choice(client)
     assert c.post(f"/model/{mid}/updates", data={"mode": "auto"}, headers=H).status_code == 422
     assert "Download automatically" not in c.get(f"/model/{mid}").text.split('id="upd-mode"')[1].split("</select>")[0] \
         or 'value="auto" selected' in c.get(f"/model/{mid}").text   # shown only while it's still the saved choice
+
+
+
+def test_two_processes_migrating_at_once(tmp_path):
+    conn = db.connect(tmp_path / "r.sqlite3")                            # every column is already there
+
+    class Stale:                                                         # what a second process saw a moment earlier
+        def execute(self, sql, *a):
+            if sql.startswith("PRAGMA table_info"):
+                return []
+            return conn.execute(sql, *a)
+    db.migrate(Stale())                                                  # adding them again is not an error

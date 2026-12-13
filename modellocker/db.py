@@ -237,7 +237,11 @@ def migrate(conn: sqlite3.Connection) -> None:
     for table, col, ddl in ADDED_COLUMNS:
         have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
         if col not in have:
-            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+            try:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+            except sqlite3.OperationalError as exc:  # another process (the app, a CLI command) added it first
+                if "duplicate column" not in str(exc):
+                    raise
     # Before 0.3.0 the agent log kept tool arguments as given, tokens included: hide them in old rows.
     if kv_get(conn, "api-log-redacted") != "1":
         for row in conn.execute("SELECT id, args FROM api_log").fetchall():
