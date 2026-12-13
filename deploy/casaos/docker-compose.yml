@@ -5,7 +5,7 @@
 name: modellocker
 services:
   modellocker:
-    image: ghcr.io/spoisseroux/modellocker:0.3.1
+    image: ghcr.io/spoisseroux/modellocker:0.3.2
     container_name: modellocker
     user: "0:0"
     restart: unless-stopped
@@ -68,7 +68,7 @@ x-casaos:
   architectures:
     - amd64
     - arm64
-  version: "0.3.1"
+  version: "0.3.2"
   website: https://github.com/spoisseroux/modellocker
   repo: https://github.com/spoisseroux/modellocker
   support: https://github.com/spoisseroux/modellocker/issues

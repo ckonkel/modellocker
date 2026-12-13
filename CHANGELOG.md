@@ -4,7 +4,7 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 `ghcr.io/spoisseroux/modellocker:<version>`, `:<major>.<minor>` and `:latest`. Upgrade notes are in
 [docs/upgrading.md](docs/upgrading.md).
 
-## Unreleased
+## 0.3.2
 
 ### Security (from a pre-launch review)
 
