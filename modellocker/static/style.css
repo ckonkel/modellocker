@@ -902,6 +902,13 @@ table.pick tr.rec td:first-child, table.fit-machines tr.here td:first-child { fo
   background: var(--surface); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: .5rem;
   font-size: .8rem; color: var(--muted); }
 @media (max-width: 900px) { .side .appearance { position: static; margin: 0; padding: .4rem .4rem .3rem; border-top: 0; background: none; } }
+/* in the phone menu the storage meter and picker keep a phone-like width, and the theme switch is compact, beside the version */
+@media (max-width: 900px) {
+  .side .foot, .side .appearance { width: 100%; max-width: 22rem; box-sizing: border-box; }
+  .side .appearance { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; padding-bottom: .8rem; }
+  .side .appearance .theme { width: auto; grid-template-columns: repeat(3, auto); order: 2; }
+  .side .appearance .theme button { min-height: 36px; padding: .3rem .8rem; }
+}
 @media (max-width: 900px) and (prefers-reduced-motion: reduce) { .drawer, .navt:checked ~ .drawer { transition: none; } }
 .side .appearance .theme { margin-top: 0; }
 .side .appearance .ver { margin-top: 0; }
