@@ -29,7 +29,10 @@ if [ ! -f .env ]; then
     sed "s/^MODELLOCKER_BIND=.*/MODELLOCKER_BIND=$MODELLOCKER_BIND/" .env > .env.tmp && mv .env.tmp .env
   fi
   if [ "$(id -u)" = 0 ]; then
-    say "Note: running as root, so the container will too. Set PUID/PGID in $DIR/.env to a normal user."
+    # never run the container as root: use uid 1000 and give it the folders
+    sed "s/^PUID=.*/PUID=1000/; s/^PGID=.*/PGID=1000/" .env > .env.tmp && mv .env.tmp .env
+    chown -R 1000:1000 "$DIR/library" "$DIR/data"
+    say "Running as root: the container runs as uid 1000 instead, and owns $DIR/library and $DIR/data."
   fi
 fi
 if [ ! -f modellocker.env ]; then

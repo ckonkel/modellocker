@@ -16,6 +16,7 @@ server, else the first machine with one that fits the model. Model names are ali
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import shlex
 from typing import Callable
@@ -26,6 +27,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 
 from . import fit as fitmod
+from . import netguard
 from . import machines as machinesmod
 from . import serve
 
@@ -102,7 +104,12 @@ def pick_machine(conn, name: str, header: str, entry: dict):
 def router(conn, settings, base_url: Callable[[Request], str], authorize: Callable[[Request], bool],
            client_factory: Callable[[], httpx.AsyncClient] | None = None) -> APIRouter:
     r = APIRouter()
-    client_factory = client_factory or (lambda: httpx.AsyncClient(timeout=httpx.Timeout(30, read=None)))
+    async def guard(request: httpx.Request) -> None:
+        # the same rule as every other fetch: never a link-local or cloud metadata address, on any redirect hop
+        await asyncio.to_thread(netguard.check_request, request)
+
+    client_factory = client_factory or (lambda: httpx.AsyncClient(timeout=httpx.Timeout(30, read=None),
+                                                                  event_hooks={"request": [guard]}))
 
     @r.get("/v1/models")
     def list_models(request: Request):
@@ -117,7 +124,7 @@ def router(conn, settings, base_url: Callable[[Request], str], authorize: Callab
             v = await client.get(f"{server}/api/version", timeout=5)
             if v.status_code != 200 or "version" not in v.json():
                 return None
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError, netguard.BlockedAddress):
             return None
         host = urlparse(base).netloc
         alias, _, profile = entry["id"].partition("@")
@@ -153,14 +160,14 @@ def router(conn, settings, base_url: Callable[[Request], str], authorize: Callab
         try:
             try:
                 name = await ollama_name(client, server, base_url(request), entry) or entry["id"]
-            except (httpx.HTTPError, RuntimeError) as exc:
+            except (httpx.HTTPError, RuntimeError, netguard.BlockedAddress) as exc:
                 await client.aclose()
                 return _err(502, str(exc), "upstream_error")
             body["model"] = name
             headers = {"content-type": "application/json"}
             up = client.build_request("POST", f"{server}/v1/{kind}", headers=headers, content=json.dumps(body))
             resp = await client.send(up, stream=True)
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, netguard.BlockedAddress) as exc:
             await client.aclose()
             return _err(502, f"couldn't reach the model server on {row['name']} ({server}): {exc}", "upstream_error")
 

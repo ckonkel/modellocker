@@ -75,6 +75,9 @@ try { const r = document.documentElement, t = localStorage.getItem("ml-theme"), 
   </div></div>
 </aside>
 <main>
+{% if OPEN_TO_NETWORK %}<p class="open-banner" role="note">{{ icon('lock') }}<span><b>No password.</b> Anyone who can reach this
+  address can change or delete the archive. Set <code>MODELLOCKER_PASSWORD</code>, or <code>MODELLOCKER_OPEN=1</code>
+  if everyone on this network is trusted. <a href="https://github.com/spoisseroux/modellocker/blob/main/docs/security.md" target="_blank" rel="noopener">Sign-in</a></span></p>{% endif %}
 {% block body %}{% endblock %}
 </main>
 </div>

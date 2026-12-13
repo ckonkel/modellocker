@@ -16,8 +16,8 @@ That is all ModelLocker needs to mark every model as one of:
 
 - **Working memory.** A model needs its file size plus room for context and buffers (about 10%, at least 0.5 GB).
   Each GPU keeps 0.3 GB back for the driver, and 12 GB of RAM is left for the system.
-- **Several GPUs.** Language models (and embeddings, rerankers, translation) split across every card, the way
-  llama.cpp and Ollama do. Image, video and audio models run on the largest single card, since most of their
+- **Several GPUs.** Language models (and embeddings, rerankers, translation) are estimated as split across every
+  card, the way llama.cpp and Ollama would split them. ModelLocker never runs a model; it only works out the fit. Image, video and audio models run on the largest single card, since most of their
   tools can't split one model.
 - **Apple silicon and other unified memory.** GPU and RAM are one pool; about three quarters of it is usable by
   the GPU.
@@ -26,9 +26,9 @@ That is all ModelLocker needs to mark every model as one of:
   known GPUs; RAM speed from the RAM type (DDR4 about 50 GB/s, DDR5 about 80, server and Apple chips much more).
   The figure is a rough estimate for comparing machines, not a benchmark.
 
-Each model page shows the split as a bar per GPU and one for RAM, with the estimate beside it.
+Each model page shows the estimated split as a bar per GPU and one for RAM, with the speed estimate beside it.
 
-![A model split between GPU and RAM, with its speed](screenshots/model.png)
+![A model's estimated split between GPU and RAM, with its speed](screenshots/model.png)
 
 ## Adding machines
 

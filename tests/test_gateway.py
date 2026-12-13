@@ -112,7 +112,7 @@ def test_source_keys(gw, monkeypatch):
                headers=H, follow_redirects=False)
     assert r.status_code == 303 and s.hf_token == "hf_abcdefghijklmnop"
     page = c.get("/connect").text
-    assert "hf_abcdefghijklmnop" not in page and "…mnop" in page
+    assert "hf_abcdefghijklmnop" not in page and "mnop" not in page
     st = c.get("/api/status").json()
     assert [x for x in st["sources"] if x["name"] == "huggingface"][0]["configured"]
     assert "hf_abcdefghijklmnop" not in json.dumps(st)

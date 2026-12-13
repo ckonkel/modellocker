@@ -21,7 +21,7 @@ archive folder directly, so nothing is downloaded or stored twice.
 3. Every model page now has a **This computer** tab with commands that use the file where it is:
 
    ```sh
-   llama-server -m /srv/models/hf/unsloth/Qwen3.5-9B-GGUF/3885219b6810/Qwen3.5-9B-Q5_K_M.gguf
+   llama-server -m /srv/models/models/llm/general/unsloth__Qwen3.5-9B-GGUF/3885219b6810/Qwen3.5-9B-Q5_K_M.gguf
    ```
 
 ## Which tools avoid a second copy

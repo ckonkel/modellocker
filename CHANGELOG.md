@@ -6,6 +6,27 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## Unreleased
 
+### Security (from a pre-launch review)
+
+- The Synology, TrueNAS, Unraid and CasaOS templates now show only a "set a password" page until a password is set
+  (`MODELLOCKER_REQUIRE_PASSWORD=1`); `MODELLOCKER_OPEN=1` runs without one on purpose. Without a password, every
+  page reached by anything but localhost says so.
+- Deleting a model refuses while a revision is pinned or the model is gone upstream.
+- The `/v1` gateway and the update webhook go through the same address guard as downloads (no link-local or cloud
+  metadata addresses), and a model server address can't carry a query, `#` or `user:pass@`.
+- Registry snapshots leave out saved source tokens and the webhook URL. `list_settings` hides the webhook URL,
+  token endings are no longer shown, and `test_source_key` needs the `mutate` scope.
+- The Unraid template gets the same hardening as the others (read-only, no capabilities, no-new-privileges, process
+  limit) and a plain password field. The installer never runs the container as root.
+
+### Fixed
+
+- Files reused from an earlier revision are re-hashed before they count.
+- Rebuilding the registry with no `library.json` keeps categories like `llm/general`.
+- A webhook saved on the Settings page works without a restart.
+- Files a source publishes no hash for are marked "not checked" on the model page; small files say "git hash".
+- README and docs say exactly what is checked, how, and what sign-in being off means.
+
 From a pre-launch audit of the first run, the workflows and the UI:
 
 - **Delete a model** from its page. A confirmation names the revisions and the size freed. It is refused while an

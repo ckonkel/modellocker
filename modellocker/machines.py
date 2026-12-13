@@ -11,6 +11,7 @@ profile `default` means the default machine.
 from __future__ import annotations
 
 import json
+from urllib.parse import urlparse
 import re
 
 from . import db
@@ -204,8 +205,16 @@ def clean_url(url: str) -> str:
     url = (url or "").strip().rstrip("/")
     if not url:
         return ""
-    if not url.startswith(("http://", "https://")) or " " in url or len(url) > 300:
-        raise ValueError("the model server needs a URL like http://gaming-pc:8080")
+    bad = ValueError("the model server needs an address like http://gaming-pc:8080 (a host, a port, maybe a path)")
+    if not url.startswith(("http://", "https://")) or len(url) > 300 or any(c in url for c in " ?#@\\\t\r\n"):
+        raise bad                    # no query, fragment or user:pass@ that could turn it into some other request
+    try:
+        parsed = urlparse(url)
+        parsed.port                  # raises on a port that isn't a number
+    except ValueError:
+        raise bad from None
+    if not parsed.hostname:
+        raise bad
     return url[:-3] if url.endswith("/v1") else url
 
 

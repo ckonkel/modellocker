@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import __version__, db
-from .config import Settings
+from .config import CATEGORIES, Settings
 from .fetch import sha256_file
 
 log = logging.getLogger("modellocker.recovery")
@@ -43,7 +43,13 @@ def _copy_db(src_path: Path, dest: Path) -> None:
         out = sqlite3.connect(str(local))
         try:
             src.backup(out)
-            out.execute("DELETE FROM kv WHERE k='session_secret'")
+            # no secrets in a copy that lands on a share or in a bucket: sign-in, source tokens, the webhook URL
+            for sql in ("DELETE FROM kv WHERE k IN ('session_secret', 'setting:MODELLOCKER_NOTIFY_URL')",
+                        "DELETE FROM source_keys"):
+                try:
+                    out.execute(sql)
+                except sqlite3.OperationalError:     # a registry from before that table existed
+                    pass
             out.commit()
         finally:
             out.close()
@@ -218,8 +224,9 @@ def rebuild(settings: Settings, conn, verify: bool = False, dry_run: bool = Fals
             sm = dict(saved_models.get(key) or {})
             sm.pop("revisions", None)
             sm.pop("benchmarks", None)
-            parts = rel.split("/")
-            row = {"category": parts[1] if len(parts) > 3 else "other", "name": str(man.get("repo_id", key)).split("/")[-1],
+            # models/<category>/<model folder>/<revision>, and a category can have a slash in it (llm/general)
+            category = "/".join(rel.split("/")[1:-2])
+            row = {"category": category if category in CATEGORIES else "other", "name": str(man.get("repo_id", key)).split("/")[-1],
                    "status": "quarantined" if quarantined else "active", "license": man.get("license") or "",
                    "created_at": db.now(), **sm,
                    "key": key, "source": man.get("source") or key.split(":")[0], "repo_id": man.get("repo_id") or key}

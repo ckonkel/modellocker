@@ -166,6 +166,18 @@ def save(conn, settings: Settings, form: dict) -> dict[str, str]:
     return {}
 
 
+SECRET_URLS = {"MODELLOCKER_NOTIFY_URL"}       # a Slack or Discord webhook URL is itself the password
+
+
+def masked(f: Field, value):
+    """For list_settings: a webhook's address says where it goes, not the part that lets anyone post to it."""
+    if f.env in SECRET_URLS and value:
+        from urllib.parse import urlparse
+        u = urlparse(str(value))
+        return f"{u.scheme}://{u.hostname}/… (hidden)"
+    return value
+
+
 def rows(settings: Settings) -> list[dict]:
     return [{"f": f, "value": show(f, getattr(settings, f.attr)), "locked": locked(f),
              "default": show(f, _DEFAULTS.get(f.attr))} for f in FIELDS]

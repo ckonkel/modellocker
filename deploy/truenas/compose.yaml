@@ -21,6 +21,9 @@ services:
       # with every $ written as $$ (Compose would otherwise read $ as a variable).
       MODELLOCKER_PASSWORD: ""
       MODELLOCKER_PASSWORD_HASH: ""
+      # Until one is set, the app shows only a "set a password" page. If everyone on your network is trusted,
+      # set MODELLOCKER_OPEN: "1" instead.
+      MODELLOCKER_REQUIRE_PASSWORD: "1"
       HF_TOKEN: ""                       # optional, for gated repos
       MODELLOCKER_IMPORT_DIRS: /import
       HF_XET_RECONSTRUCTION_DOWNLOAD_BUFFER_LIMIT: "1073741824"   # keeps downloads inside mem_limit
@@ -37,3 +40,4 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 3g
+    pids_limit: 128

@@ -140,3 +140,27 @@ def test_healthz_fails_when_a_worker_thread_died(tmp_path, monkeypatch):
     assert r.status_code == 503 and w.name in r.json()["dead_threads"]
     for t in [*app.state.workers, app.state.pusher]:
         t.stop_event.set()
+
+
+def test_rebuild_without_library_json_keeps_two_part_categories(env):
+    s, conn, api = env
+    archive(s, conn, api)
+    (s.root / "manifests" / "library.json").unlink(missing_ok=True)
+    conn.close()
+    s.db_path.unlink()
+    for side in ("-wal", "-shm"):
+        s.db_path.with_name(s.db_path.name + side).unlink(missing_ok=True)
+    conn = db.connect(s.db_path)
+    recovery.rebuild(s, conn, say=lambda _m: None)
+    assert conn.execute("SELECT category FROM models").fetchone()[0] == "llm/general"
+
+
+def test_snapshots_leave_out_tokens_and_the_webhook(env):
+    s, conn, api = env
+    archive(s, conn, api)
+    conn.execute("INSERT INTO source_keys(name, value, set_at) VALUES ('huggingface','hf_secret',?)", (db.now(),))
+    db.kv_set(conn, "setting:MODELLOCKER_NOTIFY_URL", "https://hooks.example/secret")
+    snap = sqlite3.connect(recovery.snapshot(s, conn))
+    assert snap.execute("SELECT COUNT(*) FROM source_keys").fetchone()[0] == 0
+    assert snap.execute("SELECT v FROM kv WHERE k='setting:MODELLOCKER_NOTIFY_URL'").fetchone() is None
+    snap.close()

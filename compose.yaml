@@ -1,5 +1,5 @@
 # ModelLocker: one container, two folders. Settings live in .env (copy .env.example), secrets in modellocker.env.
-#   Install:  see README (four commands) or install.sh
+#   Install:  install.sh (see README), or by hand as in docs/install.md
 #   From source:  docker build -t modellocker:local . && MODELLOCKER_IMAGE=modellocker:local docker compose up -d
 # Then open http://localhost:8770
 name: modellocker

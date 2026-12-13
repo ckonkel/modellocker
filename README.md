@@ -18,9 +18,9 @@
 </p>
 
 Models disappear. Repos get deleted, gated, relicensed or rewritten, and "latest" quietly changes under you. If you
-want a model next year, the only copy you can count on is your own. ModelLocker keeps it: every file is pinned to
-an upstream commit, checked against the publisher's SHA-256, stored read-only, and re-checked on a schedule so disk
-damage can't hide. It runs as one small container on your NAS or server, and every machine on your network loads
+want a model next year, the only copy you can count on is your own. ModelLocker keeps it: every revision is pinned to
+an upstream commit (or version or digest), every file is checked against the hash its source publishes, stored with
+read-only permissions, and re-hashed on a schedule so disk damage can't hide. It runs as one small container on your NAS or server, and every machine on your network loads
 models from it instead of the internet.
 
 ![A 15-second tour: the verified library, what runs on each machine, and loading a model from the archive](docs/tour.gif)
@@ -41,12 +41,16 @@ and reaching it from other machines (it only listens on localhost until you chan
 
 ## Built to keep models for years
 
-- **Exact copies.** Each revision is pinned to an upstream commit and every file is hashed on arrival. The model
-  card, license, config, tokenizer and chat template are kept with the weights.
-- **Checked, not just stored.** Files are made read-only, and every file is re-hashed every 90 days. Damage is
+- **Exact copies.** Each revision is pinned to an upstream commit (a version id or digest for Civitai, Ollama and
+  plain URLs). Weights are checked against the source's SHA-256, small repo files against their git hash, and the
+  few files a source publishes no hash for are marked "not checked" ([per source](docs/sources.md)). The model card,
+  license, config, tokenizer and chat template are kept with the weights.
+- **Checked, not just stored.** Files get read-only permissions (a guard against accidents, not a lock), and
+  every file is re-hashed every 90 days. Damage is
   reported with the exact file and how to fix it.
 - **Lock what matters.** A locked model is never checked for updates or offered one: it stays the version you chose.
-- **Survives upstream.** When a repo is deleted, gated or changes license, you're told, and your copy stays.
+- **Survives upstream.** When a repo is deleted, gated or changes license, you're told, and your copy stays:
+  ModelLocker won't delete a model that is gone upstream, and pinned revisions are never pruned.
 - **Readable without ModelLocker.** Plain folders of the original files, each with a JSON manifest of hashes and
   sources. The registry can be rebuilt from the folders alone.
 - **More than one copy.** Several storage locations with verified moves, and off-site backups to any S3-compatible
@@ -63,8 +67,9 @@ and reaching it from other machines (it only listens on localhost until you chan
   be paused, resumed, cancelled and run in parallel, and errors say what to do in plain language.
 - **Import what you have.** A Hugging Face cache, an Ollama models folder or loose GGUFs are hashed and copied in
   ([import](docs/import.md)).
-- **Load them anywhere.** `ollama pull nas.your-tailnet.ts.net/...`, `HF_ENDPOINT=https://nas.your-tailnet.ts.net/hf`, llama.cpp, LM Studio,
-  ComfyUI, stable URLs per alias, or push straight to an Ollama server ([connect](docs/connect.md)).
+- **Load them anywhere.** `ollama pull nas.your-tailnet.ts.net/...`, `HF_ENDPOINT=https://nas.your-tailnet.ts.net/hf`, and
+  stable URLs per alias for llama.cpp; LM Studio and ComfyUI sync with one command; or push straight to an Ollama
+  server ([connect](docs/connect.md)).
 - **Know what fits where, and how fast.** Describe each computer (several GPUs, Apple unified memory, RAM type), by
   hand or with one command on each. Every model gets an estimate of how it would split across the GPUs and RAM, and a rough
   tokens per second, so a 2×3090 box and a laptop each get a straight answer. Aliases can pick a different model per machine
@@ -72,7 +77,7 @@ and reaching it from other machines (it only listens on localhost until you chan
 - **One endpoint for your harnesses.** OpenHands, Continue, Open WebUI or aider point at `/v1` and pick from every
   archived model; ModelLocker hands each request to llama-swap, Ollama or LM Studio on the machine that fits it, and
   writes the llama-swap config for you ([harnesses](docs/harnesses.md)).
-- **Agent-first.** A built-in MCP server with scoped API keys lets Claude Code, Codex or any MCP client search the
+- **Agent-first.** A built-in MCP server with scoped API keys (enforced once sign-in is on) lets Claude Code, Codex or any MCP client search the
   archive, download, check what fits and get load commands. An agent can install, configure and run the whole thing
   without the web UI ([agents](docs/agents.md)).
 - **On a NAS or on the GPU box.** Running on the same computer as the models, tools load files in place with no
@@ -82,8 +87,10 @@ and reaching it from other machines (it only listens on localhost until you chan
   with a dry run first ([keeping current](docs/keeping-current.md)).
 - **Store it your way.** Several locations (fast SSD, big array) with verified moves, off-site copies on S3, R2,
   B2 or MinIO, and a registry you can rebuild from the files themselves ([storage](docs/storage.md)).
-- **Safe by default.** Optional sign-in, a read-only container with no capabilities, and nothing downloaded is
-  ever run ([security](docs/security.md)).
+- **Careful defaults.** The default install listens on localhost only. Sign-in is off until you set a password;
+  the NAS templates, which open the port to your network, ask for one before showing anything, and the app warns on
+  every page while it is reachable without one. The container is read-only with no capabilities, runs as a normal
+  user, and nothing downloaded is ever run ([security](docs/security.md)).
 
 ![Pulling a model with Ollama from the archive, and an agent finding a model over MCP](docs/demo.gif)
 
@@ -91,7 +98,7 @@ and reaching it from other machines (it only listens on localhost until you chan
 
 <table>
   <tr>
-    <td><img alt="A model page showing how it splits between GPU and RAM, its speed, and load commands" src="docs/screenshots/model.png"></td>
+    <td><img alt="A model page showing how it would split between GPU and RAM, its estimated speed, and load commands" src="docs/screenshots/model.png"></td>
     <td><img alt="The Connect page with setup for Ollama, Hugging Face tools and agents" src="docs/screenshots/connect.png"></td>
   </tr>
   <tr>

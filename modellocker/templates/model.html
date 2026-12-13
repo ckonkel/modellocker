@@ -102,7 +102,7 @@
   <div class="card dl-progress" role="status">
     <div class="card-head"><span class="pill j-{{ active.status }}">{{ {'queued': 'waiting', 'running': 'downloading', 'paused': 'paused'}[active.status] }}</span>
       <span class="sub">{% if active.status == 'running' and finishing %}finishing up: checking and filing the files{% elif active.status == 'running' and active.total %}{{ got|human }} of {{ active.total|human }}{% elif active.status == 'running' %}{{ got|human }} so far{% elif active.status == 'queued' %}starts when a download slot is free{% else %}resume it on Activity{% endif %}
-        · checked against the publisher's SHA-256 when it finishes · <a href="/jobs">Activity</a></span></div>
+        · checked against the source's hashes when it finishes · <a href="/jobs">Activity</a></span></div>
     {% if active.status == 'running' and active.total and not finishing %}<div class="meter"><div style="width: {{ [100, got / active.total * 100]|min }}%"></div></div>{% endif %}
   </div>
   {% elif not revs %}<p class="empty">Not downloaded yet.</p>{% endif %}
@@ -121,7 +121,9 @@
     <form method="post" action="/revision/{{ r.id }}/restore" class="inline"><button class="small">Restore from off-site copy</button></form>
     {% endif %}
     {% if r.status != 'deleted' %}
-    <details class="more"><summary>{{ files[r.id]|length }} file{{ 's' if files[r.id]|length != 1 }}</summary>
+    {% set unchecked = files[r.id]|selectattr('upstream_check', 'equalto', 'none')|list %}
+    <details class="more"><summary>{{ files[r.id]|length }} file{{ 's' if files[r.id]|length != 1 }}{% if unchecked %}
+      · {{ unchecked|length }} not checked against the source{% endif %}</summary>
     <table class="files">
       {% for f in files[r.id] %}
       <tr>
@@ -129,7 +131,8 @@
           {% if f.relpath.lower().endswith('.md') or f.relpath.lower().startswith('license') or f.relpath.endswith('.json') %}
             · <a href="/card/{{ r.id }}?file={{ f.relpath|urlencode }}">view</a>{% endif %}</td>
         <td class="num">{{ f.size|human }}</td>
-        <td class="hash" title="{{ f.sha256 }} ({{ f.upstream_check }})">{{ f.sha256[:10] }}</td>
+        <td class="check">{% if f.upstream_check == 'none' %}<span class="pill warn" title="The source publishes no hash for this file, so it couldn't be checked when downloaded. Its SHA-256 is recorded now and re-checked from here on.">not checked</span>{% elif f.upstream_check == 'git-blob' %}<span class="sub" title="Small file: checked against its git hash (SHA-1) in the repository">git hash</span>{% else %}<span class="sub" title="Checked against the SHA-256 the source publishes">SHA-256</span>{% endif %}</td>
+        <td class="hash" title="{{ f.sha256 }}">{{ f.sha256[:10] }}</td>
       </tr>
       {% endfor %}
     </table></details>
@@ -183,11 +186,13 @@
     <div><button>Save details</button></div>
   </form></details>
   {% set present = revs|rejectattr('status', 'equalto', 'deleted')|list %}
-  {% if aliases %}<p class="sub danger-zone">To delete this model, first remove or move its alias{{ 'es' if aliases|length > 1 }} on <a href="/aliases">Aliases</a>.</p>
+  {% if m.upstream_state in ('removed', 'gated', 'disabled') %}<p class="sub danger-zone">It is gone upstream, so this may be the last copy anywhere: ModelLocker won't delete it.</p>
+  {% elif revs|selectattr('pinned')|rejectattr('status', 'equalto', 'deleted')|list %}<p class="sub danger-zone">To delete this model, first unpin its pinned revision.</p>
+  {% elif aliases %}<p class="sub danger-zone">To delete this model, first remove or move its alias{{ 'es' if aliases|length > 1 }} on <a href="/aliases">Aliases</a>.</p>
   {% else %}
   <form method="post" action="/model/{{ m.id }}/delete" class="danger-zone"
     data-confirm="Delete {{ m.name }}?"
-    data-confirm-body="{% if present %}Its {{ present|length }} revision{{ 's' if present|length > 1 }} ({{ size|human }}) {{ 'are' if present|length > 1 else 'is' }} deleted from disk and the archive forgets it. {% else %}The archive forgets it. {% endif %}{% if m.upstream_state in ('removed', 'gated', 'disabled') %}It is gone upstream, so you may not be able to download it again. {% endif %}{% if backed %}Off-site copies stay in the bucket. {% endif %}This can't be undone."
+    data-confirm-body="{% if present %}Its {{ present|length }} revision{{ 's' if present|length > 1 }} ({{ size|human }}) {{ 'are' if present|length > 1 else 'is' }} deleted from disk and the archive forgets it. {% else %}The archive forgets it. {% endif %}{% if backed %}Off-site copies stay in the bucket. {% endif %}This can't be undone."
     data-confirm-ok="Delete" data-confirm-danger>
     <button class="ghost small danger-text">Delete model…</button>
   </form>{% endif %}

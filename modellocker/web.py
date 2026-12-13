@@ -59,6 +59,16 @@ EDITABLE = ["name", "category", "publisher", "base_model", "variant", "modality"
             "active_params", "context_len", "quant", "est_memory", "engines", "limitations", "priority",
             "status", "retention_reason", "notes", "include_patterns", "eval_mode", "location"]
 log = logging.getLogger("modellocker.web")
+SET_A_PASSWORD = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ModelLocker: set a password</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="/static/favicon.png">
+<style>@font-face{font-family:Inter;src:url(/static/inter-regular.woff2) format("woff2")}
+body{font:16px/1.55 Inter,system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1.2rem;color:#16171a;background:#f7f6f2}
+h1{font-weight:600;letter-spacing:-.01em}a{color:inherit}code{background:#e9e8e3;padding:.1rem .3rem;border-radius:4px}@media(prefers-color-scheme:dark){body{color:#ecebe7;background:#131312}
+code{background:#2a2a27}}</style></head><body><h1>Set a password first</h1>
+<p>This ModelLocker is reachable from your whole network, and without a password anyone on it could change or delete
+the archive. Set <code>MODELLOCKER_PASSWORD</code> in the container's settings and restart it; you sign in with that
+password.</p><p>If everyone who can reach this port is trusted, set <code>MODELLOCKER_OPEN=1</code> instead.</p>
+<p><a href="https://github.com/spoisseroux/modellocker/blob/main/docs/security.md">Security and sign-in</a></p></body></html>"""
 NEWS = ("new-revision", "license-change", "corrupt", "alias-upgrade-available", "alias-upgraded", "discovered",
         "modellocker-update", "prune-report", "prune-skipped", "pruned", "snapshot-failed")
 
@@ -152,13 +162,14 @@ class ThreadConn:
         return getattr(c, name)
 
 
-def default_notify(settings: Settings) -> Callable[[str], None] | None:
-    if not settings.notify_url:
-        return None
-
+def default_notify(settings: Settings) -> Callable[[str], None]:
+    """Posts to the webhook set now (the Settings page can change it while running), through the address guard."""
     def send(text: str) -> None:
+        if not settings.notify_url:
+            return
         try:
-            httpx.post(settings.notify_url, json={"text": text, "content": text}, timeout=15)
+            with httpx.Client(timeout=15, event_hooks={"request": [netguard.check_request]}) as client:
+                client.post(settings.notify_url, json={"text": text, "content": text})
         except Exception:
             log.exception("notify failed")
     return send
@@ -223,6 +234,15 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         pusher.start()
 
     @app.middleware("http")
+    async def needs_a_password(request: Request, call_next):
+        # The NAS templates open the port to the whole network. Until a password is set (or MODELLOCKER_OPEN=1 says
+        # "no password on purpose") nothing but this page answers, so nobody on the LAN can change the archive.
+        if (settings.require_password and not settings.password_hash and not settings.open_network
+                and request.url.path != "/healthz" and not request.url.path.startswith("/static/")):
+            return HTMLResponse(SET_A_PASSWORD, status_code=503)
+        return await call_next(request)
+
+    @app.middleware("http")
     async def known_hosts(request: Request, call_next):
         # Without a password, a web page on a name its owner controls could point that name at this server
         # (DNS rebinding) and use it as if it were you. Only answer to names that can't be bought.
@@ -253,6 +273,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         running = conn.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]
         found = conn.execute("SELECT COUNT(*) FROM models WHERE status='discovered'").fetchone()[0]
         here = machinesmod.current(conn, request)
+        host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        ctx.setdefault("OPEN_TO_NETWORK", not settings.password_hash and not settings.open_network
+                       and host not in ("localhost", "127.0.0.1", "::1"))
         ctx.setdefault("RUNNER", here["name"] if here else "my-pc")
         ctx.setdefault("RUNNER_SPEC", machinesmod.spec(here))
         ctx.setdefault("MACHINES", machinesmod.all_machines(conn))
@@ -1081,7 +1104,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                         [s for s in sourcekeys.status(conn, settings) if s["name"] == a.get("source")][0])[1],
         "test_source_key": lambda a, b: sourcekeys.test(settings, http_factory(), str(a.get("source") or "")),
         "list_settings": lambda a, b: {"settings": [{"env": r["f"].env, "label": r["f"].label, "section": r["f"].section,
-                                         "value": r["value"], "default": r["default"], "locked": r["locked"],
+                                         "value": appsettings.masked(r["f"], r["value"]), "default": r["default"], "locked": r["locked"],
                                          "help": r["f"].help} for r in appsettings.rows(settings)]},
         "set_settings": lambda a, b: set_settings(a.get("values") or {}),
         "search_huggingface": lambda a, b: [h.__dict__ for h in exploremod.search(

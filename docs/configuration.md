@@ -21,7 +21,7 @@ who can get in.
 | `MODELLOCKER_IMPORT_DIR` | `.env` | `./import` | folder offered on the Import page, mounted read-only |
 | `PUID`, `PGID` | `.env` | 1000 | user the container runs as; must own the folders above |
 | `MODELLOCKER_BIND`, `MODELLOCKER_PORT` | `.env` | `127.0.0.1`, 8770 | address and port on the host |
-| `MODELLOCKER_IMAGE` | `.env` | `ghcr.io/spoisseroux/modellocker:latest` | pin a version, e.g. `:0.2` |
+| `MODELLOCKER_IMAGE` | `.env` | `ghcr.io/spoisseroux/modellocker:latest` | pin a version, e.g. `:0.3` |
 | `MODELLOCKER_ENV_FILE` | `.env` | `./modellocker.env` | where the secrets file is |
 | `MODELLOCKER_MEM_LIMIT` | `.env` | `3g` | container memory limit |
 | `MODELLOCKER_PUBLIC_URL` | `.env`, *Settings page* | | base URL other machines use, for copyable commands |
@@ -41,6 +41,8 @@ who can get in.
 | `MODELLOCKER_HOST_LIBRARY` | Compose | `MODELLOCKER_MODELS_DIR` | the archive's path on the host, for **This computer** commands |
 | `MODELLOCKER_PASSWORD_HASH` | `modellocker.env` | | enables sign-in; wrap the hash in single quotes ([security](security.md)) |
 | `MODELLOCKER_PASSWORD` | `modellocker.env` | | plain password, hashed at startup; use instead of the hash |
+| `MODELLOCKER_REQUIRE_PASSWORD` | `modellocker.env` | off | `1`: show only a "set a password" page until one is set (the NAS templates turn it on) |
+| `MODELLOCKER_OPEN` | `modellocker.env` | off | `1`: no password on purpose; turns off that page and the warning banner |
 | `MODELLOCKER_CAP_GB` | `modellocker.env`, *Settings page* | 1000 | downloads stop before the archive passes this size |
 | `MODELLOCKER_KEEP_REVISIONS` | `modellocker.env`, *Settings page* | 2 | revisions kept per model before pruning is suggested |
 | `MODELLOCKER_WATCH_HOURS` | `modellocker.env`, *Settings page* | 168 | how often to check upstream for changes |

@@ -260,7 +260,7 @@ TOOLS += [
                     "downloaded. An empty value removes the saved token. Environment variables still win.",
      "inputSchema": {"type": "object", "required": ["source", "token"], "properties": {
          "source": {"type": "string", "enum": ["huggingface", "civitai"]}, "token": _s("string", "The token; empty to remove")}}},
-    {"name": "test_source_key", "scope": "read", "readOnly": True,
+    {"name": "test_source_key", "scope": "mutate", "readOnly": True,
      "description": "Check that the saved token works (Hugging Face reports the account it belongs to).",
      "inputSchema": {"type": "object", "required": ["source"], "properties": {"source": {"type": "string", "enum": ["huggingface", "civitai"]}}}},
     {"name": "list_settings", "scope": "read", "readOnly": True,

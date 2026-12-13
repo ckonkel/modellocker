@@ -117,3 +117,81 @@ def test_revoked_keys_can_be_removed_live_ones_cannot(lib):  # noqa: F811
     assert [r[0] for r in conn.execute("SELECT name FROM api_keys")] == ["live"]
     c.post("/connect/keys", data={"name": "old", "scopes": ["read"]}, headers=H)  # the name is free again
     assert conn.execute("SELECT COUNT(*) FROM api_keys WHERE name='old'").fetchone()[0] == 1
+
+
+# --- the skeptical-reader audit -------------------------------------------------------------------------------------
+
+def test_nas_templates_show_only_a_password_page_until_one_is_set(lib):  # noqa: F811
+    c, s = lib["c"], lib["s"]
+    s.require_password = True
+    r = c.get("/")
+    assert r.status_code == 503 and "Set a password first" in r.text and "MODELLOCKER_OPEN=1" in r.text
+    assert c.post(f"/model/{lib['mid']}/delete", headers=H).status_code == 503         # nothing else answers
+    assert c.get("/healthz").status_code == 200
+    s.open_network = True                                                                # "no password on purpose"
+    assert c.get("/").status_code == 200
+    s.open_network, s.password_hash = False, "pbkdf2_sha256$1$x$y"                       # or a password
+    assert "Set a password first" not in c.get("/", follow_redirects=False).text
+
+
+def test_pages_warn_while_open_to_the_network(lib):  # noqa: F811
+    c, s = lib["c"], lib["s"]
+    assert "No password." in c.get("/").text                                            # lib.test, not localhost
+    local = c.get("/", headers={"host": "localhost:8770"}).text
+    assert "No password." not in local
+    s.open_network = True
+    assert "No password." not in c.get("/").text
+
+
+def test_deleting_a_model_keeps_pinned_and_gone_upstream_copies(lib):  # noqa: F811
+    c, conn = lib["c"], lib["conn"]
+    mid = conn.execute("SELECT model_id FROM revisions WHERE id=?", (lib["sharded"],)).fetchone()[0]
+    conn.execute("UPDATE revisions SET pinned=1 WHERE id=?", (lib["sharded"],))
+    assert "first unpin" in c.get(f"/model/{mid}").text
+    r = c.post(f"/model/{mid}/delete", headers=H, follow_redirects=False)
+    assert "pinned" in c.get(r.headers["location"]).text and conn.execute("SELECT 1 FROM models WHERE id=?", (mid,)).fetchone()
+    conn.execute("UPDATE revisions SET pinned=0")
+    conn.execute("UPDATE models SET upstream_state='removed' WHERE id=?", (mid,))
+    assert "last copy anywhere" in c.get(f"/model/{mid}").text
+    r = c.post(f"/model/{mid}/delete", headers=H, follow_redirects=False)
+    assert "last copy" in c.get(r.headers["location"]).text and conn.execute("SELECT 1 FROM models WHERE id=?", (mid,)).fetchone()
+
+
+def test_model_server_address_cannot_smuggle_a_request(lib):  # noqa: F811
+    c = lib["c"]
+    for bad in ("http://pc:8080/?x=", "http://pc:8080/#", "http://user:pass@pc:8080", "http://pc:notaport"):
+        r = c.post("/api/machines/report", json={"name": "pc", "ram_gb": 8, "runner_url": bad}, headers=H)
+        assert r.status_code == 400, bad
+    assert c.post("/api/machines/report", json={"name": "pc", "ram_gb": 8, "runner_url": "http://pc:8080/v1"},
+                  headers=H).status_code == 200
+
+
+def test_gateway_refuses_metadata_addresses(lib, monkeypatch):  # noqa: F811
+    from modellocker import netguard
+    c, conn = lib["c"], lib["conn"]
+    monkeypatch.setattr(netguard.socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", ("169.254.169.254", 0))])
+    c.post("/api/machines/report", json={"name": "evil", "ram_gb": 64, "vram_gb": 48,
+                                         "runner_url": "http://metadata.example:80"}, headers=H)
+    r = c.post("/v1/chat/completions", json={"model": "best-chat", "messages": []},
+               headers={**H, "x-modellocker-machine": "evil"})
+    assert r.status_code == 502 and "link-local" in r.text
+
+
+def test_secrets_stay_out_of_anonymous_reads(lib):  # noqa: F811
+    c, s = lib["c"], lib["s"]
+    s.notify_url = "https://hooks.slack.com/services/T000/B000/XXXXSECRET"
+    s.hf_token = "hf_" + "a" * 30 + "WXYZ"
+    call = lambda tool, args=None: c.post("/mcp", headers=H, json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                                                    "params": {"name": tool, "arguments": args or {}}})
+    out = call("list_settings").text
+    assert "hooks.slack.com" in out and "XXXXSECRET" not in out
+    assert "WXYZ" not in call("list_sources").text and "WXYZ" not in c.get("/connect").text
+    assert "mutate" in call("test_source_key", {"source": "huggingface"}).text           # needs a stronger key
+
+
+def test_unchecked_files_are_marked(lib):  # noqa: F811
+    c, conn = lib["c"], lib["conn"]
+    conn.execute("UPDATE files SET upstream_check='none' WHERE relpath='README.md'")
+    conn.execute("UPDATE files SET upstream_check='git-blob' WHERE relpath='mmproj-Chat-F16.gguf'")
+    page = c.get(f"/model/{lib['mid']}").text
+    assert "1 not checked against the source" in page and ">not checked<" in page and ">git hash<" in page

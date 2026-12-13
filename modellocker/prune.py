@@ -71,6 +71,10 @@ def delete_model(settings: Settings, conn: sqlite3.Connection, model_id: int) ->
         "JOIN revisions r ON r.id=a.revision_id WHERE r.model_id=? ORDER BY a.name", (model_id,))]
     if names:
         raise FetchError(f"aliases still point at it ({', '.join(names)}): remove or move them on Aliases first")
+    if m["upstream_state"] in PROTECTED_UPSTREAM:
+        raise FetchError("it is gone upstream, so this may be the last copy anywhere: it can't be deleted here")
+    if conn.execute("SELECT 1 FROM revisions WHERE model_id=? AND pinned=1 AND status!='deleted'", (model_id,)).fetchone():
+        raise FetchError("a revision of it is pinned: unpin it first")
     if conn.execute("SELECT 1 FROM jobs WHERE model_id=? AND status IN ('queued','running')", (model_id,)).fetchone():
         raise FetchError("a job for it is queued or running: cancel it on Activity first")
     revs = conn.execute("SELECT * FROM revisions WHERE model_id=?", (model_id,)).fetchall()

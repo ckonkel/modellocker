@@ -1028,3 +1028,12 @@ table.flagged td:last-child { white-space: nowrap; }
   background: linear-gradient(transparent, var(--surface)); pointer-events: none; opacity: 0; transition: opacity .15s; }
 .side.more-below .appearance::before { opacity: 1; }
 @media (max-width: 900px) { .side .appearance::before { display: none; } }
+
+/* Sign-in is off and this address isn't localhost: say so on every page */
+.open-banner { display: flex; gap: .6rem; align-items: flex-start; margin: 0 0 1.2rem; padding: .65rem .85rem;
+  border-radius: 10px; background: var(--warn-soft); color: var(--ink); font-size: .86rem; line-height: 1.45; }
+.open-banner svg { width: 16px; height: 16px; flex: none; margin-top: .15rem; color: var(--warn); }
+.open-banner code { font-size: .8rem; }
+.pill.warn { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+.files td.check { font-size: .75rem; white-space: nowrap; }
+@media (max-width: 700px) { .files td.check .sub { display: none; } }

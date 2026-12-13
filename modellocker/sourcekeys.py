@@ -52,7 +52,7 @@ def status(conn, settings) -> list[dict]:
         val = getattr(settings, s["attr"]) or ""
         origin = "environment" if os.environ.get(s["env"]) else ("saved" if name in saved else None)
         out.append({"name": name, "label": s["label"], "configured": bool(val), "from": origin,
-                    "ends_with": val[-4:] if len(val) >= 12 else None, "set_at": saved[name]["set_at"] if name in saved else None,
+                    "set_at": saved[name]["set_at"] if name in saved else None,
                     "why": s["why"], "get_one_at": s["get"], "env": s["env"]})
     return out
 

@@ -155,6 +155,8 @@ class Settings:
     parallel_downloads: int = 1             # download jobs at once (the Activity page can change it, max 4)
     password_hash: str | None = None        # sign-in for the web UI (off when unset)
     downloads: str = "open"                 # open | key: whether /hf /v2 /files /dl need an API key when signed in
+    require_password: bool = False          # set by the NAS templates: without a password, only a setup page shows
+    open_network: bool = False              # MODELLOCKER_OPEN=1: "no password on purpose" (silences both)
     locations: dict[str, Path] = field(default_factory=dict)   # extra storage locations, name -> folder
     default_location: str = "main"
     s3_url: str | None = None               # s3://bucket/prefix for off-site copies
@@ -207,6 +209,8 @@ class Settings:
             anon_scopes=_anon_scopes(bool(_password_hash())),
             password_hash=_password_hash(),
             downloads=_choice("MODELLOCKER_DOWNLOADS", ["open", "key"], "open"),
+            require_password=_bool("MODELLOCKER_REQUIRE_PASSWORD", False),
+            open_network=_bool("MODELLOCKER_OPEN", False),
             locations=_locations(os.environ.get("MODELLOCKER_LOCATIONS", "")),
             default_location=os.environ.get("MODELLOCKER_DEFAULT_LOCATION", "").strip() or "main",
             s3_url=os.environ.get("MODELLOCKER_S3_URL", "").strip() or None,

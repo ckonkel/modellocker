@@ -13,8 +13,18 @@ then needs the password (signed session cookie, rate-limited login, *Sign out ev
 API keys from the Connect page. Pulls (Ollama, `/hf`, file URLs) stay open on your network unless you set
 `MODELLOCKER_DOWNLOADS=key`; then they need a key too (`Authorization: Bearer ...`).
 
-Without a password, keep the app on localhost or a private network ([Tailscale](tailscale.md) works well), or put a reverse proxy
-with authentication in front.
+**Without a password, anyone who can reach the port can do anything the web UI can**: add, change and delete
+models, create API keys, replace source tokens and turn on automatic pruning. The cross-site checks below stop other
+web pages from doing it through your browser; they don't stop a script on your network. So:
+
+- The default install listens on `127.0.0.1` only.
+- The NAS templates open the port to your network, so they set `MODELLOCKER_REQUIRE_PASSWORD=1`: until a password is
+  set the app shows only a page asking for one. Set `MODELLOCKER_OPEN=1` instead if everyone who can reach it is
+  trusted.
+- Reached by any address other than localhost without a password, every page carries a warning.
+
+Otherwise keep it on a private network ([Tailscale](tailscale.md) works well), or put a reverse proxy with
+authentication in front. API key scopes and `MODELLOCKER_ANON_SCOPES` only mean something once a password is set.
 
 Without a password ModelLocker also only answers to addresses a web page can't take over: IP addresses, short names
 (`http://nas:8770`), local names (`.local`, `.lan`, `.home.arpa`, `.ts.net`) and the address you set as
@@ -27,14 +37,22 @@ Behind a reverse proxy on your own domain, that usually means `MODELLOCKER_ALLOW
 
 ModelLocker downloads whatever URL you add, including addresses on your own network, so anyone who may add models
 can make it read a page on your LAN and keep the result. It refuses link-local and cloud metadata addresses
-(`169.254.x.x`, `fe80::`, `100.100.100.200`, `fd00:ec2::254`), on every redirect hop. With a password set, only
-signed-in people and API keys with the `queue` scope can add models.
+(`169.254.x.x`, `fe80::`, `100.100.100.200`, `fd00:ec2::254`), on every redirect hop. The same rule covers the `/v1`
+gateway's requests to a machine's model server and the update webhook. A model server address may only be a host,
+port and path (no query, `#` or `user:pass@`). With a password set, only signed-in people and API keys with the
+`queue` scope can add models or report a machine.
 
-Tokens given to agents (`set_source_key`) and secret settings are shown as `(hidden)` in the agent log.
+Tokens given to agents (`set_source_key`) and secret settings are shown as `(hidden)` in the agent log. Source
+tokens are never sent back by the API or shown on a page, and `list_settings` hides the webhook URL. Tokens saved on
+the Connect page are stored in the registry database (in `/data`, which should be local disk); registry snapshots in
+the library folder and on S3 leave them out, along with the webhook URL and the sign-in secret.
 
 ## The container
 
-Read-only root filesystem, all capabilities dropped, `no-new-privileges`, runs as your `PUID`, no Docker socket.
+Read-only root filesystem, all capabilities dropped, `no-new-privileges`, a process limit, no Docker socket. It
+runs as your `PUID` (the installer never uses root: run as root, it uses uid 1000), as `99:100` on Unraid and as
+your DSM or TrueNAS user. The CasaOS template is the exception: CasaOS creates its folders as root, so it runs as
+root, still with no capabilities.
 
 ## Downloads
 

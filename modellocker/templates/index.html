@@ -8,7 +8,7 @@
     <h1>{{ coll.name }}</h1>
     <p class="lede">{{ coll.notes or (total ~ ' models in this collection.') }}</p>
     {% else %}<h1>Library</h1>
-    <p class="lede">{% if total %}{{ total }} model{{ 's' if total != 1 }}, every file pinned to a commit and checked against the publisher's SHA-256.{% else %}Nothing archived yet.{% endif %}</p>{% endif %}
+    <p class="lede">{% if total %}{{ total }} model{{ 's' if total != 1 }}, each pinned to an upstream version and checked against the hashes its source publishes.{% else %}Nothing archived yet.{% endif %}</p>{% endif %}
   </div>
 </div>
 

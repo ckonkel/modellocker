@@ -1,5 +1,5 @@
 # Tag a release (git tag v0.2.0 && git push --tags): tests run, a multi-arch image goes to
-# ghcr.io/<owner>/<repo> (:0.2.0, :0.2 and :latest) and a GitHub release is cut from CHANGELOG.md.
+# ghcr.io/<owner>/<repo> (e.g. :0.3.2, :0.3 and :latest) and a GitHub release is cut from CHANGELOG.md.
 name: release
 on:
   push:

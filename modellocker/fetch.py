@@ -428,9 +428,11 @@ def run_hf(settings: Settings, conn: sqlite3.Connection, job: sqlite3.Row, model
         rel = safe_relpath(s.rfilename)
         path = staging / rel
         if s.lfs and s.lfs.sha256 in reuse and link_or_copy(reuse[s.lfs.sha256], path):
-            files.append({"relpath": rel, "size": s.size, "sha256": s.lfs.sha256, "upstream_check": "lfs-sha256"})
-            reused += 1
-            continue                                   # identical bytes already archived: no download
+            if sha256_file(path) == s.lfs.sha256:      # re-hashed: the archived copy could have rotted since
+                files.append({"relpath": rel, "size": s.size, "sha256": s.lfs.sha256, "upstream_check": "lfs-sha256"})
+                reused += 1
+                continue                               # identical bytes already archived: no download
+            path.unlink(missing_ok=True)               # it didn't match: download a fresh copy below
         if stop is not None and (action := stop()):
             raise Stopped(action)
         if not (path.is_file() and s.size is not None and path.stat().st_size == s.size):   # finished before a pause

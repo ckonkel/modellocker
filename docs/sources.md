@@ -24,7 +24,7 @@ Vision projectors are offered as a checkbox.
 
 ## Updates
 
-Hugging Face, Civitai and ModelScope are checked by commit; the Ollama library by manifest digest; URLs by
+Hugging Face and ModelScope are checked by commit, Civitai by version id; the Ollama library by manifest digest; URLs by
 ETag/Last-Modified. A plain URL with no hash can still change silently upstream: prefer one with `#sha256=`.
 
 ## Civitai

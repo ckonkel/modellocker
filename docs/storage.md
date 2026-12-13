@@ -26,8 +26,9 @@ The models folder can always be read without the app, but the registry (`data/re
 about them. It is protected three ways:
 
 - **Daily snapshots** in `<library>/registry-backups/` (the last 14, `MODELLOCKER_REGISTRY_SNAPSHOTS`), and one per
-  weekday on S3 when off-site copies are set up. Snapshots leave out the sign-in secret, so everyone signs in again
-  after a restore.
+  weekday on S3 when off-site copies are set up. Snapshots leave out secrets: the sign-in secret (everyone
+  signs in again after a restore), source tokens saved on the Connect page, and the webhook URL. Set those again
+  after restoring one; tokens and the webhook given as environment variables need nothing.
 - **Before an upgrade** changes the database, the old one is kept as `registry-backups/before-<version>-*.sqlite3`.
 - **Rebuild from the models**: every revision folder carries `modellocker-manifest.json`, so the registry can be
   made again in place, with nothing copied.

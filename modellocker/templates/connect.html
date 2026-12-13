@@ -205,7 +205,7 @@
   <div class="cols2">
     {% for s in sources %}
     <form method="post" action="/connect/sources" class="panel stackform">
-      <h3>{{ s.label }} {% if s.configured %}<span class="pill ok">set{% if s.ends_with %} · …{{ s.ends_with }}{% endif %}</span>{% else %}<span class="pill">not set</span>{% endif %}</h3>
+      <h3>{{ s.label }} {% if s.configured %}<span class="pill ok">set</span>{% else %}<span class="pill">not set</span>{% endif %}</h3>
       <p class="sub">{{ s.why }} <a href="{{ s.get_one_at }}" target="_blank" rel="noopener noreferrer">Get a token ↗</a></p>
       <input type="hidden" name="name" value="{{ s.name }}">
       {% if s.from == 'environment' %}<p class="sub">Set by <code>{{ s.env }}</code> in the environment.</p>
