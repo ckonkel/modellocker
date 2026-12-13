@@ -57,7 +57,7 @@ def plan(conn, entries: list[dict], include_gated: bool = False) -> list[tuple[d
     return out
 
 
-def apply(conn, root: Path, planned: list[tuple[dict, str]]) -> int:
+def apply(conn, root: Path, planned: list[tuple[dict, str]], auto_update: bool = False) -> int:
     n = 0
     for e, action in planned:
         if action != "queue":
@@ -76,10 +76,10 @@ def apply(conn, root: Path, planned: list[tuple[dict, str]]) -> int:
             name = repo_id.split("/")[-1] if source == "hf" else f"civitai-{repo_id}"
             cur = conn.execute(
                 "INSERT INTO models(key, source, repo_id, name, category, publisher, license, notes, include_patterns, "
-                "civitai_version, est_memory, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "civitai_version, est_memory, status, auto_update, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (key, source, repo_id, name, e["category"], repo_id.split("/")[0] if source == "hf" else "",
                  e.get("license") or "", e.get("why", ""), patterns, rev if source == "civitai" else "",
-                 est, "approved", db.now()))
+                 est, "approved", int(auto_update), db.now()))
             model_id = cur.lastrowid
             db.event(conn, "added", f"{key} (seed list)", model_id)
         conn.execute("INSERT INTO jobs(kind, model_id, revision_id, requested_revision, created_at, updated_at) "

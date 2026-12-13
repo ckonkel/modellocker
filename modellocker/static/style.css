@@ -1037,3 +1037,12 @@ table.flagged td:last-child { white-space: nowrap; }
 .pill.warn { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
 .files td.check { font-size: .75rem; white-space: nowrap; }
 @media (max-width: 700px) { .files td.check .sub { display: none; } }
+/* "New versions" on a model page and the add forms */
+[hidden] { display: none !important; }
+.updates-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.updates-form .lock-note { flex-basis: 100%; }
+.updates-pick { display: flex; flex-direction: column; gap: .3rem; max-width: 26rem; }
+.updates-pick select { max-width: 16rem; }
+.auto-text { font-size: .74rem; }
+@media (max-width: 700px) { .updates-form { flex-basis: 100%; } .updates-form label { flex-basis: 100%; }
+  .updates-form select { flex: 1; min-width: 0; } }

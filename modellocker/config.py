@@ -136,6 +136,7 @@ class Settings:
     notify_url: str | None = None
     watch_authors: list[str] = field(default_factory=list)
     watch_interval_hours: int = 24 * 7
+    auto_update_default: bool = False       # new models start with "Update automatically" on
     verify_days: int = 90                   # re-hash every archived file this often (0 = never)
     fetch_pictures: bool = True             # publisher logos, stored in <library>/assets
     starter_list: Path | None = STARTER_LIST  # vetted models offered on /starter
@@ -192,6 +193,7 @@ class Settings:
             notify_url=os.environ.get("MODELLOCKER_NOTIFY_URL") or None,
             watch_authors=authors,
             watch_interval_hours=_int("MODELLOCKER_WATCH_HOURS", 24 * 7),
+            auto_update_default=_bool("MODELLOCKER_AUTO_UPDATE", False),
             verify_days=_int("MODELLOCKER_VERIFY_DAYS", 90),
             fetch_pictures=_bool("MODELLOCKER_PICTURES", True),
             update_check=_bool("MODELLOCKER_UPDATE_CHECK", True),

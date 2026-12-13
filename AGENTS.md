@@ -19,7 +19,7 @@ tools and agents (MCP) on the local network. The computers that run the models a
 | `modellocker/agent.py` | MCP server, tool list (`TOOLS`) and API keys |
 | `modellocker/registry.py`, `serve.py` | Ollama registry and Hugging Face-compatible endpoints |
 | `modellocker/machines.py`, `fit.py` | machines and the GPU fit estimate |
-| `modellocker/policies.py`, `prune.py`, `watch.py` | alias policies, pruning, upstream checks |
+| `modellocker/policies.py`, `prune.py`, `watch.py` | alias policies, pruning, upstream checks and automatic updates (`watch.auto_update`) |
 | `modellocker/sources.py`, `providers.py`, `hfapi.py` | Hugging Face, Civitai, ModelScope, Ollama, URL sources |
 | `modellocker/templates/`, `static/` | Jinja templates and one CSS file, no build step |
 | `tests/` | pytest; fakes for every upstream, no network |

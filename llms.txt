@@ -18,6 +18,6 @@ Everything in the web UI can be done by an agent: MCP at /mcp, JSON at /api/stat
 
 ## Optional
 - [Sources](https://github.com/spoisseroux/modellocker/blob/main/docs/sources.md)
-- [Keeping current](https://github.com/spoisseroux/modellocker/blob/main/docs/keeping-current.md)
+- [Keeping current](https://github.com/spoisseroux/modellocker/blob/main/docs/keeping-current.md): weekly upstream checks; per model New versions: ask, download automatically (guarded by the size limit and license changes) or locked; review updates; alias policies; pruning
 - [Storage and backups](https://github.com/spoisseroux/modellocker/blob/main/docs/storage.md)
 - [Security](https://github.com/spoisseroux/modellocker/blob/main/docs/security.md)

@@ -20,10 +20,11 @@
 Models disappear. Repos get deleted, gated, relicensed or rewritten, and "latest" quietly changes under you. If you
 want a model next year, the only copy you can count on is your own. ModelLocker keeps it: every revision is pinned to
 an upstream commit (or version or digest), every file is checked against the hash its source publishes, stored with
-read-only permissions, and re-hashed on a schedule so disk damage can't hide. It runs as one small container on your NAS or server, and every machine on your network loads
-models from it instead of the internet.
+read-only permissions, and re-hashed on a schedule so disk damage can't hide. It runs as one small container on your NAS or server. You browse the library to see what each model is
+for, which of your computers runs it and how fast, and every machine on your network loads models from it instead of
+the internet.
 
-![A 15-second tour: the verified library, what runs on each machine, and loading a model from the archive](docs/tour.gif)
+![The library: every model with its kind, format, where it runs and when it was last checked](docs/library.png)
 
 ## Install
 
@@ -82,9 +83,10 @@ and reaching it from other machines (it only listens on localhost until you chan
   without the web UI ([agents](docs/agents.md)).
 - **On a NAS or on the GPU box.** Running on the same computer as the models, tools load files in place with no
   second copy, and heavy checks wait for a maintenance window ([same machine](docs/same-machine.md)).
-- **Keep current, or keep as is.** Weekly upstream checks, a lock for models that should never change, a review of
-  what changed before you update, aliases that upgrade to the best-scoring model that fits, and scheduled pruning
-  with a dry run first ([keeping current](docs/keeping-current.md)).
+- **Keep current, or keep as is.** Weekly upstream checks, and per model a choice: review what changed before you
+  update, download new versions automatically (verified, with size-limit and license-change guards), or lock it
+  so it never changes. Aliases can upgrade to the best-scoring model that fits, and pruning has a dry run first
+  ([keeping current](docs/keeping-current.md)).
 - **Store it your way.** Several locations (fast SSD, big array) with verified moves, off-site copies on S3, R2,
   B2 or MinIO, and a registry you can rebuild from the files themselves ([storage](docs/storage.md)).
 - **Careful defaults.** The default install listens on localhost only. Sign-in is off until you set a password;
@@ -92,28 +94,7 @@ and reaching it from other machines (it only listens on localhost until you chan
   every page while it is reachable without one. The container is read-only with no capabilities, runs as a normal
   user, and nothing downloaded is ever run ([security](docs/security.md)).
 
-![Pulling a model with Ollama from the archive, and an agent finding a model over MCP](docs/demo.gif)
-
-![The library: every model with its kind, format, where it runs and when it was last checked](docs/library.png)
-
-<table>
-  <tr>
-    <td><img alt="A model page showing how it would split between GPU and RAM, its estimated speed, and load commands" src="docs/screenshots/model.png"></td>
-    <td><img alt="The Connect page with setup for Ollama, Hugging Face tools and agents" src="docs/screenshots/connect.png"></td>
-  </tr>
-  <tr>
-    <td><img alt="Machines with their GPUs, RAM and how many models run on each" src="docs/screenshots/machines.png"></td>
-    <td><img alt="The starter list with fit for your machine" src="docs/screenshots/starter.png"></td>
-  </tr>
-  <tr>
-    <td><img alt="Storage locations and backups" src="docs/screenshots/storage.png"></td>
-    <td><img alt="The library in dark mode" src="docs/screenshots/library-dark.png"></td>
-  </tr>
-  <tr>
-    <td><img alt="The Add page: one search across Hugging Face, Ollama and ModelScope, or paste a link" src="docs/screenshots/add.png"></td>
-    <td><img alt="The library as cards" src="docs/screenshots/library-cards.png"></td>
-  </tr>
-</table>
+![A model page: what fits on each machine and how fast, its New versions setting, and the commands to load it](docs/screenshots/model.png)
 
 ## How it compares
 

@@ -104,6 +104,15 @@ def run(settings: Settings, verified: Path | None = None) -> str:
         canned = review._summarise(rows, local, "7c1e9a04b2d85f36e0a9c4b1d7f2e8a3c5b60d19", [],
                                    "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF")
         db.kv_set(conn, f"demo-review:{model_id(r)}", json.dumps(canned))
+    # models that download new versions by themselves: one just did, after its files verified
+    for needles in (("Qwen3.5-9B",), ("Embedding",), ("whisper",)):
+        if (r := pick(*needles)):
+            conn.execute("UPDATE models SET auto_update=1 WHERE id=?", (model_id(r),))
+    if (r := pick("Embedding")):
+        repo = conn.execute("SELECT repo_id FROM models WHERE id=?", (model_id(r),)).fetchone()[0]
+        rev = conn.execute("SELECT revision FROM revisions WHERE id=?", (r,)).fetchone()[0]
+        db.event(conn, "auto-update-queued", f"{repo}: 3f1b2a9c4d5e -> {rev[:12]}, 0.3 GB to download", model_id(r))
+        db.event(conn, "auto-updated", f"{repo} to {rev[:12]}", model_id(r))
     # a model kept exactly as it is
     if (r := pick("UltraSharp")):
         conn.execute("UPDATE models SET track=0, upstream_state='ok' WHERE id=?", (model_id(r),))

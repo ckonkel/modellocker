@@ -351,7 +351,7 @@ const Library: React.FC<{ wide: boolean }> = ({ wide }) => {
           {wide ? <Words text="Every model pinned and verified." start={6} /> : <><div><Words text="Every model pinned" start={6} /></div><div><Words text="and verified." start={12} /></div></>}
         </div>
         <div style={{ ...fadeUp(f, 18), fontSize: wide ? 26 : 28, lineHeight: 1.4, color: "#4d5158", marginTop: 16, maxWidth: wide ? 1500 : 900 }}>
-          Pinned to a commit, checked against the publisher's SHA-256.
+          Pinned to a commit, checked against the hashes its source publishes.
         </div>
       </div>
       <div style={{ position: "absolute", top, left: 0, right: 0, display: "flex", justifyContent: "center", perspective: 2400 }}>

@@ -23,7 +23,8 @@ TERMS = {
     "sha256": "A fingerprint of each file. ModelLocker checks it on download and again regularly, so damage on "
               "disk is caught.",
     "gated": "The publisher wants you to accept a license on Hugging Face first, and downloads need your token.",
-    "lock": "Keeps this exact version for good: never checked for updates, never offered a replacement.",
+    "lock": "Keeps this exact version for good: never checked for updates, never offered a replacement. The other "
+            "choices are Ask me (new versions wait for you) and Download automatically.",
     "alias": "A stable name like best-coding that tools load instead of a specific model, so you can swap the "
              "model behind it without reconfiguring anything.",
     "peek": "Reads the start of the file from Hugging Face (a few MB) to show its architecture, size and context "

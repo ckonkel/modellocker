@@ -55,7 +55,7 @@
       <h3>Add to library</h3>
       <label>Category <select name="category">{% for c in CATEGORIES %}<option {{ 'selected' if c == d.category }}>{{ c }}</option>{% endfor %}</select></label>
       <label>Notes <textarea name="notes" rows="2" placeholder="Why it's here"></textarea></label>
-      <label class="check"><input type="checkbox" name="lock" value="1"> {{ term('lock', 'Lock this version') }} (no update checks)</label>
+{% include "_updates_select.html" %}
       <button {{ 'disabled' if not d.variants }}>Download</button>
     </section>
     {% if peek %}

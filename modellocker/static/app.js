@@ -42,13 +42,15 @@ document.querySelectorAll("[data-tabs]").forEach((group) => {
     ok.textContent = form.dataset.confirmOk || "OK";
     dlg.querySelector('[value="cancel"]').textContent = form.dataset.confirmCancel || "Cancel";
     ok.classList.toggle("danger", "confirmDanger" in form.dataset);
+    const cancelFirst = "confirmDanger" in form.dataset || "confirmCancelDefault" in form.dataset;
     dlg.onclose = () => {
       if (dlg.returnValue === "ok") { form.dataset.confirmed = "1"; form.requestSubmit(); }
     };
     dlg.returnValue = "";
     dlg.showModal();
     // A destructive yes is never the default: Enter on a danger dialog cancels.
-    ("confirmDanger" in form.dataset ? dlg.querySelector('[value="cancel"]') : ok).focus();
+    // Turning on something that acts by itself defaults to Cancel too.
+    (cancelFirst ? dlg.querySelector('[value="cancel"]') : ok).focus();
   }, true);
 })();
 
@@ -409,5 +411,37 @@ document.querySelectorAll(".side").forEach((side) => {
   const sync = () => side.classList.toggle("more-below", side.scrollHeight - side.clientHeight - side.scrollTop > 4);
   side.addEventListener("scroll", sync, { passive: true });
   addEventListener("resize", sync);
+  sync();
+});
+
+// "New versions" on a model page: Save shows only when the choice changed; Download automatically asks first,
+// and leaving Locked says update checks come back.
+document.querySelectorAll("form.updates-form").forEach((form) => {
+  const sel = form.querySelector("select"), save = form.querySelector("[data-save]");
+  const was = form.dataset.mode, name = form.dataset.name, size = form.dataset.size;
+  const help = form.querySelector(".lock-note"), saved = help.textContent;
+  const sync = () => {
+    const changed = sel.value !== was;
+    save.hidden = !changed;
+    // the line under the control describes what is picked; the after-save note stays until something changes
+    help.textContent = changed ? form.dataset["help" + sel.value[0].toUpperCase() + sel.value.slice(1)] : saved;
+    for (const k of ["confirm", "confirmBody", "confirmOk", "confirmCancelDefault"]) delete form.dataset[k];
+    if (!changed) return;
+    if (sel.value === "auto") {
+      form.dataset.confirm = `Download new versions of ${name} automatically?`;
+      form.dataset.confirmBody = `This model is ${size} now, and a new version can be as big. It downloads after ` +
+        "each upstream check and every file is verified; the current version stays until it is pruned. Nothing " +
+        "downloads if it would pass the archive size limit, or, on Hugging Face, after a license change until you " +
+        "review it. Aliases move only if their own policy says so." +
+        (was === "locked" ? " ModelLocker will check it for updates again." : "");
+      form.dataset.confirmOk = "Turn on";
+      form.dataset.confirmCancelDefault = "";
+    } else if (was === "locked") {
+      form.dataset.confirm = `Unlock ${name}?`;
+      form.dataset.confirmBody = "ModelLocker will check it for updates again.";
+      form.dataset.confirmOk = "Unlock";
+    }
+  };
+  sel.addEventListener("change", sync);
   sync();
 });

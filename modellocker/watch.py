@@ -1,5 +1,5 @@
 """Weekly upstream check: new revisions, removed or gated repos, license changes, new releases
-from watched authors. It only reports; it never downloads or deletes anything."""
+from watched authors. It never deletes anything, and it downloads only for models set to update automatically."""
 from __future__ import annotations
 
 import json
@@ -118,8 +118,85 @@ def discover(settings: Settings, conn: sqlite3.Connection, api: Any, per_author:
     return found
 
 
+def _gb(n: float) -> str:
+    return f"{n / 1e9:.1f} GB" if n >= 1e8 else f"{max(n, 0) / 1e6:.0f} MB"
+
+
+AUTO_SOURCES = ("hf", "civitai", "modelscope")    # where a new upstream revision has a name to download exactly
+MAX_AUTO_TRIES = 3
+
+
+def hold_key(model_id: int) -> str:
+    return f"auto-update-hold:{model_id}"
+
+
+def auto_update(settings: Settings, conn: sqlite3.Connection, api: Any, http: Any,
+                license_changed: dict[int, str] | None = None) -> dict[str, list[str]]:
+    """Queue downloads for models set to download new versions automatically.
+
+    * Only Hugging Face, Civitai and ModelScope, and only models with a copy already archived.
+    * A license change upstream (seen on Hugging Face) holds the model until someone downloads an update by hand or
+      saves its New versions choice again.
+    * A download that would pass the size limit is held, and tried again at the next check.
+    * A failed download is retried at the next check, up to MAX_AUTO_TRIES times per upstream revision.
+    """
+    from . import review
+    from .fetch import library_used
+    out: dict[str, list[str]] = {"auto-update-queued": [], "auto-update-held": [], "auto-update-skipped": []}
+    for mid, change in (license_changed or {}).items():
+        m = conn.execute("SELECT * FROM models WHERE id=? AND auto_update=1 AND track=1", (mid,)).fetchone()
+        if m and not db.kv_get(conn, hold_key(mid)):
+            db.kv_set(conn, hold_key(mid), change)
+            db.event(conn, "auto-update-skipped", f"{m['key']}: license changed ({change}). Nothing downloads "
+                     "automatically until you review it and download an update yourself.", mid)
+            out["auto-update-skipped"].append(m["key"])
+    marks = ",".join("?" * len(AUTO_SOURCES))
+    for m in conn.execute(f"SELECT * FROM models m WHERE auto_update=1 AND track=1 AND status!='discovered' "
+                          f"AND upstream_state='update-available' AND source IN ({marks}) AND EXISTS "
+                          "(SELECT 1 FROM revisions r WHERE r.model_id=m.id AND r.status='present')",
+                          AUTO_SOURCES).fetchall():
+        if db.kv_get(conn, hold_key(m["id"])):
+            continue
+        upstream = m["upstream_sha"] or ""
+        if not upstream or conn.execute(
+                "SELECT 1 FROM jobs WHERE model_id=? AND kind='download' AND status IN ('queued','running','paused')",
+                (m["id"],)).fetchone():
+            continue
+        tries_key = f"auto-update-tries:{m['id']}:{upstream}"
+        tries = int(db.kv_get(conn, tries_key) or 0)
+        if tries >= MAX_AUTO_TRIES:
+            continue
+        need = None
+        if m["source"] in ("hf", "civitai"):
+            try:
+                need = review.diff(settings, conn, m, api, http, upstream)["download"]
+            except Exception:  # noqa: BLE001 - the download itself checks the size limit again
+                need = None
+        if need is not None and library_used(conn) + need > settings.cap_bytes:
+            held = f"auto-update-held:{m['id']}:{upstream}"
+            if not db.kv_get(conn, held):                                # say it once per revision
+                db.kv_set(conn, held, db.now())
+                db.event(conn, "auto-update-held", f"{m['key']}: {_gb(need)} would pass the "
+                         f"{settings.cap_bytes / 1e9:.0f} GB archive size limit. Nothing downloaded; it's tried "
+                         "again at the next check.", m["id"])
+                out["auto-update-held"].append(m["key"])
+            continue
+        have = conn.execute("SELECT id, revision FROM revisions WHERE model_id=? AND status='present' "
+                            "ORDER BY downloaded_at DESC, id DESC LIMIT 1", (m["id"],)).fetchone()
+        last = conn.execute("SELECT COALESCE(MAX(id), 0) FROM revisions").fetchone()[0]
+        db.kv_set(conn, tries_key, str(tries + 1))
+        conn.execute("INSERT INTO jobs(kind, model_id, requested_revision, params, created_at, updated_at) "
+                     "VALUES ('download',?,?,?,?,?)",
+                     (m["id"], upstream, json.dumps({"auto": True, "after_revision": last}), db.now(), db.now()))
+        db.event(conn, "auto-update-queued", f"{m['key']}: {have['revision'][:12]} -> {upstream[:12]}"
+                 + (f", {_gb(need)} to download" if need is not None else ""), m["id"])
+        out["auto-update-queued"].append(m["key"])
+    return out
+
+
 def run_all(settings: Settings, conn: sqlite3.Connection, api: Any, http: Any) -> dict:
     summary: dict[str, list[str]] = {}
+    before = {r["id"]: r["upstream_license"] for r in conn.execute("SELECT id, upstream_license FROM models")}
     for m in conn.execute("SELECT * FROM models WHERE track=1 AND status!='discovered'").fetchall():
         if m["source"] == "hf":
             state = check_hf_model(settings, conn, m, api)
@@ -130,6 +207,10 @@ def run_all(settings: Settings, conn: sqlite3.Connection, api: Any, http: Any) -
         else:
             continue                                   # imported files have no upstream to check
         summary.setdefault(state, []).append(m["key"])
+    changed = {r["id"]: f"{before[r['id']]} -> {r['upstream_license']}" for r in conn.execute(
+               "SELECT id, upstream_license FROM models")
+               if before.get(r["id"]) and r["upstream_license"] and r["upstream_license"] != before[r["id"]]}
+    summary.update({k: v for k, v in auto_update(settings, conn, api, http, changed).items() if v})
     summary["discovered"] = discover(settings, conn, api)
     report = {"at": db.now(), "summary": summary}
     out = settings.root / "reports" / f"watch-{report['at'][:10]}.json"

@@ -8,9 +8,9 @@ claude mcp add --transport http modellocker http://nas:8770/mcp --header "Author
 
 | Scope | Tools |
 |---|---|
-| `read` | `server_status` (version, update, storage, jobs, what's left to set up), `list_settings`, `list_sources`, `test_source_key`, `search_library` (text, category, collection, "fits my GPU"), `model_details`, `how_to_use`, `list_aliases`, `list_collections`, `job_status`, `check_updates`, `review_update`, `search_huggingface`, `inspect_huggingface_repo` (quants, fit, GGUF header), `scan_imports` |
-| `queue` | `add_model`, `download_model`, `verify_model`, `import_models`, `control_job` (pause, resume, cancel), `push_to_ollama`, `move_revision`, `backup_revision`, `restore_revision` |
-| `mutate` | `set_settings` (anything on the Settings page that no environment variable locks), `set_source_key` (Hugging Face or Civitai token), `set_alias`, `set_alias_policy`, `add_to_collection`, `delete_revision` (needs the revision id as confirmation; pinned and aliased revisions are refused) |
+| `read` | `server_status` (version, update, storage, jobs, what's left to set up), `list_settings` (the webhook URL is hidden), `list_sources`, `search_library` (text, category, collection, "fits my GPU"), `model_details`, `how_to_use`, `list_aliases`, `list_collections`, `job_status`, `check_updates`, `review_update`, `search_huggingface`, `inspect_huggingface_repo` (quants, fit, GGUF header), `scan_imports` |
+| `queue` | `add_model` (`lock` or `auto_update` sets its New versions choice; default from the Settings page), `download_model`, `verify_model`, `import_models`, `control_job` (pause, resume, cancel), `push_to_ollama`, `move_revision`, `backup_revision`, `restore_revision` |
+| `mutate` | `set_settings` (anything on the Settings page that no environment variable locks), `set_source_key` (Hugging Face or Civitai token), `test_source_key`, `lock_model`, `set_auto_update` (New versions: download automatically, or ask first; turning it on unlocks), `set_alias`, `set_alias_policy`, `add_to_collection`, `delete_revision` (needs the revision id as confirmation; pinned and aliased revisions are refused) |
 
 Create keys on the **Connect** page, or:
 

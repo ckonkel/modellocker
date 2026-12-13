@@ -23,10 +23,14 @@ from . import db
 SCOPES = ("read", "queue", "mutate")
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
-    "ModelLocker: a self-hosted archive of open-weight models. Every model here is verified (SHA-256) and served "
+    "ModelLocker: a self-hosted archive of open-weight models. Every model here is checked against its source's "
+    "hashes and served "
     "on the local network. Typical flow: search_library (optionally fits_only) -> model_details -> how_to_use, "
     "then run the returned command in the harness. Aliases such as best-coding are stable names that always "
-    "point at the current pick; prefer them. Downloads and pushes are queued jobs: poll job_status.")
+    "point at the current pick; prefer them. Downloads and pushes are queued jobs: poll job_status. Each model's "
+    "updates setting is ask (new versions wait for review_update and download_model), auto (downloaded after each "
+    "upstream check unless the license changed or it would pass the size limit) or locked; change it with "
+    "set_auto_update or lock_model.")
 
 
 # --- keys --------------------------------------------------------------------------------------------------------
@@ -174,6 +178,8 @@ TOOLS += [
          "category": _s("string", "e.g. llm/coding (default: guessed)"),
          "revision": _s("string", "Commit to pin (default: latest)"),
          "lock": _s("boolean", "Lock this version: never check it for updates"),
+         "auto_update": _s("boolean", "Download new upstream revisions automatically (default: the Settings page "
+                                      "default). Ignored with lock."),
          "notes": _s("string", "Why it is archived")}}},
     {"name": "lock_model", "scope": "mutate",
      "description": "Lock a model so it stays at the version you have (no update checks, never offered an update), "
@@ -181,6 +187,14 @@ TOOLS += [
      "inputSchema": {"type": "object", "required": ["model"], "properties": {
          "model": _s("string", "Model id or repo"),
          "locked": _s("boolean", "true to lock (default), false to unlock")}}},
+    {"name": "set_auto_update", "scope": "mutate",
+     "description": "Turn automatic updates on or off for a model (Hugging Face, Civitai or ModelScope, with a copy "
+                    "archived). On: when the upstream check finds a new revision it is downloaded and verified without "
+                    "asking; the old revision stays. Held instead if it would pass the size limit, or if a Hugging Face "
+                    "license change was seen (calling this again clears that hold). Turning it on unlocks the model.",
+     "inputSchema": {"type": "object", "required": ["model", "enabled"], "properties": {
+         "model": _s("string", "Model id or repo"),
+         "enabled": _s("boolean", "true to update automatically, false to ask first")}}},
 ]
 TOOLS += [
     {"name": "scan_imports", "scope": "read", "readOnly": True,
@@ -316,7 +330,8 @@ def _summary(ctx: Ctx, m, runner=None) -> dict:
             "size_gb": round(size / 1e9, 1), "fit": {"level": fit.get("level"), "note": (fit.get("tip") or "").splitlines()[0] if fit.get("tip") else "",
                     "speed": fit.get("speed") or ""},
             "scores": sc.get("summary") or None, "aliases": aliases,
-            "upstream": m["upstream_state"] or None, "locked": not m["track"]}
+            "upstream": m["upstream_state"] or None, "locked": not m["track"],
+            "updates": "locked" if not m["track"] else ("auto" if m["auto_update"] else "ask")}
 
 
 def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
@@ -400,12 +415,26 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
     if name == "lock_model":
         m = _model(ctx, args.get("model"))
         locked = args.get("locked", True) not in (False, "false", 0, "0")
-        conn.execute("UPDATE models SET track=? WHERE id=?", (0 if locked else 1, m["id"]))
+        conn.execute("UPDATE models SET track=?, auto_update=CASE WHEN ? THEN 0 ELSE auto_update END WHERE id=?",
+                     (0 if locked else 1, int(locked), m["id"]))
         if locked:
             conn.execute("UPDATE models SET upstream_state='ok' WHERE id=? AND upstream_state IN "
                          "('update-available','check-failed')", (m["id"],))
         db.event(conn, "locked" if locked else "unlocked", m["key"], m["id"])
         return {"model": m["repo_id"], "locked": locked}
+    if name == "set_auto_update":
+        from . import watch
+        m = _model(ctx, args.get("model"))
+        on = args.get("enabled") not in (False, "false", 0, "0", None)
+        if m["status"] == "discovered":
+            raise ValueError(f"{m['repo_id']} is only discovered; add it first (add_model)")
+        if on and m["source"] not in watch.AUTO_SOURCES:
+            raise ValueError("only Hugging Face, Civitai and ModelScope models can download new versions automatically")
+        db.kv_set(conn, watch.hold_key(m["id"]), "")
+        conn.execute("UPDATE models SET auto_update=?, track=CASE WHEN ? THEN 1 ELSE track END WHERE id=?",
+                     (int(on), int(on), m["id"]))
+        db.event(conn, "auto-update-on" if on else "auto-update-off", m["key"], m["id"])
+        return {"model": m["repo_id"], "auto_update": on, "locked": bool(not on and not m["track"])}
     if name == "download_model":
         m = _model(ctx, args.get("model"))
         return {"job_id": ctx.queue("download", m["id"], str(args.get("revision") or "").strip()), "model": m["repo_id"]}

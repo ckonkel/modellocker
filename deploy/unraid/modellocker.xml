@@ -30,6 +30,7 @@
   <Config Name="Size cap (GB)" Target="MODELLOCKER_CAP_GB" Default="" Description="Empty: set it on the Settings page (default 1000). A value here locks it there." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Public URL" Target="MODELLOCKER_PUBLIC_URL" Default="" Description="How other machines reach this app, e.g. http://tower:8770 (for copyable commands)." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Ollama servers" Target="MODELLOCKER_OLLAMA" Default="" Description="name=url, comma separated; servers the UI can push models to." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Update new models automatically" Target="MODELLOCKER_AUTO_UPDATE" Default="" Description="1: models you add start with New versions set to Download automatically. Empty: set it on the Settings page." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Scheduled prune" Target="MODELLOCKER_PRUNE" Default="" Description="off, report or auto. Empty: set it on the Settings page." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="S3 URL" Target="MODELLOCKER_S3_URL" Default="" Description="Optional off-site copies, s3://bucket/prefix" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="S3 access key" Target="AWS_ACCESS_KEY_ID" Default="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>

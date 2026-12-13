@@ -152,19 +152,19 @@ def test_locked_models_keep_their_version(client):
     m = conn.execute("SELECT track, upstream_state FROM models WHERE id=?", (mid,)).fetchone()
     assert m["track"] == 0 and m["upstream_state"] == "ok"
     page = c.get(f"/model/{mid}").text
-    assert "Locked" in page and "Unlock" in page and "Review update" not in page
+    assert "Locked" in page and "Stays at this version" in page and "Review update" not in page
     assert "locked" in c.get("/").text
     checked = conn.execute("SELECT id FROM models WHERE track=1 AND status!='discovered'").fetchall()
     assert mid not in [r["id"] for r in checked]                   # the weekly check skips it
     # adding it again (say from Explore) does not unlock it
     c.post("/add", data={"source": "org/Model-GGUF", "category": "llm/general"}, headers=H)
     assert conn.execute("SELECT track FROM models WHERE id=?", (mid,)).fetchone()[0] == 0
-    assert 'data-confirm="Unlock' in c.get(f"/model/{mid}").text      # unlocking asks first
+    assert 'data-mode="locked"' in c.get(f"/model/{mid}").text        # the page knows, so unlocking asks first
     r = c.post(f"/model/{mid}/lock", data={"locked": "0"}, headers=H, follow_redirects=False)
-    assert r.headers["location"].endswith("?lock=unlocked")
+    assert r.headers["location"].endswith("?lock=ask")
     assert conn.execute("SELECT track FROM models WHERE id=?", (mid,)).fetchone()[0] == 1
     page = c.get(r.headers["location"]).text
-    assert "data-confirm" not in page.split('class="inline lock-form"')[1][:20] and "Update checks are back on" in page and 'role="tooltip"' in page
+    assert 'data-mode="ask"' in page and "Asking first" in page
 
 
 def test_lock_when_adding(client):

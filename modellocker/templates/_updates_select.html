@@ -1,0 +1,9 @@
+<label class="updates-pick">New versions
+  <select name="updates">
+    <option value="ask"{% if not AUTO_DEFAULT %} selected{% endif %}>Ask me</option>
+    <option value="auto"{% if AUTO_DEFAULT %} selected{% endif %}>Download automatically</option>
+    <option value="locked">Locked</option>
+  </select>
+  <span class="sub">Ask me lists new versions under Updates. Download automatically fetches them after each upstream
+    check (Hugging Face, Civitai, ModelScope), within the size limit. {{ term('lock', 'Locked') }} keeps it exactly as
+    downloaded, with no update checks.</span></label>

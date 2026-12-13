@@ -88,6 +88,7 @@
       {% if m.track and m.upstream_state not in ('ok', 'unknown', '', None) %}<span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
       {% if m.status not in ('active',) %}<span class="pill s-{{ m.status }}">{{ m.status }}</span>{% endif %}
       {% if m.aliases %}<span class="alias-text" title="Aliases">{{ m.aliases }}</span>{% endif %}
+      {% if m.auto_update and m.track %}<span class="quiet auto-text" title="New versions download automatically">auto-updates</span>{% endif %}
       <span class="size" style="margin-left:auto">{{ m.size|human }}</span>
     </div>
     <div class="foot">{{ seal(m) }}</div>
@@ -104,7 +105,7 @@
         {% set up = upstream_url(m.source, m.repo_id) %}
         <div class="org">{% if up %}<a class="muted" href="{{ up }}" target="_blank" rel="noreferrer noopener">{{ source_label(m.source, m.repo_id) }} ↗</a>{% else %}{{ source_label(m.source, m.repo_id) }}{% endif %}</div>
         {% if m.notes %}<div class="desc" title="{{ m.notes }}">{{ m.notes }}</div>{% endif %}
-        <div class="mmeta">{{ fitbadge(f) }} · {{ m.size|human }}{% if m.ncorrupt %} · <span class="seal bad">damaged</span>{% elif not m.track %} · locked{% elif m.upstream_state not in ('ok', 'unknown', '', None) %} · {{ m.upstream_state.replace('-', ' ') }}{% endif %}</div></div></div></td>
+        <div class="mmeta">{{ fitbadge(f) }} · {{ m.size|human }}{% if m.ncorrupt %} · <span class="seal bad">damaged</span>{% elif not m.track %} · locked{% elif m.auto_update and m.upstream_state in ('ok', 'unknown', '', None) %} · auto-updates{% elif m.upstream_state not in ('ok', 'unknown', '', None) %} · {{ m.upstream_state.replace('-', ' ') }}{% endif %}</div></div></div></td>
       <td class="sub">{% set k = kind_of(m.category) %}<span class="kind" style="--k: {{ k.color }}">{{ icon(k.icon) }}{{ k.label }}</span>{% if k.sub %} <span class="muted">{{ k.sub }}</span>{% endif %}</td>
       <td class="c-format"><span class="metaline">{{ specs_of(m)|join(' · ') }}</span></td>
       <td>{{ fitbadge(f) }}</td>
@@ -113,6 +114,7 @@
         {% elif m.upstream_state not in ('ok', 'unknown', '', None) and m.track %}<span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state.replace('-', ' ') }}</span>
         {% elif not m.track %}<span class="quiet" title="Locked: no update checks">{{ icon('lock') }} locked</span>
         {% else %}<span class="quiet seal" title="{{ 'Every file matched its SHA-256 ' ~ ago(m.verified_at) if m.verified_at else 'Not verified yet' }}">{% if m.verified_at %}{{ icon('shield') }} {{ ago(m.verified_at) }}{% else %}not verified{% endif %}</span>{% endif %}
+        {% if m.auto_update and m.track %}<div class="quiet auto-text" title="New versions download automatically">auto-updates</div>{% endif %}
         {% if m.aliases %}<div class="alias-text" title="Aliases">{{ m.aliases }}</div>{% endif %}</td>
       <td class="num">{{ m.size|human }}</td>
     </tr>

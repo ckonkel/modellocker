@@ -1,5 +1,5 @@
 #!/bin/sh
-# Retake the README screenshots, the LinkedIn posters, the two videos and the README GIFs from the current code.
+# Retake the README screenshots, the LinkedIn posters, the two videos and the GIFs for posts from the current code.
 # Needs only Docker. Steps: shots, posters, video, gifs (default: all four; gifs needs video first).
 #
 #   tools/media/make-media.sh                # everything, ~6 minutes
@@ -27,7 +27,7 @@ if has shots; then
   docker rm -f "$APP" >/dev/null 2>&1 || true
   docker run -d --name "$APP" --network "$NET" \
     -e MODELLOCKER_RUNNER_NAME=my-pc -e MODELLOCKER_RUNNER_VRAM_GB=16 \
-    -e MODELLOCKER_PUBLIC_URL=http://nas:8770 -e MODELLOCKER_UPDATE_CHECK=0 modellocker:media >/dev/null
+    -e MODELLOCKER_PUBLIC_URL=http://nas:8770 -e MODELLOCKER_UPDATE_CHECK=0 -e MODELLOCKER_OPEN=1 modellocker:media >/dev/null
   i=0
   until docker exec "$APP" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')" 2>/dev/null; do
     i=$((i + 1)); [ "$i" -lt 60 ] || { docker logs "$APP"; exit 1; }; sleep 1
@@ -73,9 +73,9 @@ if has gifs; then
     sh -c "pip install -q playwright==1.55.0 2>/dev/null; python /repo/tools/media/terminal/render.py /repo/tools/media/work/terminal 15 10"
   # one palette per GIF keeps text sharp; the tour is the 16:9 video at 12 fps
   docker run --rm -v "$ROOT":/repo -w /repo alpine sh -c "apk add -q ffmpeg && \
-    ffmpeg -v error -y -framerate 10 -i tools/media/work/terminal/frames/%04d.png -vf 'split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none' docs/demo.gif && \
-    ffmpeg -v error -y -i tools/media/out/modellocker-16x9.mp4 -vf 'fps=12,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle' docs/tour.gif && \
+    ffmpeg -v error -y -framerate 10 -i tools/media/work/terminal/frames/%04d.png -vf 'split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none' tools/media/out/demo.gif && \
+    ffmpeg -v error -y -i tools/media/out/modellocker-16x9.mp4 -vf 'fps=12,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle' tools/media/out/tour.gif && \
     ffmpeg -v error -y -ss 15.2 -i tools/media/out/modellocker-16x9.mp4 -frames:v 1 docs/brand/hero-16x9.png"
   owner docs; owner tools/media/work
 fi
-echo "done: docs/ (screenshots, demo.gif, tour.gif), docs/brand/linkedin-*.png, tools/media/out/*.mp4"
+echo "done: docs/ (screenshots), docs/brand/linkedin-*.png, tools/media/out/ (videos and GIFs for posts)"

@@ -39,6 +39,7 @@ from . import evals as evalmod
 from . import ollama as ollamamod
 from . import serve
 from . import selfupdate
+from . import watch as watchmod
 from . import sourcekeys
 from . import hfapi
 from . import agent as agentmod
@@ -70,7 +71,8 @@ the archive. Set <code>MODELLOCKER_PASSWORD</code> in the container's settings a
 password.</p><p>If everyone who can reach this port is trusted, set <code>MODELLOCKER_OPEN=1</code> instead.</p>
 <p><a href="https://github.com/spoisseroux/modellocker/blob/main/docs/security.md">Security and sign-in</a></p></body></html>"""
 NEWS = ("new-revision", "license-change", "corrupt", "alias-upgrade-available", "alias-upgraded", "discovered",
-        "modellocker-update", "prune-report", "prune-skipped", "pruned", "snapshot-failed")
+        "modellocker-update", "prune-report", "prune-skipped", "pruned", "snapshot-failed", "auto-update-queued",
+        "auto-updated", "auto-update-held", "auto-update-skipped", "auto-update-failed")
 
 
 
@@ -277,6 +279,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         ctx.setdefault("OPEN_TO_NETWORK", not settings.password_hash and not settings.open_network
                        and host not in ("localhost", "127.0.0.1", "::1"))
         ctx.setdefault("RUNNER", here["name"] if here else "my-pc")
+        ctx.setdefault("AUTO_DEFAULT", settings.auto_update_default)
         ctx.setdefault("RUNNER_SPEC", machinesmod.spec(here))
         ctx.setdefault("MACHINES", machinesmod.all_machines(conn))
         return templates.TemplateResponse(request, name, {"unseen": unseen, "running_jobs": running, "discovered_count": found,
@@ -542,7 +545,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return {"results": results, "errors": errors}
 
     def add_model(source: str, category: str, include_patterns: str = "", variant: str = "", priority: str = "normal",
-                  notes: str = "", download_now: bool = True, revision: str = "", lock: bool = False) -> int:
+                  notes: str = "", download_now: bool = True, revision: str = "", lock: bool = False,
+                  auto_update: bool | None = None) -> int:
         """Register a model (or re-approve a known one) and optionally queue its download. Raises ValueError."""
         src = sources.parse(source)
         if revision:
@@ -555,13 +559,24 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                          "category=?, include_patterns=?, track=CASE WHEN ? THEN 0 WHEN status='discovered' THEN 1 "
                          "ELSE track END WHERE id=?", (category, include_patterns, int(lock), existing["id"]))
             model_id = existing["id"]
+            # adding another quant of a model you have keeps its New versions choice; locking still locks
+            was = conn.execute("SELECT status FROM models WHERE id=?", (model_id,)).fetchone()["status"]
+            if lock:
+                conn.execute("UPDATE models SET auto_update=0 WHERE id=?", (model_id,))
+            elif was in ("discovered", "approved") and not conn.execute(
+                    "SELECT 1 FROM revisions WHERE model_id=?", (model_id,)).fetchone():
+                want = settings.auto_update_default if auto_update is None else auto_update
+                conn.execute("UPDATE models SET auto_update=? WHERE id=?", (int(auto_ok(src.source) and want), model_id))
         else:
             cur = conn.execute(
                 "INSERT INTO models(key, source, repo_id, name, category, publisher, variant, priority, notes, "
-                "include_patterns, civitai_version, status, track, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "include_patterns, civitai_version, status, track, auto_update, created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (src.key, src.source, src.repo_id, src.name or src.repo_id, category, src.publisher, variant, priority,
                  notes, include_patterns, src.revision if src.source == "civitai" else "", "approved",
-                 0 if lock else 1, db.now()))
+                 0 if lock else 1,
+                 int(not lock and auto_ok(src.source)
+                     and (settings.auto_update_default if auto_update is None else auto_update)), db.now()))
             model_id = cur.lastrowid
             db.event(conn, "added", src.key, model_id)
         if download_now:
@@ -572,12 +587,17 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     @app.post("/add")
     def add(source: str = Form(...), category: str = Form(...), include_patterns: str = Form(""),
             variant: str = Form(""), priority: str = Form("normal"), notes: str = Form(""),
-            download_now: str = Form(""), projector: str = Form(""), lock: str = Form("")):
+            download_now: str = Form(""), projector: str = Form(""), lock: str = Form(""),
+            updates: str = Form("")):
         if projector.strip():
             include_patterns = ", ".join(p for p in (include_patterns.strip(), projector.strip()) if p)
+        if updates in ("ask", "auto", "locked"):                         # "New versions" select
+            lock, auto = updates == "locked", updates == "auto"
+        else:                                                            # older forms and scripts: a lock checkbox
+            lock, auto = bool(lock), None
         try:
             model_id = add_model(source, category, include_patterns, variant, priority, notes, bool(download_now),
-                                 lock=bool(lock))
+                                 lock=lock, auto_update=auto)
         except ValueError as exc:
             return back(f"/add?error={quote(str(exc))}&source={quote(source)}&category={quote(category)}")
         return back(f"/model/{model_id}")
@@ -689,11 +709,39 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         if want == (not m["track"]):                                     # already that way: a repeated click
             return back(f"/model/{model_id}")
         set_lock(m, want)
-        return back(f"/model/{model_id}?lock={'locked' if want else 'unlocked'}")
+        return back(f"/model/{model_id}?lock={'locked' if want else 'ask'}")
+
+    def auto_ok(source: str) -> bool:
+        return source in watchmod.AUTO_SOURCES
+
+    def update_mode(m) -> str:
+        return "locked" if not m["track"] else ("auto" if m["auto_update"] else "ask")
+
+    @app.post("/model/{model_id}/updates")
+    def set_updates(model_id: int, mode: str = Form(...)):
+        """New versions: ask (listed under Updates), auto (downloaded after each check) or locked (no checks)."""
+        m = model_or_404(model_id)
+        if mode not in ("ask", "auto", "locked"):
+            raise HTTPException(422, "mode must be ask, auto or locked")
+        if mode == "auto" and not auto_ok(m["source"]):
+            raise HTTPException(422, "only Hugging Face, Civitai and ModelScope models can download new versions "
+                                     "automatically")
+        db.kv_set(conn, watchmod.hold_key(model_id), "")                 # choosing again clears a license hold
+        if mode == update_mode(m):                                       # a repeated click
+            return back(f"/model/{model_id}")
+        if mode == "locked":
+            set_lock(m, True)
+        else:
+            if not m["track"]:
+                set_lock(m, False)
+            conn.execute("UPDATE models SET auto_update=? WHERE id=?", (int(mode == "auto"), model_id))
+            db.event(conn, "auto-update-on" if mode == "auto" else "auto-update-off", m["key"], model_id)
+            db.write_manifest(conn, settings.root)
+        return back(f"/model/{model_id}?lock={mode}")
 
     def set_lock(m, locked: bool) -> None:
         if locked:
-            conn.execute("UPDATE models SET track=0, upstream_state=CASE WHEN upstream_state IN "
+            conn.execute("UPDATE models SET track=0, auto_update=0, upstream_state=CASE WHEN upstream_state IN "
                          "('update-available','check-failed') THEN 'ok' ELSE upstream_state END WHERE id=?", (m["id"],))
         else:
             conn.execute("UPDATE models SET track=1 WHERE id=?", (m["id"],))
@@ -703,8 +751,10 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     @app.post("/model/{model_id}/download")
     def download_latest(model_id: int, revision: str = Form("")):
         m = model_or_404(model_id)
+        db.kv_set(conn, watchmod.hold_key(model_id), "")                 # downloading by hand clears a license hold
         if m["status"] == "discovered":
-            conn.execute("UPDATE models SET status='approved', track=1 WHERE id=?", (model_id,))
+            conn.execute("UPDATE models SET status='approved', track=1, auto_update=? WHERE id=?",
+                         (int(settings.auto_update_default and auto_ok(m["source"])), model_id))
         queue("download", model_id, revision.strip())
         return back("/jobs")
 
@@ -1081,10 +1131,14 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                 except Exception:  # noqa: BLE001 - offline: fall back
                     pass
         files = [str(f) for f in (args.get("files") or [])]
-        mid = add_model(source, category, ", ".join(files), notes=str(args.get("notes") or ""),
-                        revision=str(args.get("revision") or "").strip(), lock=bool(args.get("lock")))
+        mid = add_model(source, category, ", ".join(files), notes=str(args.get("notes") or ""),  # noqa: E501
+                        revision=str(args.get("revision") or "").strip(), lock=bool(args.get("lock")),
+                        auto_update=None if args.get("auto_update") is None
+                        else args.get("auto_update") not in (False, "false", 0, "0"))
         job = conn.execute("SELECT id FROM jobs WHERE model_id=? ORDER BY id DESC LIMIT 1", (mid,)).fetchone()
-        return {"model_id": mid, "category": category, "job_id": job["id"] if job else None}
+        row = conn.execute("SELECT track, auto_update FROM models WHERE id=?", (mid,)).fetchone()
+        return {"model_id": mid, "category": category, "job_id": job["id"] if job else None,
+                "updates": "locked" if not row["track"] else ("auto" if row["auto_update"] else "ask")}
 
     def _hf_tags(repo: str) -> tuple[str, list]:
         info = api_factory().model_info(repo, token=settings.hf_token)
@@ -1462,7 +1516,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             return back("/starter?error=" + quote("Tick at least one model"))
         path = settings.starter_list
         entries = [e for e in json.loads(path.read_text(encoding="utf-8")) if e["source"] in wanted]
-        n = seed_import.apply(conn, settings.root, seed_import.plan(conn, entries, include_gated=True))
+        n = seed_import.apply(conn, settings.root, seed_import.plan(conn, entries, include_gated=True),
+                              auto_update=settings.auto_update_default)
         db.event(conn, "starter", f"queued {n} model{'s' if n != 1 else ''} from the starter list")
         return back("/jobs")
 

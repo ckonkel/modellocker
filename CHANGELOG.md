@@ -4,6 +4,28 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 `ghcr.io/spoisseroux/modellocker:<version>`, `:<major>.<minor>` and `:latest`. Upgrade notes are in
 [docs/upgrading.md](docs/upgrading.md).
 
+## Unreleased
+
+### New versions: ask, download automatically, or locked
+
+- One **New versions** choice on each model page replaces the Lock button: **Ask me** (the default; new revisions
+  wait under Updates), **Download automatically**, or **Locked**. The add forms, Explore and the Ollama page offer
+  the same choice, and **Update new models automatically** on the Settings page (`MODELLOCKER_AUTO_UPDATE=1`) sets
+  the starting choice.
+- Download automatically (Hugging Face, Civitai, ModelScope) queues the new revision after each upstream check and
+  verifies every file; the current revision stays until it is pruned. *auto-updated* appears under Updates only once
+  the new revision has verified. It is *held* while it would pass the archive size limit, *skipped* after a Hugging
+  Face license change until you review it, and a failed download is tried again at the next check (three times per
+  revision).
+- The library marks these models *auto-updates* (list, cards and phone).
+- Agents: `set_auto_update`; `add_model` takes `auto_update` and reports the model's `updates` choice;
+  `model_details` reports it too, and the MCP instructions explain the three choices.
+
+### Changed
+
+- The README is shorter: two screenshots instead of a gallery.
+- `docs/agents.md`: `test_source_key` is listed under `mutate`, where it has been since 0.3.2.
+
 ## 0.3.2
 
 ### Security (from a pre-launch review)
