@@ -164,7 +164,7 @@ def test_locked_models_keep_their_version(client):
     assert r.headers["location"].endswith("?lock=ask")
     assert conn.execute("SELECT track FROM models WHERE id=?", (mid,)).fetchone()[0] == 1
     page = c.get(r.headers["location"]).text
-    assert 'data-mode="ask"' in page and "Saved. When a new version appears" in page
+    assert 'data-mode="ask"' in page and "Saved. Checking for a new version now" in page
 
 
 def test_lock_when_adding(client):

@@ -751,8 +751,6 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         else:
             if not m["track"]:
                 set_lock(m, False)
-                if m["source"] in ("hf", "civitai", "modelscope", "ollama", "url"):
-                    watchmod.request_check(conn, model_id)               # don't wait a week to find out
             conn.execute("UPDATE models SET auto_update=? WHERE id=?", (int(mode == "auto"), model_id))
             if mode == "auto":
                 db.kv_set(conn, f"skipped:{model_id}", "")           # Auto-update means: take what comes
@@ -766,6 +764,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                          "('update-available','check-failed') THEN 'ok' ELSE upstream_state END WHERE id=?", (m["id"],))
         else:
             conn.execute("UPDATE models SET track=1 WHERE id=?", (m["id"],))
+            if m["source"] in ("hf", "civitai", "modelscope", "ollama", "url"):
+                watchmod.request_check(conn, m["id"])                    # don't wait a week to find out
         db.event(conn, "locked" if locked else "unlocked", m["key"], m["id"])
         db.write_manifest(conn, settings.root)
 

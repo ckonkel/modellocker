@@ -4,23 +4,26 @@
 {% set pick = 'updates-' ~ m.id %}{% set field = 'mode' %}
 {% set waiting = m.track and m.upstream_state == 'update-available' and revs and not active %}
 <section class="updates-panel" id="updates" aria-labelledby="updates-h">
-  <form method="post" action="/model/{{ m.id }}/updates" class="updates-form" data-mode="{{ mode }}"
-    data-name="{{ m.name }}" data-size="{{ size|human }}">
-    <h2 id="updates-h" class="up-h">Updates</h2>
-    {% include "_updates_choice.html" %}
-    <button class="ghost small" data-save>Save</button>
-  </form>
-  <p class="up-help" id="{{ pick }}-help" role="status">{% if lock_note == 'auto' %}Saved. New versions download by themselves after each check.
-    {%- elif lock_note == 'ask' %}Saved. {% if not checking and m.upstream_state == 'ok' and not check_error %}{% if m.last_checked %}Up to date as of {{ ago(m.last_checked) }}. {% endif %}{% endif %}When a new version appears you'll see Update available here and under Updates.
+  <div class="up-top">
+    <div class="up-text">
+      <h2 id="updates-h" class="up-h">Updates</h2>
+      <p class="up-help" id="{{ pick }}-help" role="status">{% if checking and not active %}<span class="spin" aria-hidden="true"></span> {% if lock_note %}Saved. {% endif %}Checking for a new version now…
+    {%- elif lock_note == 'auto' %}Saved. New versions download by themselves after each check.
+    {%- elif lock_note == 'ask' %}Saved. {% if m.upstream_state == 'ok' and not check_error and m.last_checked %}Up to date as of {{ ago(m.last_checked) }}. {% endif %}When a new version appears you'll see Update available here and under Updates.
     {%- elif lock_note == 'locked' %}Saved. Locked to this version; ModelLocker doesn't check for new ones.
     {%- elif lock_note == 'skipped' %}Skipped. You stay on the version you have; a newer one will be offered when it appears.
-    {%- elif mode == 'auto' %}New versions download by themselves after each check{% if m.last_checked %} (last checked {{ ago(m.last_checked) }}){% endif %}. Every file is verified, and the version you have stays until it's pruned.
+    {%- elif mode == 'auto' %}New versions download by themselves{% if m.last_checked %}. Last checked {{ ago(m.last_checked) }}{% endif %}. The version you have stays until it's pruned.
     {%- elif mode == 'locked' %}Locked to this version. ModelLocker doesn't check for new ones.
-    {%- else %}ModelLocker checks for new versions{% if m.last_checked %} (last checked {{ ago(m.last_checked) }}){% endif %}. When one appears you'll see Update available here and under Updates; nothing downloads until you say so.{% endif %}</p>
+    {%- else %}New versions show up here; nothing downloads until you say so{% if m.last_checked %}. Last checked {{ ago(m.last_checked) }}{% endif %}.{% endif %}</p>
+    </div>
+    <form method="post" action="/model/{{ m.id }}/updates" class="updates-form" data-mode="{{ mode }}"
+      data-name="{{ m.name }}" data-size="{{ size|human }}">
+      {% include "_updates_choice.html" %}
+      <button class="ghost small" data-save>Save</button>
+    </form>
+  </div>
 
-  {% if checking and not active %}
-  <div class="up-new"><div><span class="spin" aria-hidden="true"></span> <span class="sub">Checking for a new version now…</span></div></div>
-  {% elif waiting %}
+  {% if waiting %}
   <div class="up-new">
     <div><span class="pill u-update-available">Update available</span>
       <span class="sub">{% if m.source != 'url' %}{{ (latest.revision if latest else '')[:12] }} → {% endif %}<code>{{ offered[:12] if m.source != 'url' else 'the file changed upstream' }}</code></span></div>

@@ -1050,10 +1050,13 @@ fieldset.seg-radio { margin: 0; padding: 0; min-width: 0; }
 .seg-radio input:checked + span { background: var(--ink); color: var(--surface); font-weight: 600; }
 .seg-radio .seg-opt:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 6px; z-index: 1; }
 dialog [data-body] { white-space: pre-line; }
-.updates-panel { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: .9rem 1rem; margin: 1rem 0 1.2rem; }
-.updates-form { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .8rem; }
-.updates-form .up-h { font-size: .95rem; margin: 0; min-width: 4.5rem; }
-.up-help { margin: .55rem 0 0; color: var(--muted); font-size: .86rem; }
+.updates-panel { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 1rem 1.1rem; margin: 1rem 0 1.2rem; }
+.up-top { display: flex; align-items: center; justify-content: space-between; gap: .8rem 1.5rem; flex-wrap: wrap; }
+.up-text { flex: 1 1 16rem; min-width: 0; }
+.up-h { font-size: 1rem; margin: 0; }
+.up-help { margin: .2rem 0 0; color: var(--muted); font-size: .86rem; line-height: 1.45; }
+.up-help .spin { margin-right: .3rem; }
+.updates-form { display: flex; align-items: center; gap: .5rem; flex: none; }
 .up-new { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .8rem;
   padding-top: .8rem; border-top: 1px solid var(--line); }
 .up-new .sub code { font-size: .8rem; }
@@ -1078,7 +1081,7 @@ a.pill { text-decoration: none; }
   border: 1px solid var(--line); font-size: .74rem; font-weight: 600; }
 .mcard .cardstate.upd { background: var(--warn-soft, var(--raise)); color: var(--warn, var(--ink)); border-color: transparent; }
 .mcard:has(.cardstate) .who { padding-right: 5.5rem; }
-@media (max-width: 700px) { .updates-form .seg-radio, .updates-pick .seg-radio { width: 100%; display: flex; flex-wrap: nowrap; }
+@media (max-width: 700px) { .updates-form { flex: 1 1 100%; flex-wrap: wrap; } .updates-form .seg-radio, .updates-pick .seg-radio { width: 100%; display: flex; flex-wrap: nowrap; }
   .updates-pick { align-items: stretch; } .seg-radio .seg-opt { flex: 1; }
   .seg-radio .seg-opt span { justify-content: center; width: 100%; padding: .55rem .3rem; white-space: nowrap; }
   .seg-radio .seg-opt svg { display: none; }
