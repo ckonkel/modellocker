@@ -15,11 +15,16 @@ def test_delete_a_model(lib):  # noqa: F811
 
     rev = conn.execute("SELECT * FROM revisions WHERE id=?", (lib["sharded"],)).fetchone()
     folder = s.root / rev["path"]
+    staging = s.root / ".staging" / "job-9"                       # a paused download's partial files
+    (staging / "part").mkdir(parents=True)
+    (staging / "part" / "x.gguf").write_bytes(b"GG")
+    conn.execute("INSERT INTO jobs(kind, model_id, status, staging, created_at, updated_at) VALUES "
+                 "('download',?,'paused',?,?,?)", (rev["model_id"], str(staging), db.now(), db.now()))
     assert folder.is_dir() and "Delete model" in c.get(f"/model/{rev['model_id']}").text
     r = c.post(f"/model/{rev['model_id']}/delete", headers=H, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith("/?deleted=")
     assert "Big-GGUF deleted" in c.get(r.headers["location"]).text
-    assert not folder.exists()
+    assert not folder.exists() and not folder.parent.exists() and not staging.exists()
     assert not conn.execute("SELECT 1 FROM models WHERE id=?", (rev["model_id"],)).fetchone()
     assert not conn.execute("SELECT 1 FROM revisions WHERE model_id=?", (rev["model_id"],)).fetchone()
     assert db.kv_get(conn, "dismissed:hf:org/Big-GGUF")                  # a watched publisher won't bring it back

@@ -9,7 +9,7 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 From a pre-launch audit of the first run, the workflows and the UI:
 
 - **Delete a model** from its page. A confirmation names the revisions and the size freed. It is refused while an
-  alias points at the model or a download for it is running.
+  alias points at the model or a download for it is running. The partial files of a paused download go too.
 - Pasting a Hugging Face repo into Add opens its quant picker, with each file's size and fit, instead of a form
   that would fetch the whole repo.
 - A model's page shows the download as it happens (waiting, downloading x of y, paused) and refreshes until it's
@@ -31,7 +31,7 @@ From a pre-launch audit of the first run, the workflows and the UI:
   alias name checks work in Chrome again.
 - **Confirmations:**
   - These actions now ask first: removing an alias, deleting a collection, cancelling a download, dismissing a
-    discovery, and switching pruning to Auto.
+    discovery from its page, and switching pruning to Auto.
   - In dark mode the red button's text is readable.
   - Enter cancels instead of confirming.
 - **Layout:**

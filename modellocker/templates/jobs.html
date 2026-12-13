@@ -33,10 +33,10 @@
     <td class="actions">
       {% if j.status in ('queued', 'running') and j.kind in ('download', 'import') %}
         <form method="post" action="/jobs/{{ j.id }}/pause"><button class="ghost small">Pause</button></form>
-        <form method="post" action="/jobs/{{ j.id }}/cancel" data-confirm="Cancel this {{ j.kind }}?" data-confirm-body="What it has fetched so far is deleted. You can start it again later." data-confirm-ok="Cancel it" data-confirm-danger><button class="ghost small">Cancel</button></form>
+        <form method="post" action="/jobs/{{ j.id }}/cancel" data-confirm="Cancel this {{ j.kind }}?" data-confirm-body="What it has fetched so far is deleted. You can start it again later." data-confirm-ok="Stop and delete" data-confirm-cancel="Keep going" data-confirm-danger><button class="ghost small">Cancel</button></form>
       {% elif j.status == 'paused' %}
         <form method="post" action="/jobs/{{ j.id }}/retry"><button class="small">Resume</button></form>
-        <form method="post" action="/jobs/{{ j.id }}/cancel" data-confirm="Cancel this {{ j.kind }}?" data-confirm-body="What it has fetched so far is deleted. You can start it again later." data-confirm-ok="Cancel it" data-confirm-danger><button class="ghost small">Cancel</button></form>
+        <form method="post" action="/jobs/{{ j.id }}/cancel" data-confirm="Cancel this {{ j.kind }}?" data-confirm-body="What it has fetched so far is deleted. You can start it again later." data-confirm-ok="Stop and delete" data-confirm-cancel="Keep going" data-confirm-danger><button class="ghost small">Cancel</button></form>
       {% elif j.status in ('failed', 'cancelled') %}
         <form method="post" action="/jobs/{{ j.id }}/retry"><button class="ghost small">Retry</button></form>
       {% endif %}</td>

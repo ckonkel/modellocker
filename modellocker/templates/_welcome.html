@@ -12,9 +12,15 @@
     </div>
     <div class="step{{ ' done' if machines_configured() }}">
       <h3>Describe your computer</h3>
+      {% if machines_configured() %}
+      <p>Fit marks and speed estimates use <b>{{ RUNNER }}</b> ({{ RUNNER_SPEC }}). Add laptops and other computers
+        to see how each model runs on them.</p>
+      <div class="actions"><a class="btn ghost small" href="/machines">Machines</a></div>
+      {% else %}
       <p>Fit marks and speed estimates use <b>{{ RUNNER }}</b> ({{ RUNNER_SPEC }}) until you describe your real
         hardware: every GPU and the RAM. Add laptops and other computers after.</p>
       <div class="actions"><a class="btn ghost small" href="/machines?edit={{ RUNNER|urlencode }}#edit">Describe {{ RUNNER }}</a></div>
+      {% endif %}
     </div>
     <div class="step">
       <h3>Point your tools at it</h3>

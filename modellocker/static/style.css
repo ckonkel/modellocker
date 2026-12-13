@@ -1010,7 +1010,8 @@ html.accent-anim *, html.accent-anim *::before, html.accent-anim *::after {
 }
 /* Updates on a phone: the action stays in view, the long revision column goes */
 table.flagged td:last-child { white-space: nowrap; }
-@media (max-width: 700px) { table.flagged .c-rev { display: none; } }
+@media (max-width: 700px) { table.flagged .c-rev { display: none; }
+  table.flagged th, table.flagged td { padding-left: .4rem; padding-right: .4rem; } }
 .events li { overflow-wrap: anywhere; }
 /* Short laptop screens: the sidebar tightens so the machine picker and Settings stay above the pinned theme bar */
 @media (min-width: 901px) and (max-height: 960px) {

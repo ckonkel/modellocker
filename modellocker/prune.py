@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import shutil
 import sqlite3
+from pathlib import Path
 
 from . import db
 from .config import Settings
@@ -83,6 +84,10 @@ def delete_model(settings: Settings, conn: sqlite3.Connection, model_id: int) ->
         if path.exists():
             make_writable(path)
             shutil.rmtree(path)
+        try:
+            path.parent.rmdir()                                  # the model's own folder, once it holds nothing
+        except OSError:
+            pass
         freed += rev["size"] or 0
     ids = [r["id"] for r in revs]
     marks = ",".join("?" * len(ids))
@@ -90,6 +95,12 @@ def delete_model(settings: Settings, conn: sqlite3.Connection, model_id: int) ->
         for table in ("files", "prune_plan", "backups"):
             conn.execute(f"DELETE FROM {table} WHERE revision_id IN ({marks})", ids)
         conn.execute(f"DELETE FROM revisions WHERE id IN ({marks})", ids)
+    root = settings.root.resolve()
+    for j in conn.execute("SELECT staging FROM jobs WHERE model_id=? AND staging!=''", (model_id,)).fetchall():
+        staging = Path(j["staging"]).resolve()                  # a paused or failed download's partial files
+        if root in staging.parents and staging.is_dir():
+            make_writable(staging)
+            shutil.rmtree(staging, ignore_errors=True)
     conn.execute("DELETE FROM jobs WHERE model_id=?", (model_id,))
     conn.execute("UPDATE events SET model_id=NULL WHERE model_id=?", (model_id,))
     conn.execute("DELETE FROM models WHERE id=?", (model_id,))

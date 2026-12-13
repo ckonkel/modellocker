@@ -40,6 +40,7 @@ document.querySelectorAll("[data-tabs]").forEach((group) => {
     dlg.querySelector("[data-body]").textContent = form.dataset.confirmBody || "";
     const ok = dlg.querySelector("[data-ok]");
     ok.textContent = form.dataset.confirmOk || "OK";
+    dlg.querySelector('[value="cancel"]').textContent = form.dataset.confirmCancel || "Cancel";
     ok.classList.toggle("danger", "confirmDanger" in form.dataset);
     dlg.onclose = () => {
       if (dlg.returnValue === "ok") { form.dataset.confirmed = "1"; form.requestSubmit(); }
@@ -283,6 +284,8 @@ const ml = window.ml = {
 
 // Server-side confirmations become toasts; error messages shake once when the page shows them.
 document.querySelectorAll("[data-toast]").forEach((n) => { ml.toast(n.dataset.toast); n.hidden = true; });
+// a one-time message carried in the address (?deleted=) isn't shown again on reload or Back
+if (new URLSearchParams(location.search).has("deleted")) history.replaceState(null, "", location.pathname);
 document.querySelectorAll("p.error, .field .error, div.error").forEach((n) => {
   const field = n.closest(".field, label, .row");
   ml.shake(field && field.querySelector("input, select, textarea") || n);
@@ -393,8 +396,10 @@ document.querySelectorAll('select[name="MODELLOCKER_PRUNE"]').forEach((sel) => {
       form.dataset.confirm = "Let ModelLocker delete old revisions by itself?";
       form.dataset.confirmBody = "Each prune suggestion on Storage is deleted when its grace period ends, unless you pin it. Aliased, pinned and critical models are never touched.";
       form.dataset.confirmOk = "Turn on Auto";
+      form.dataset.confirmDanger = "";
     } else {
       delete form.dataset.confirm; delete form.dataset.confirmBody; delete form.dataset.confirmOk;
+      delete form.dataset.confirmDanger;
     }
   });
 });

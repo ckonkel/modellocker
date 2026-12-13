@@ -49,7 +49,7 @@
     <form method="post" action="/model/{{ m.id }}/download" class="inline">
       <button class="{{ 'ghost' if revs }}">{{ 'Get newest revision' if revs else 'Download' }}</button>
     </form>{% endif %}
-    {% if m.status == 'discovered' %}<form method="post" action="/model/{{ m.id }}/dismiss" class="inline" data-confirm="Dismiss {{ m.name }}?" data-confirm-body="It leaves Discovered and isn't suggested again." data-confirm-ok="Dismiss"><button class="ghost">Dismiss</button></form>{% endif %}
+    {% if m.status == 'discovered' %}<form method="post" action="/model/{{ m.id }}/dismiss" class="inline" data-confirm="Dismiss {{ m.name }}?" data-confirm-body="It leaves Discovered and isn't suggested again." data-confirm-ok="Dismiss" data-confirm-danger><button class="ghost">Dismiss</button></form>{% endif %}
   </div>
 </div>
 
@@ -101,9 +101,9 @@
   {% if active %}
   <div class="card dl-progress" role="status">
     <div class="card-head"><span class="pill j-{{ active.status }}">{{ {'queued': 'waiting', 'running': 'downloading', 'paused': 'paused'}[active.status] }}</span>
-      <span class="sub">{% if active.status == 'running' and active.total %}{{ got|human }} of {{ active.total|human }}{% elif active.status == 'running' %}{{ got|human }} so far{% elif active.status == 'queued' %}starts when a download slot is free{% else %}resume it on Activity{% endif %}
+      <span class="sub">{% if active.status == 'running' and finishing %}finishing up: checking and filing the files{% elif active.status == 'running' and active.total %}{{ got|human }} of {{ active.total|human }}{% elif active.status == 'running' %}{{ got|human }} so far{% elif active.status == 'queued' %}starts when a download slot is free{% else %}resume it on Activity{% endif %}
         · checked against the publisher's SHA-256 when it finishes · <a href="/jobs">Activity</a></span></div>
-    {% if active.status == 'running' and active.total %}<div class="meter"><div style="width: {{ [100, got / active.total * 100]|min }}%"></div></div>{% endif %}
+    {% if active.status == 'running' and active.total and not finishing %}<div class="meter"><div style="width: {{ [100, got / active.total * 100]|min }}%"></div></div>{% endif %}
   </div>
   {% elif not revs %}<p class="empty">Not downloaded yet.</p>{% endif %}
   {% for r in revs %}

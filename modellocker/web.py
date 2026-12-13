@@ -288,6 +288,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             return resp
         if 400 <= exc.status_code < 500 and browser_form(request):
             detail = exc.detail if isinstance(exc.detail, str) else "The form couldn't be used as sent."
+            if exc.status_code == 404:
+                detail = "What this form acts on no longer exists. It may have been deleted in another tab"
             return problem_page(request, detail, exc.status_code)
         return await http_exception_handler(request, exc)
 
@@ -465,7 +467,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                 s = sources.parse(source)
             except ValueError:
                 s = None
-            if s is not None and s.source == "hf" and not s.revision:
+            if s is not None and s.source == "hf" and s.revision in ("", "main"):
                 # A Hugging Face repo: the picker shows each quant with its size and fit, so a paste doesn't
                 # quietly mean "download the whole repo".
                 return back(f"/explore/{quote(s.repo_id)}")
@@ -612,10 +614,13 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         backed = {b["revision_id"]: b["target"] for b in conn.execute(
             "SELECT b.* FROM backups b JOIN revisions r ON r.id=b.revision_id WHERE r.model_id=?", (model_id,))}
         active = next((j for j in jobs if j["status"] in ("queued", "running", "paused") and j["kind"] == "download"), None)
-        got = 0
-        if active is not None and active["status"] == "running" and active["staging"] and Path(active["staging"]).exists():
-            got = fetch.tree_size(Path(active["staging"]))
-        return render(request, "model.html", lock_note=lock, error=error, active=active, got=got, fit=fit, fit_all=fit_all, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
+        got, finishing = 0, False
+        if active is not None and active["status"] == "running":
+            if active["staging"] and Path(active["staging"]).exists():
+                got = fetch.tree_size(Path(active["staging"]))
+            elif active["staging"]:
+                finishing = True                  # the files have left staging: it is verifying and filing them
+        return render(request, "model.html", lock_note=lock, error=error, active=active, got=got, finishing=finishing, fit=fit, fit_all=fit_all, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
                       size=size, backed=backed, in_colls=in_colls,
                       ollama_targets=settings.ollama_targets, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs)
 
@@ -631,7 +636,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             error = ""
         except Exception as exc:  # noqa: BLE001 - shown to the user
             d, error = None, f"{exc.__class__.__name__}: {exc}"
-        if d and d["local"] == d["upstream"] and m["upstream_state"] == "update-available":
+        if d and not revision and d["local"] == d["upstream"] and m["upstream_state"] == "update-available":
             # the flag was stale (the newest revision is already here): clear it so Updates stops offering it
             conn.execute("UPDATE models SET upstream_state='ok' WHERE id=?", (model_id,))
         return render(request, "changes.html", m=m, d=d, error=error)
