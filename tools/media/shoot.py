@@ -53,6 +53,7 @@ with sync_playwright() as p:
 
     ctx, page = context()
     featured, big = model_href(page, FEATURED), model_href(page, BIG)
+    waiting = model_href(page, "gemma-4-12b")                 # has an update waiting
     ctx.close()
 
     # README
@@ -60,7 +61,7 @@ with sync_playwright() as p:
     shot(docs / "library.png", "/?view=rows", 810, width=1440)
     shot(docs / "screenshots/library-dark.png", "/?view=rows", 810, scheme="dark", width=1440)
     shot(docs / "screenshots/library-cards.png", "/?view=cards", 810, width=1440)
-    shot(docs / "screenshots/model.png", model_href(page, "gemma-4-12b"), 760)   # has an update waiting
+    shot(docs / "screenshots/model.png", waiting, 760)
     shot(docs / "screenshots/machines.png", "/machines", 900)
     shot(docs / "screenshots/starter.png", "/starter", 760)
     shot(docs / "screenshots/connect.png", "/connect", 675)
