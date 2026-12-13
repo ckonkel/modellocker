@@ -24,8 +24,8 @@ From a pre-launch audit of the first run, the workflows and the UI:
 - **Connect:**
   - It says when only this computer can reach the archive, and how to change that.
   - Its commands use your newest model instead of `<org>/<repo>:<quant>`.
-  - A new API key appears at the top of the page, once. A refresh can't create a second key, and key names
-    must be unique.
+  - A new API key appears at the top of the page, once. A refresh can't create a second key, key names
+    must be unique, and revoked keys can be removed from the list.
 - The Updates badge counts upstream news, not your own actions.
 - **Forms:** mistakes in a form come back as a page that says what to fix, never as raw JSON. The API-key and
   alias name checks work in Chrome again.

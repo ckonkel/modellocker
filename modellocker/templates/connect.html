@@ -172,7 +172,8 @@
     <tr class="{{ 'muted' if k.revoked_at }}">
       <td><b>{{ k.name }}</b></td><td><code>{{ k.prefix }}…</code></td><td>{{ k.scopes.replace(',', ', ') }}</td>
       <td class="sub">{{ when(k.last_used) if k.last_used else 'never' }}</td>
-      <td>{% if k.revoked_at %}<span class="pill">revoked</span>{% else %}
+      <td>{% if k.revoked_at %}<span class="pill">revoked</span>
+        <form method="post" action="/connect/keys/{{ k.id }}/remove" class="inline"><button class="ghost small" aria-label="Remove {{ k.name }} from the list">Remove</button></form>{% else %}
         <form method="post" action="/connect/keys/{{ k.id }}/revoke" data-confirm="Revoke {{ k.name }}?"
           data-confirm-body="Anything using this key stops working right away." data-confirm-ok="Revoke" data-confirm-danger>
           <button class="ghost small">Revoke</button></form>{% endif %}</td>
@@ -225,7 +226,7 @@
   <table>
     <thead><tr><th>When</th><th>Key</th><th>Tool</th><th>Arguments</th><th>Result</th></tr></thead>
     {% for r in log %}
-    <tr><td class="sub mono">{{ r.at[5:16].replace('T', ' ') }}</td><td>{{ r.key or 'anonymous' }}</td><td><code>{{ r.tool }}</code></td>
+    <tr><td class="sub mono">{{ r.at[5:16].replace('T', ' ') }}</td><td>{{ r.key or ('a removed key' if r.key_id else 'anonymous') }}</td><td><code>{{ r.tool }}</code></td>
       <td class="msg mono small">{{ r.args }}</td>
       <td>{% if r.ok %}<span class="pill j-done">ok</span>{% else %}<span class="pill j-failed" title="{{ r.detail }}">{{ 'no scope' if r.detail == 'scope' else 'error' }}</span>{% endif %}</td></tr>
     {% endfor %}

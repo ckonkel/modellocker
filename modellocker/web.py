@@ -1028,6 +1028,12 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         db.kv_set(conn, f"newkey:{ticket}", json.dumps([name, key]))
         return back(f"/connect?shown={ticket}")
 
+    @app.post("/connect/keys/{key_id}/remove")
+    def connect_remove_key(key_id: int):
+        # only a revoked key can go: it no longer works, so nothing depends on it. Its calls stay in the agent log.
+        conn.execute("DELETE FROM api_keys WHERE id=? AND revoked_at IS NOT NULL", (key_id,))
+        return back("/connect#keys")
+
     @app.post("/connect/keys/{key_id}/revoke")
     def connect_revoke_key(key_id: int):
         conn.execute("UPDATE api_keys SET revoked_at=? WHERE id=? AND revoked_at IS NULL", (db.now(), key_id))

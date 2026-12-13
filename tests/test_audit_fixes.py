@@ -103,3 +103,17 @@ def test_downloading_model_page_says_so(lib):  # noqa: F811
     page = c.get(f"/model/{mid}").text
     assert 'http-equiv="refresh"' in page and "Waiting to download" in page and "Not downloaded yet" not in page
     assert 'class="pill s-approved"' not in page and "upstream: unknown" not in page
+
+
+def test_revoked_keys_can_be_removed_live_ones_cannot(lib):  # noqa: F811
+    c, conn = lib["c"], lib["conn"]
+    c.post("/connect/keys", data={"name": "old", "scopes": ["read"]}, headers=H)
+    c.post("/connect/keys", data={"name": "live", "scopes": ["read"]}, headers=H)
+    ids = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM api_keys")}
+    c.post(f"/connect/keys/{ids['live']}/remove", headers=H)                      # not revoked: stays
+    c.post(f"/connect/keys/{ids['old']}/revoke", headers=H)
+    assert f"/connect/keys/{ids['old']}/remove" in c.get("/connect").text
+    c.post(f"/connect/keys/{ids['old']}/remove", headers=H)
+    assert [r[0] for r in conn.execute("SELECT name FROM api_keys")] == ["live"]
+    c.post("/connect/keys", data={"name": "old", "scopes": ["read"]}, headers=H)  # the name is free again
+    assert conn.execute("SELECT COUNT(*) FROM api_keys WHERE name='old'").fetchone()[0] == 1
