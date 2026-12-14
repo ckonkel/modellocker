@@ -36,7 +36,7 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 - Migrations tolerate two processes starting at once.
 - Discovered has **Dismiss all**. The library's kind filters stay on one line and scroll sideways, with arrows when
   some are out of view; the fit filters stay put. On Updates, **Check now** is a link, with what it does in its
-  tooltip.
+  tooltip, and History is folded (with a count of new events), as it is on model pages.
 
 ### Changed
 

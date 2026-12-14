@@ -21,7 +21,9 @@
 </table></div>
 {% endif %}
 
-<h2>History</h2>
+{% set fresh = events|rejectattr('seen')|list|length %}
+<details class="fold">
+<summary><h2>History</h2><span class="sub">{{ events|length }} event{{ 's' if events|length != 1 }}{% if fresh %} · <b>{{ fresh }} new</b>{% endif %}</span></summary>
 {% if not events %}<p class="empty">Nothing yet.</p>{% endif %}
 <ul class="events">
 {% for e in events %}
@@ -29,4 +31,5 @@
     {% if e.model_id %}<a href="/model/{{ e.model_id }}">{{ e.detail }}</a>{% else %}{{ e.detail }}{% endif %}</li>
 {% endfor %}
 </ul>
+</details>
 {% endblock %}

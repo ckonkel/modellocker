@@ -1110,3 +1110,11 @@ button.linkish:hover { text-decoration-color: currentColor; background: none; }
 button.linkish svg { width: 15px; height: 15px; }
 /* Discovered: Dismiss all sits at the right of the heading */
 .page-actions { display: flex; gap: .5rem; align-items: center; }
+/* History on Updates and model pages: folded, with a count */
+details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: .6rem; margin: 1.6rem 0 .6rem; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary h2 { margin: 0; display: inline-flex; align-items: center; gap: .4rem; }
+details.fold > summary h2::before { content: ""; width: .45rem; height: .45rem; border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: .25rem; }
+details.fold[open] > summary h2::before { transform: rotate(45deg); }
+details.fold > summary:hover h2 { color: var(--accent); }
