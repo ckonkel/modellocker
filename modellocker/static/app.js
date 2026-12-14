@@ -416,8 +416,8 @@ document.querySelectorAll(".side").forEach((side) => {
 });
 
 // Updates on a model page: clicking a choice saves it. With the keyboard, arrow keys only move the choice and
-// Save appears, so you can reach Don't update without saving Ask me on the way. Auto-update and leaving Don't update
-// ask first; Cancel puts the old choice back. Without JavaScript the Save button does the same.
+// Save appears, so you can reach Don't update without saving Ask me on the way. Every change asks first; Cancel
+// puts the old choice back. Without JavaScript the Save button does the same.
 document.querySelectorAll("form.updates-form").forEach((form) => {
   const save = form.querySelector("[data-save]"), radios = [...form.querySelectorAll('input[name="mode"]')];
   const was = form.dataset.mode, name = form.dataset.name, size = form.dataset.size;
@@ -445,6 +445,17 @@ document.querySelectorAll("form.updates-form").forEach((form) => {
       form.dataset.confirmBody = "ModelLocker checks it right away, then at every scheduled check. " +
         "A new version shows an Update available badge here and under Updates, for you to decide.";
       form.dataset.confirmOk = "Check for updates";
+    } else if (pick === "locked") {
+      form.dataset.confirm = `Keep ${name} on this version?`;
+      form.dataset.confirmBody = "ModelLocker stops checking it for new versions" +
+        (was === "auto" ? " and nothing downloads by itself" : "") + ". An Update available offer goes away. " +
+        "The version you have stays as it is, and you can switch back anytime.";
+      form.dataset.confirmOk = "Don't update";
+    } else if (was === "auto") {
+      form.dataset.confirm = `Stop auto-updating ${name}?`;
+      form.dataset.confirmBody = "New versions no longer download by themselves. ModelLocker keeps checking, and a " +
+        "new version shows an Update available badge here and under Updates, for you to decide.";
+      form.dataset.confirmOk = "Ask me first";
     }
     if (pointer) form.requestSubmit();
   });
@@ -467,3 +478,21 @@ if (location.pathname === "/" && document.querySelector("[data-busy]")) {
     } catch { /* offline for a moment: try again next time */ }
   }, 10000);
 }
+
+// Library filters: one line. When kinds are out of view, arrows and a fade show there's more; the selected one is
+// scrolled into view.
+document.querySelectorAll("[data-chip-scroll]").forEach((box) => {
+  const track = box.querySelector(".chip-track"), prev = box.querySelector(".prev"), next = box.querySelector(".next");
+  const sync = () => {
+    const l = track.scrollLeft > 2, r = track.scrollLeft + track.clientWidth < track.scrollWidth - 2;
+    box.classList.toggle("more-l", l); box.classList.toggle("more-r", r); prev.hidden = !l; next.hidden = !r;
+  };
+  for (const b of [prev, next]) b.addEventListener("click", () => {
+    track.scrollBy({ left: Number(b.dataset.dir) * track.clientWidth * 0.7 });
+  });
+  track.addEventListener("scroll", sync, { passive: true });
+  new ResizeObserver(sync).observe(track);
+  const on = track.querySelector(".chip.on");
+  if (on && on.offsetLeft + on.offsetWidth > track.clientWidth) track.scrollLeft = on.offsetLeft - 40;
+  sync();
+});

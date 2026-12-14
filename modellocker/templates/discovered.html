@@ -6,7 +6,10 @@
   <h1>Discovered</h1>
   <p class="lede">New models from the publishers you watch (<a href="/settings">Settings</a>). Nothing is downloaded
     until you open one and pick what to keep.</p>
-</div></div>
+</div>{% if rows %}<div class="page-actions">
+  <form method="post" action="/discovered/dismiss-all" data-confirm="Dismiss all {{ rows|length }}?"
+    data-confirm-body="They're hidden and won't be suggested again. Nothing is downloaded or deleted from your library."
+    data-confirm-ok="Dismiss all"><button class="ghost small">Dismiss all</button></form></div>{% endif %}</div>
 {% if not rows %}<p class="empty">Nothing new.{% if not watching %} Add publishers to watch in <a href="/settings">Settings</a>.{% endif %}</p>{% else %}
 <div class="drows">
   {% for m in rows %}{% set k = kind_of(m.guess) %}

@@ -25,8 +25,8 @@ Each model page has an **Updates** panel with three choices (the add forms offer
   so they offer Ask me and Don't update.
 - **Ask me** (the default): a new revision shows an **Update available** badge on the model's card and page and is
   listed under **Updates**. Choose **Update** to download it, **Review changes** to see what changed first, or
-  **Skip this version** to stay on what you have: that revision isn't offered again, a newer one is. Picking
-  Auto-update clears skips.
+  **Dismiss** to stay on what you have: that revision isn't offered again, a newer one is. Changed your mind? The
+  model page keeps it with **Bring it back** and **Update to it**. Picking Auto-update clears dismissals.
 - **Don't update**: keep it exactly as downloaded, a known-good build, a version a project depends on. It isn't
   checked upstream, never listed under **Updates**, and shows a lock in the library. Switching it to Ask me or
   Auto-update checks that model right away instead of waiting for the next scheduled check.

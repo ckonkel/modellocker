@@ -4,7 +4,7 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 `ghcr.io/spoisseroux/modellocker:<version>`, `:<major>.<minor>` and `:latest`. Upgrade notes are in
 [docs/upgrading.md](docs/upgrading.md).
 
-## Unreleased
+## 0.3.3
 
 ### Updates: auto-update, ask me, or don't update
 
@@ -17,9 +17,11 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
   revision has verified. It is *held* while it would pass the archive size limit, *skipped* after a Hugging Face
   license change until you review it, and a failed download is tried again at the next check (three times per
   revision).
-- **Update available** badges on library cards and model pages, with **Update**, **Review changes** and **Skip this
-  version** on the model page and under Updates. A skipped version is never offered again on any source; a newer
-  one is. A failed update says why on the model page, with **Try again**.
+- **Update available** badges on library cards and model pages, with **Update**, **Review changes** and **Dismiss**
+  on the model page and under Updates. A dismissed version is never offered again on any source; a newer one is.
+  Changed your mind? The model page keeps it, with **Bring it back** and **Update to it**. A failed update says why
+  on the model page, with **Try again**.
+- Every change to a model's Updates choice asks first, saying what will happen; Cancel keeps the old choice.
 - Switching a model off Don't update checks it right away ("Checking for a new version now…"), so a newer version
   shows up, or downloads on Auto-update, without waiting for the weekly check. Agents' `lock_model` and
   `set_auto_update` do the same.
@@ -32,6 +34,9 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 - Agents: `set_auto_update`, `skip_update`; `add_model` takes `auto_update` and reports the model's `updates`
   choice; `model_details` and `check_updates` report it, and the MCP instructions explain the choices.
 - Migrations tolerate two processes starting at once.
+- Discovered has **Dismiss all**. The library's kind filters stay on one line and scroll sideways, with arrows when
+  some are out of view; the fit filters stay put. On Updates, **Check now** is a link, with what it does in its
+  tooltip.
 
 ### Changed
 

@@ -1,2 +1,2 @@
 """ModelLocker: a self-hosted, verified archive of open-weight AI models."""
-__version__ = "0.3.2"
+__version__ = "0.3.3"

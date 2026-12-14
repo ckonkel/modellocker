@@ -17,7 +17,7 @@ body:
     attributes:
       label: Version
       description: From http://your-host:8770/healthz
-      placeholder: "0.3.2"
+      placeholder: "0.3.3"
     validations:
       required: true
   - type: dropdown

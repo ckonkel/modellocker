@@ -126,11 +126,25 @@ button.small, .btn.small { padding: .22rem .55rem; font-size: .8rem; }
 .seg a.on { background: var(--raise); color: var(--ink); font-weight: 600; }
 .seg a:hover { text-decoration: none; color: var(--ink); }
 .toolbar { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-bottom: .8rem; }
-.chips { display: flex; gap: .4rem; flex-wrap: nowrap; overflow-x: auto; margin-bottom: 1.1rem; padding-bottom: 2px;
-  scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent); }
-.chips::-webkit-scrollbar { display: none; }
+/* Filters: one line. Kinds scroll sideways (arrows appear when some are out of view); the fit filters stay put. */
+.chips { display: flex; align-items: center; gap: .35rem; margin-bottom: 1.1rem; }
 .chips > * { flex: none; }
-.chips > :last-child { margin-right: 2rem; }
+.chip-scroll { position: relative; flex: 0 1 auto; min-width: 0; }
+.chip-track { display: flex; gap: .35rem; overflow-x: auto; scrollbar-width: none; padding: 2px 0; scroll-behavior: smooth; }
+.chip-track::-webkit-scrollbar { display: none; }
+.chip-track > * { flex: none; }
+.chip-scroll.more-r .chip-track { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 3.5rem), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 3.5rem), transparent); }
+.chip-scroll.more-l .chip-track { -webkit-mask-image: linear-gradient(90deg, transparent, #000 3.5rem);
+  mask-image: linear-gradient(90deg, transparent, #000 3.5rem); }
+.chip-scroll.more-l.more-r .chip-track { -webkit-mask-image: linear-gradient(90deg, transparent, #000 3.5rem, #000 calc(100% - 3.5rem), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 3.5rem, #000 calc(100% - 3.5rem), transparent); }
+.chip-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; width: 28px; height: 28px; padding: 0;
+  border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--surface);
+  color: var(--ink); border: 1px solid var(--line-strong); box-shadow: 0 1px 3px rgba(0,0,0,.12); cursor: pointer; }
+.chip-nav svg { width: 15px; height: 15px; }
+.chip-nav.prev { left: 0; } .chip-nav.next { right: 0; }
+.chip-nav:hover { border-color: var(--faint); }
 .chip { display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .7rem; border-radius: 999px; font-size: .83rem;
   border: 1px solid var(--line-strong); background: var(--surface); color: var(--muted); }
 .chip:hover { text-decoration: none; color: var(--ink); border-color: var(--faint); }
@@ -573,7 +587,8 @@ label.switch input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent);
 /* logo: the spectrum turns slowly behind the locker */
 .brand .logo .spin { transform-box: view-box; transform-origin: 256px 256px; animation: ml-spin 12s linear infinite; animation-delay: var(--ml-spin, 0s); }
 .brand .logo { transition: transform .25s var(--ease-spring, cubic-bezier(.3, 1.6, .5, 1)); }
-.brand:hover .logo { transform: scale(1.3); }
+.brand:hover .logo { transform: scale(1.18); }
+.brand { min-height: 34px; }   /* room for the logo when it grows on hover */
 /* and winks: the right eye folds shut along the face's slope, then opens */
 .brand .logo .eye { transform-box: view-box; transform-origin: 352.45px 249.75px; stroke: #1e1e28; stroke-width: 0; stroke-linejoin: round; }
 .brand:hover .logo .eye { animation: ml-wink .55s .12s both; }
@@ -829,7 +844,6 @@ table.lib .avatar svg, table.lib .kind svg { width: 16px; height: 16px; }
   .mmeta { display: block; }
   table.lib td.model .desc { max-width: 100%; white-space: normal; }
 }
-.chips { flex-wrap: wrap; overflow-x: visible; }
 
 /* controls: borders readable at 3:1, text in inputs never bold */
 :root { --control: #8f9298; }
@@ -884,12 +898,7 @@ main table { max-width: 100%; }
 @media (max-width: 1200px) { table.lib .c-format { display: none; } }
 @media (max-width: 700px) { table.lib th:not(:first-child), table.lib td:not(.model) { display: none; } }
 
-/* filters stay on one line: they scroll sideways when the window is narrow, with a fade at the edge */
-.chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: .35rem;
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent); }
-.chips::-webkit-scrollbar { display: none; }
 .chips .chip { flex: none; padding: .24rem .62rem; }
-.chips .chip:last-child { margin-right: 2rem; }
 /* meters are capsules, the fill too */
 .meter, .meter > div { border-radius: 999px; }
 .meter > div:not([style*="width: 0%"]):not([style*="width: 0.0%"]) { min-width: 6px; }
@@ -1003,10 +1012,14 @@ html.accent-anim *, html.accent-anim *::before, html.accent-anim *::after {
 
 /* Fit and speed in a row read as two things */
 .fit-badge + .speed-tag { margin-left: .45rem; }
-/* Filters wrap on a desktop window rather than hide past the edge; phones keep the sideways scroll and fade */
-@media (min-width: 901px) {
-  .chips { flex-wrap: wrap; overflow-x: visible; -webkit-mask-image: none; mask-image: none; row-gap: .4rem; }
-  .chips > :last-child, .chips .chip:last-child { margin-right: 0; }
+/* Phones: the whole row scrolls by touch, fit filters included; no arrows */
+@media (max-width: 700px) {
+  .chips { overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent); }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips > :last-child { margin-right: 2rem; }
+  .chip-scroll { flex: none; } .chip-track { overflow: visible; -webkit-mask-image: none !important; mask-image: none !important; }
+  .chip-nav { display: none !important; }
 }
 /* Updates on a phone: the action stays in view, the long revision column goes */
 table.flagged td:last-child { white-space: nowrap; }
@@ -1088,3 +1101,12 @@ a.pill { text-decoration: none; }
   .up-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .up-actions > :last-child { order: -1; grid-column: 1 / -1; }
   .up-actions .btn, .up-actions button { width: 100%; justify-content: center; text-align: center; } }
+
+/* A button that reads as a link (Check now on Updates) */
+button.linkish { background: none; border: 0; padding: 0; color: var(--ink); font: inherit; font-size: .9rem; font-weight: 500;
+  display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; text-decoration: underline;
+  text-decoration-color: var(--line-strong); text-underline-offset: 3px; box-shadow: none; }
+button.linkish:hover { text-decoration-color: currentColor; background: none; }
+button.linkish svg { width: 15px; height: 15px; }
+/* Discovered: Dismiss all sits at the right of the heading */
+.page-actions { display: flex; gap: .5rem; align-items: center; }

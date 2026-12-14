@@ -167,13 +167,19 @@ def test_update_badge_update_and_skip(client):
     api.repos["org/Model-GGUF"] = FakeRepo(GGUF_REPO, sha="b" * 40)
     watch.run_all(s, conn, api, None)
     page = c.get(f"/model/{mid}").text
-    assert "Update available" in page and "Skip this version" in page and 'action="/model/%d/download"' % mid in page
+    assert "Update available" in page and ">Dismiss</button>" in page and 'action="/model/%d/download"' % mid in page
     assert 'class="cardstate upd"' in c.get("/?view=cards").text
     r = c.post(f"/model/{mid}/skip", data={"revision": "b" * 40}, headers=H, follow_redirects=False)
     assert r.headers["location"].endswith("?lock=skipped")
     assert conn.execute("SELECT upstream_state FROM models WHERE id=?", (mid,)).fetchone()[0] == "ok"
     watch.run_all(s, conn, api, None)                                    # not offered again
     assert conn.execute("SELECT upstream_state FROM models WHERE id=?", (mid,)).fetchone()[0] == "ok"
+    page = c.get(f"/model/{mid}").text                                   # but it can be brought back
+    assert "You dismissed" in page and f'action="/model/{mid}/unskip"' in page and "Update to it" in page
+    c.post(f"/model/{mid}/unskip", headers=H)
+    assert conn.execute("SELECT upstream_state FROM models WHERE id=?", (mid,)).fetchone()[0] == "update-available"
+    assert watch.skipped(conn, mid) == ""
+    c.post(f"/model/{mid}/skip", data={"revision": "b" * 40}, headers=H)
     api.repos["org/Model-GGUF"] = FakeRepo(GGUF_REPO, sha="c" * 40)        # a newer one is
     watch.run_all(s, conn, api, None)
     assert conn.execute("SELECT upstream_state FROM models WHERE id=?", (mid,)).fetchone()[0] == "update-available"

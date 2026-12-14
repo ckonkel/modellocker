@@ -70,7 +70,7 @@ and reaching it from other machines (it only listens on localhost until you chan
 - **On a NAS or on the GPU box.** Running on the same computer as the models, tools load files in place with no
   second copy, and heavy checks wait for a maintenance window ([same machine](docs/same-machine.md)).
 - **Keep current, or keep as is.** Weekly upstream checks, and per model a choice: **Auto-update** (verified, with
-  size-limit and license-change guards), **Ask me** (an Update available badge, with Update or Skip this version), or
+  size-limit and license-change guards), **Ask me** (an Update available badge, with Update or Dismiss), or
   **Don't update**. Aliases can upgrade to the best-scoring model that fits, and pruning has a dry run first
   ([keeping current](docs/keeping-current.md)).
 - **Store it your way.** Several locations (fast SSD, big array) with verified moves, off-site copies on S3, R2,

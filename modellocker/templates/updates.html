@@ -1,12 +1,11 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Updates{% endblock %}
 {% block body %}
 <h1>Updates</h1>
 <p>Last upstream check: <span title="{{ last[:19].replace('T', ' ') ~ ' UTC' if last }}">{{ when(last) if last else 'never' }}</span>.
   Publishers you watch: {% if authors %}{{ authors|join(', ') }}{% else %}none yet{% endif %} (<a href="/settings">Settings</a>, or <b>Watch</b> on a model page).</p>
-<form method="post" action="/updates/run" class="inline"><button>Check now</button></form>
-<p class="hint">The check reports what changed. Models on Auto-update get their new version queued;
-  everything else waits for you. Models that disappear or become gated upstream keep every local copy.</p>
+<form method="post" action="/updates/run" class="inline"><button class="linkish" title="The check reports what changed. Models on Auto-update get their new version queued; everything else waits for you. Models that disappear or become gated upstream keep every local copy.">{{ icon('updates') }}Check now</button></form>
 
 {% if flagged %}
 <h2>Needs a look</h2>
@@ -15,7 +14,7 @@
   {% for m in flagged %}
   <tr><td><a href="/model/{{ m.id }}">{{ m.name }}</a></td><td><span class="pill u-{{ m.upstream_state }}">{{ m.upstream_state.replace('-', ' ') }}</span></td><td class="c-rev"><code>{{ (m.upstream_sha or '')[:12] }}</code></td>
     <td class="up-actions">{% if m.upstream_state == 'update-available' %}<a class="btn ghost small" href="/model/{{ m.id }}/changes">Review</a>
-      <form method="post" action="/model/{{ m.id }}/skip" class="inline"><input type="hidden" name="revision" value="{{ m.upstream_sha }}"><input type="hidden" name="next" value="/updates"><button class="ghost small">Skip</button></form>
+      <form method="post" action="/model/{{ m.id }}/skip" class="inline"><input type="hidden" name="revision" value="{{ m.upstream_sha }}"><input type="hidden" name="next" value="/updates"><button class="ghost small" title="Stay on the version you have; a newer one is still offered">Dismiss</button></form>
       <form method="post" action="/model/{{ m.id }}/download" class="inline"><input type="hidden" name="revision" value="{{ m.upstream_sha if m.source != 'url' else '' }}"><input type="hidden" name="next" value="/model/{{ m.id }}"><button class="small">Update</button></form>
       {% elif m.upstream_state in ('removed', 'gated', 'disabled') %}<span class="sub">your copy is kept</span>{% endif %}</td></tr>
   {% endfor %}

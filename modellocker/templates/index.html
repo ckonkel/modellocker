@@ -44,12 +44,18 @@
 </div>
 
 <div class="chips">
+  <div class="chip-scroll" data-chip-scroll>
+  <button type="button" class="chip-nav prev" data-dir="-1" aria-label="Show earlier filters" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+  <div class="chip-track">
   <a class="chip {{ 'on' if not category }}" href="?{{ qs(category='') }}">All <span class="n">{{ total }}</span></a>
   {% for top, n in tops %}{% set k = kind_of(top) %}<a class="chip kchip {{ 'on' if category == top or category.startswith(top ~ '/') }}" style="--k: {{ k.color }}" href="?{{ qs(category=top) }}">{{ icon(k.icon) }}{{ k.label }} <span class="n">{{ n }}</span></a>{% endfor %}
+  {% if subcats %}<span class="sep"></span>{% for c, n in subcats %}<a class="chip {{ 'on' if category == c }}" href="?{{ qs(category=c) }}">{{ c.split('/', 1)[1] }} <span class="n">{{ n }}</span></a>{% endfor %}{% endif %}
+  </div>
+  <button type="button" class="chip-nav next" data-dir="1" aria-label="Show more filters" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+  </div>
   <span class="sep"></span>
   <a class="chip {{ 'on' if fit == 'gpu' }}" href="?{{ qs(fit='' if fit == 'gpu' else 'gpu') }}" title="Fits entirely in {{ RUNNER }}'s GPU memory: the fastest way to run it">Fits on GPU <span class="n">{{ fitcount.gpu }}</span></a>
   <a class="chip {{ 'on' if fit == 'any' }}" href="?{{ qs(fit='' if fit == 'any' else 'any') }}" title="Fits in GPU memory plus system RAM (slower). {{ fitcount.no }} {{ 'is' if fitcount.no == 1 else 'are' }} too big for {{ RUNNER }} even then">Fits with RAM <span class="n">{{ fitcount.gpu + fitcount.offload }}</span></a>
-  {% if subcats %}<span class="sep"></span>{% for c, n in subcats %}<a class="chip {{ 'on' if category == c }}" href="?{{ qs(category=c) }}">{{ c.split('/', 1)[1] }} <span class="n">{{ n }}</span></a>{% endfor %}{% endif %}
 </div>
 
 {% if discovered %}<p class="note dismiss" id="disc-note" data-key="{{ discovered }}">{{ discovered }} new model{{ 's' if discovered != 1 }} from publishers you watch. <a href="/discovered">Review {{ 'it' if discovered == 1 else 'them' }} <span class="arr" aria-hidden="true">→</span></a>

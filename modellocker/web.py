@@ -784,6 +784,18 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         db.event(conn, "update-skipped", f"{m['key']}: staying on the archived revision, skipped {rev[:12]}", model_id)
         return back("/updates" if next == "/updates" else f"/model/{model_id}?lock=skipped")
 
+    @app.post("/model/{model_id}/unskip")
+    def unskip_update(model_id: int):
+        """Undo a dismissed update: the revision is offered again (Update available)."""
+        m = model_or_404(model_id)
+        rev = watchmod.skipped(conn, model_id)
+        db.kv_set(conn, f"skipped:{model_id}", "")
+        if rev and m["track"] and rev == watchmod.offered(conn, m):
+            conn.execute("UPDATE models SET upstream_state='update-available' WHERE id=? AND upstream_state='ok'",
+                         (model_id,))
+        db.event(conn, "update-unskipped", f"{m['key']}: {rev[:12]} is offered again", model_id)
+        return back(f"/model/{model_id}")
+
     @app.post("/model/{model_id}/download")
     def download_latest(model_id: int, revision: str = Form(""), next: str = Form("")):
         m = model_or_404(model_id)
@@ -805,6 +817,16 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         db.kv_set(conn, f"dismissed:{m['key']}", db.now())
         conn.execute("DELETE FROM events WHERE model_id=?", (model_id,))
         conn.execute("DELETE FROM models WHERE id=?", (model_id,))
+        return back("/discovered")
+
+    @app.post("/discovered/dismiss-all")
+    def dismiss_all():
+        """Hide every discovered entry; none is suggested again."""
+        rows = conn.execute("SELECT id, key FROM models WHERE status='discovered'").fetchall()
+        for r in rows:
+            db.kv_set(conn, f"dismissed:{r['key']}", db.now())
+            conn.execute("DELETE FROM events WHERE model_id=?", (r["id"],))
+            conn.execute("DELETE FROM models WHERE id=?", (r["id"],))
         return back("/discovered")
 
     @app.post("/model/{model_id}/delete")

@@ -90,3 +90,16 @@ def test_discovered_review_and_dismiss(lib):  # noqa: F811
     assert 'href="/explore/pub/Thing-Coder-7B-GGUF"' in page and "coding" in page.lower()    # guessed from the name
     r = c.post(f"/model/{mid}/dismiss", headers=SAME, follow_redirects=False)
     assert r.status_code == 303 and db.kv_get(conn, "dismissed:hf:pub/Thing-Coder-7B-GGUF")
+
+
+def test_dismiss_all_discovered(lib):  # noqa: F811
+    c, conn = lib["c"], lib["conn"]
+    for name in ("A-GGUF", "B-GGUF"):
+        conn.execute("INSERT INTO models(key, source, repo_id, name, category, status, created_at) "
+                     "VALUES (?,'hf',?,?,'other','discovered',?)", (f"hf:pub/{name}", f"pub/{name}", name, db.now()))
+    assert "Dismiss all 2?" in c.get("/discovered").text
+    r = c.post("/discovered/dismiss-all", headers=SAME, follow_redirects=False)
+    assert r.status_code == 303
+    assert conn.execute("SELECT COUNT(*) FROM models WHERE status='discovered'").fetchone()[0] == 0
+    assert db.kv_get(conn, "dismissed:hf:pub/A-GGUF") and db.kv_get(conn, "dismissed:hf:pub/B-GGUF")
+    assert "Dismiss all" not in c.get("/discovered").text

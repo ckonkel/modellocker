@@ -11,7 +11,7 @@
     {%- elif lock_note == 'auto' %}Saved. New versions download by themselves after each check.
     {%- elif lock_note == 'ask' %}Saved. {% if m.upstream_state == 'ok' and not check_error and m.last_checked %}Up to date as of {{ ago(m.last_checked) }}. {% endif %}When a new version appears you'll see Update available here and under Updates.
     {%- elif lock_note == 'locked' %}Saved. Locked to this version; ModelLocker doesn't check for new ones.
-    {%- elif lock_note == 'skipped' %}Skipped. You stay on the version you have; a newer one will be offered when it appears.
+    {%- elif lock_note == 'skipped' %}Dismissed. You stay on the version you have; a newer one will be offered when it appears.
     {%- elif mode == 'auto' %}New versions download by themselves{% if m.last_checked %}. Last checked {{ ago(m.last_checked) }}{% endif %}. The version you have stays until it's pruned.
     {%- elif mode == 'locked' %}Locked to this version. ModelLocker doesn't check for new ones.
     {%- else %}New versions show up here; nothing downloads until you say so{% if m.last_checked %}. Last checked {{ ago(m.last_checked) }}{% endif %}.{% endif %}</p>
@@ -29,7 +29,7 @@
       <span class="sub">{% if m.source != 'url' %}{{ (latest.revision if latest else '')[:12] }} → {% endif %}<code>{{ offered[:12] if m.source != 'url' else 'the file changed upstream' }}</code></span></div>
     <div class="up-actions">
       {% if m.source in ('hf', 'civitai') %}<a class="btn ghost small" href="/model/{{ m.id }}/changes">Review changes</a>{% endif %}
-      <form method="post" action="/model/{{ m.id }}/skip" class="inline"><input type="hidden" name="revision" value="{{ offered }}"><button class="ghost small">Skip this version</button></form>
+      <form method="post" action="/model/{{ m.id }}/skip" class="inline"><input type="hidden" name="revision" value="{{ offered }}"><button class="ghost small" title="Stay on the version you have. A newer one is still offered, and you can bring this one back.">Dismiss</button></form>
       <form method="post" action="/model/{{ m.id }}/download" class="inline"><input type="hidden" name="revision" value="{{ offered if m.source != 'url' else '' }}"><input type="hidden" name="next" value="/model/{{ m.id }}"><button class="small">{{ 'Try again' if last_failed else 'Update' }}</button></form>
     </div>
   </div>
@@ -43,5 +43,11 @@
   {% if renamed %}<p class="up-note">Renamed upstream to <b>{{ renamed }}</b>. Hugging Face redirects the old name, so checks and downloads still work; this copy keeps its name and folder.</p>{% endif %}
   {% if gone %}<p class="up-note bad">{{ {'removed': 'Removed upstream', 'gated': 'Gated upstream: it now needs approval or a token', 'disabled': 'Disabled upstream'}[m.upstream_state] }}. Your copy is kept and still served; ModelLocker won't prune it. It keeps checking, and tells you if it comes back.</p>{% endif %}
   {% if check_error and m.track %}<p class="up-note">The last check failed ({{ ago(check_error.at) }}): <code>{{ check_error.error }}</code>. It tries again at the next check.</p>{% endif %}
-  {% if skipped and m.track and not waiting and skipped == offered and lock_note != 'skipped' %}<p class="up-note">You skipped <code>{{ skipped[:12] }}</code>; a newer version will be offered.</p>{% endif %}
+  {% if skipped and m.track and not waiting and not active and skipped == offered %}
+  <div class="up-new"><div><span class="sub">You dismissed <code>{{ skipped[:12] }}</code>{% if latest %} and stayed on <code>{{ latest.revision[:12] }}</code>{% endif %}.</span></div>
+    <div class="up-actions">
+      <form method="post" action="/model/{{ m.id }}/unskip" class="inline"><button class="ghost small" title="Show Update available for it again">Bring it back</button></form>
+      <form method="post" action="/model/{{ m.id }}/download" class="inline"><input type="hidden" name="revision" value="{{ skipped if m.source != 'url' else '' }}"><input type="hidden" name="next" value="/model/{{ m.id }}"><button class="ghost small">Update to it</button></form>
+    </div></div>
+  {% endif %}
 </section>
