@@ -27,6 +27,10 @@ It's also an archive, because models disappear: repos get deleted, gated, rename
 pinned to an upstream commit, checked against the hashes its source publishes, kept read-only and re-hashed on a
 schedule, and nothing is deleted because of what happens upstream.
 
+<p align="center">
+  <a href="https://github.com/spoisseroux/modellocker/releases/download/v0.3.3/modellocker-16x9.mp4"><img alt="Watch the 32-second tour (MP4)" src="docs/brand/video-poster.png" width="720"></a>
+</p>
+
 ![The library: every model with its kind, format, where it runs and when it was last checked](docs/library.png)
 
 ## Install
