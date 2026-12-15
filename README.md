@@ -28,7 +28,8 @@ pinned to an upstream commit, checked against the hashes its source publishes, k
 schedule, and nothing is deleted because of what happens upstream.
 
 <p align="center">
-  <a href="https://github.com/spoisseroux/modellocker/releases/download/v0.3.3/modellocker-16x9.mp4"><img alt="Watch the 32-second tour (MP4)" src="docs/brand/video-poster.png" width="720"></a>
+  <img alt="ModelLocker in six slides: manage your local AI models; your own local copy, auto-update or lock it; every model pinned and verified; know what runs where and how fast; load from your network, not the internet; one place for every model" src="docs/tour.gif" width="720"><br>
+  <sub><a href="https://github.com/spoisseroux/modellocker/releases/download/v0.3.3/modellocker-16x9.mp4">Full 32-second video with sound (MP4)</a></sub>
 </p>
 
 ![The library: every model with its kind, format, where it runs and when it was last checked](docs/library.png)
