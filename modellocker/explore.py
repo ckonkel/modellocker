@@ -195,8 +195,9 @@ def search(conn, api: Any, q: str = "", sort: str = "trending", gguf_only: bool 
     for info in api.list_models(**kw):
         tags = list(getattr(info, "tags", None) or [])
         mod = getattr(info, "last_modified", None) or getattr(info, "lastModified", None)
+        mod_iso = mod.isoformat() if hasattr(mod, "isoformat") else str(mod or "")
         out.append(Hit(info.id, int(getattr(info, "downloads", 0) or 0), int(getattr(info, "likes", 0) or 0),
-                       getattr(info, "pipeline_tag", "") or "", str(mod or "")[:10], bool(getattr(info, "gated", False)),
+                       getattr(info, "pipeline_tag", "") or "", mod_iso, bool(getattr(info, "gated", False)),
                        "gguf" in [t.lower() for t in tags], guess_category(info.id, getattr(info, "pipeline_tag", ""), tags),
                        have.get(info.id.lower())))
     return out

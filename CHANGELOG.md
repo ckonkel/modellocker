@@ -4,6 +4,17 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 `ghcr.io/spoisseroux/modellocker:<version>`, `:<major>.<minor>` and `:latest`. Upgrade notes are in
 [docs/upgrading.md](docs/upgrading.md).
 
+## Unreleased
+
+- **Discover** page directly under **Library** in the sidebar for searching Hugging Face, Ollama, ModelScope and
+  Civitai, with Hugging Face sort options (Trending, Downloads, Likes, Recent), a GGUF-only filter and a quick
+  browse entry for trending models. Renamed **Discovered** in the UI to **Watching** (the `/discovered` URL is
+  unchanged) so it stays distinct from **Discover**.
+- Search results on **Discover** and **Add** now show sortable column headers (Source, Model, Kind, Details, Likes,
+  Downloads, Updated, Size) with a **Columns** picker saved per browser to show or hide optional columns.
+- **Library** and **Discover** remember their active search, filters and column sort in the current browser tab when
+  you switch to another page and come back; clicking the active menu item again resets it.
+
 ## 0.3.3
 
 ### Updates: auto-update, ask me, or don't update

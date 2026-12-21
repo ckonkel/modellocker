@@ -52,9 +52,12 @@ def civitai(http: Any, q: str, limit: int = 20, token: str | None = None) -> lis
         files = versions[0].get("files") or []
         size = sum(int(f.get("sizeKB") or 0) for f in files[:1]) * 1024
         mid = item["id"]
+        stats = item.get("stats") or {}
+        likes = int(stats.get("thumbsUpCount") or stats.get("favoriteCount") or 0)
+        updated = str(versions[0].get("publishedAt") or versions[0].get("createdAt") or "")
         out.append({"source": "civitai", "id": f"civitai.com/models/{mid}", "title": item.get("name") or str(mid),
                     "org": (item.get("creator") or {}).get("username", ""),
-                    "downloads": int((item.get("stats") or {}).get("downloadCount") or 0),
+                    "downloads": int(stats.get("downloadCount") or 0), "likes": likes, "updated": updated,
                     "category": CIVITAI_CATEGORY.get(item.get("type", ""), "image/checkpoints"),
                     "note": " · ".join(x for x in (item.get("type", ""), versions[0].get("baseModel", "")) if x),
                     "size": size, "href": f"/add?source={quote(f'civitai.com/models/{mid}')}"})
@@ -73,15 +76,16 @@ def modelscope(http: Any, q: str, limit: int = 20) -> list[dict]:
         if not cat or cat == "llm/general":
             cat = guess_category(repo, "text-generation" if cat else None, ["gguf"] if "gguf" in repo.lower() else [])
         out.append({"source": "modelscope", "id": f"ms:{repo}", "title": m.get("Name", ""), "org": m.get("Path", ""),
-                    "downloads": int(m.get("Downloads") or 0), "category": cat, "note": ", ".join(tasks[:2]),
+                    "downloads": int(m.get("Downloads") or 0), "likes": int(m.get("Likes") or 0), "updated": "",
+                    "category": cat, "note": ", ".join(tasks[:2]),
                     "size": 0, "href": f"/add?source={quote('ms:' + repo)}"})
     return out
 
 
 def _ollama_hit(n: str) -> dict:
-    return {"source": "ollama", "id": f"ollama:{n}", "title": n, "org": "library", "downloads": 0,
-             "category": guess_category(n, None, ["gguf"]), "note": "", "size": 0,
-             "href": f"/add/ollama/{quote(n)}"}
+    return {"source": "ollama", "id": f"ollama:{n}", "title": n, "org": "library", "downloads": 0, "likes": 0,
+            "updated": "", "category": guess_category(n, None, ["gguf"]), "note": "", "size": 0,
+            "href": f"/add/ollama/{quote(n)}"}
 
 
 def ollama_exact(http: Any, q: str) -> str:

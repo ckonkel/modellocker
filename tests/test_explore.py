@@ -102,6 +102,45 @@ def test_explore_pages_and_add_pins_commit(tmp_path):
     assert "in library" in c.get("/add?q=coder&src=hf").text
 
 
+def test_discover_nav_browse_and_filters(tmp_path):
+    s = Settings(root=tmp_path / "lib", db_path=tmp_path / "d" / "r.sqlite3", runner_name="pc")
+    api = Api()
+    app = create_app(s, start_worker=False, api_factory=lambda: api, download=None,
+                     http_factory=lambda: Http(tiny_gguf() + b"\0" * 100))
+    c = TestClient(app, base_url="http://lib.test")
+
+    # Empty /discover makes no outbound API calls and shows the sidebar link directly under Library
+    empty_resp = c.get("/discover")
+    assert empty_resp.headers.get("cache-control") == "no-cache"
+    empty = empty_resp.text
+    assert api.calls == []
+    assert empty.index('href="/"') < empty.index('href="/discover"') < empty.index('href="/import"')
+    assert '<a href="/discover" class="on" data-keep-state="discover">' in empty
+    assert '<a href="/discovered" class="on">' not in empty
+
+    # /discovered (labelled "Watching") stays distinct from /discover
+    disc = c.get("/discovered").text
+    assert '<a href="/discovered" class="on">' in disc and "<h1>Watching</h1>" in disc
+    assert '<a href="/discover" class="on"' not in disc
+
+    # Browsing trending/popular on Hugging Face and applying sort + GGUF filters
+    browsed = c.get("/discover?src=hf&sort=downloads&browse=1").text
+    assert "Coder-9B-GGUF" in browsed and 'data-sort-col="likes"' in browsed
+    assert 'data-col="likes" data-sort-val="40" class="sub num">40</td>' in browsed
+    assert 'data-col-toggle="updated"' in browsed and 'data-col="updated" data-sort-val="2026-12-01T00:00:00" class="sub num" title="2026-12-01">' in browsed
+    assert "days ago" in browsed or "today" in browsed or "yesterday" in browsed or "months ago" in browsed
+    assert api.calls[-1]["sort"] == "downloads" and "search" not in api.calls[-1]
+
+    filtered = c.get("/discover?q=coder&src=hf&sort=likes&gguf=1").text
+    assert "Coder-9B-GGUF" in filtered
+    assert api.calls[-1]["search"] == "coder" and api.calls[-1]["sort"] == "likes" and api.calls[-1]["filter"] == "gguf"
+
+    # Exploring a repo highlights Discover in the sidebar and links back to Discover
+    repo_page = c.get("/explore/unsloth/Coder-9B-GGUF").text
+    assert '<a href="/discover" class="on" data-keep-state="discover">' in repo_page
+    assert 'href="/discover?src=hf&amp;q=Coder-9B-GGUF"' in repo_page or 'href="/discover?src=hf&q=Coder-9B-GGUF"' in repo_page
+
+
 def test_agent_finds_inspects_and_adds_a_quant(tmp_path):
     from modellocker import agent
     from tests.test_agent import rpc
