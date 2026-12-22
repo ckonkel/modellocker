@@ -1,0 +1,9 @@
+# Build ModelLocker from the local checkout instead of pulling a prebuilt image.
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+services:
+  modellocker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${MODELLOCKER_IMAGE:-modellocker:local}
+    pull_policy: build
