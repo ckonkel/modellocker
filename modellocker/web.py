@@ -573,11 +573,13 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         fleet = [(mc["name"], machinesmod.runner(mc)) for mc in all_mc] if picked is None and len(all_mc) > 1 else None
         target_runner = machinesmod.runner(picked) if picked is not None else runner_for(request)
         fit_label = (machinesmod.gpu_label(picked) if picked is not None
-                     else (f"all {len(all_mc)} registered cards" if fleet else machinesmod.gpu_label(machinesmod.current(conn, request))))
+                     else (f"{len(all_mc)} cards" if fleet else machinesmod.gpu_label(machinesmod.current(conn, request))))
+        fit_note = (f"showing fit across {len(all_mc)} cards" if fleet
+                    else (f"showing fit for {fit_label}" if fit_label else ""))
         filtering = bool(machine and fit_mode != "all")
         return {"src": src, "sort": sort, "gguf": gguf, "browse": browse, "machine": machine, "fit_mode": fit_mode,
-                "fleet": fleet, "target_runner": target_runner, "fit_label": fit_label, "filtering": filtering,
-                "gpu_options": gpu_options}
+                "fleet": fleet, "target_runner": target_runner, "fit_label": fit_label, "fit_note": fit_note,
+                "filtering": filtering, "gpu_options": gpu_options}
 
     def _discover_fetch(dq: dict[str, Any], q: str, *, start_page: int = 1, cursor: str = "",
                         max_hops: int = 1) -> tuple[list[dict], dict[str, str], int, int, bool, str]:
@@ -642,8 +644,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             results, errors, total_before_fit, next_page, has_more, next_cursor = _discover_fetch(dq, q, start_page=1)
         return render(request, "discover.html", q=q, src=dq["src"], sort=dq["sort"], gguf=gguf, browse=browse,
                       machine=dq["machine"], fit_mode=dq["fit_mode"], fit_label=dq["fit_label"],
-                      filtering=dq["filtering"], total_before_fit=total_before_fit, GPU_OPTIONS=dq["gpu_options"],
-                      results=results, errors=errors, SOURCE_LABELS=finder.SOURCES,
+                      fit_note=dq["fit_note"], filtering=dq["filtering"], total_before_fit=total_before_fit,
+                      GPU_OPTIONS=dq["gpu_options"], results=results, errors=errors, SOURCE_LABELS=finder.SOURCES,
                       more_url=_discover_more_url(q, dq) if (q or browse) else "",
                       next_page=next_page, has_more=has_more, next_cursor=next_cursor)
 

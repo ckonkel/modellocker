@@ -12,13 +12,16 @@
 ] %}
 {% set fit_rank = {'gpu': '3', 'offload': '2', 'no': '1'} %}
 {% set fit_text = {'gpu': 'GPU', 'offload': 'With RAM', 'no': 'Too big'} %}
-<div class="results-wrap" data-search-table data-fit-label="{{ fit_label or '' }}" data-filtering="{{ '1' if filtering is defined and filtering else '0' }}" data-total-raw="{{ total_before_fit if total_before_fit is defined else results|length }}">
+{% set _fit_note = fit_note if fit_note is defined else ('showing fit for ' ~ fit_label if fit_label else '') %}
+<div class="results-wrap" data-search-table data-fit-label="{{ fit_label or '' }}" data-fit-note="{{ _fit_note }}" data-filtering="{{ '1' if filtering is defined and filtering else '0' }}" data-total-raw="{{ total_before_fit if total_before_fit is defined else results|length }}">
   <div class="results-bar">
     <span class="sub" data-result-count>
       {% if machine and fit_mode != 'all' and total_before_fit is defined and total_before_fit > results|length %}
         {{ results|length }} of {{ total_before_fit }} result{{ 's' if total_before_fit != 1 }} fit on <b>{{ fit_label }}</b>
+      {% elif machine and fit_mode != 'all' and fit_label %}
+        {{ results|length }} result{{ 's' if results|length != 1 }} fit on <b>{{ fit_label }}</b>
       {% else %}
-        {{ results|length }} result{{ 's' if results|length != 1 }}{% if fit_label %} · fit for {{ fit_label }}{% endif %}
+        {{ results|length }} result{{ 's' if results|length != 1 }}{% if _fit_note %} · {{ _fit_note }}{% endif %}
       {% endif %}
     </span>
     <details class="colpick">

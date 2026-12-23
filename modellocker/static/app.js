@@ -475,6 +475,7 @@ document.querySelectorAll("[data-search-table]").forEach((wrap) => {
   const countEl = wrap.querySelector("[data-result-count]");
   const getRows = () => [...tbody.querySelectorAll("tr.srow-hit")];
   const fitLabel = wrap.dataset.fitLabel || "";
+  const fitNote = wrap.dataset.fitNote || (fitLabel ? "showing fit for " + fitLabel : "");
   const filtering = wrap.dataset.filtering === "1";
   let totalRaw = Number(wrap.dataset.totalRaw || getRows().length);
   const activeCaps = new Set();
@@ -486,13 +487,15 @@ document.querySelectorAll("[data-search-table]").forEach((wrap) => {
     if (activeCaps.size) {
       const names = [...activeCaps].map((s) => capLabels.get(s) || s).join(" + ");
       countEl.textContent = `${shown} of ${total} result${total === 1 ? "" : "s"} with ${names}`;
-    } else if (filtering && totalRaw > total) {
-      countEl.textContent = `${total} of ${totalRaw} result${totalRaw === 1 ? "" : "s"} fit on `;
+    } else if (filtering && fitLabel) {
+      countEl.textContent = totalRaw > total
+        ? `${total} of ${totalRaw} result${totalRaw === 1 ? "" : "s"} fit on `
+        : `${total} result${total === 1 ? "" : "s"} fit on `;
       const b = document.createElement("b");
       b.textContent = fitLabel;
       countEl.appendChild(b);
     } else {
-      countEl.textContent = `${total} result${total === 1 ? "" : "s"}${fitLabel ? " · fit for " + fitLabel : ""}`;
+      countEl.textContent = `${total} result${total === 1 ? "" : "s"}${fitNote ? " · " + fitNote : ""}`;
     }
   };
 
