@@ -6,6 +6,9 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## Unreleased
 
+- **Discover** now lazy-loads additional pages as you scroll (with a **Load more** button fallback) across Hugging
+  Face, ModelScope and Civitai, keeping column visibility, active sorting, GPU card filters and capability filter
+  counts in sync as more results arrive.
 - **Discover** page directly under **Library** in the sidebar for searching Hugging Face, Ollama, ModelScope and
   Civitai, with Hugging Face sort options (Trending, Downloads, Likes, Recent), a GGUF-only filter and a quick
   browse entry for trending models. Renamed **Discovered** in the UI to **Watching** (the `/discovered` URL is

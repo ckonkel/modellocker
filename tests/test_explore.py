@@ -197,6 +197,50 @@ def test_discover_gpu_dropdown_fit_filter_and_capabilities(tmp_path):
     assert "cap-tag cap-vision" in all_page and "Too big" in all_page
 
 
+def test_discover_lazy_loading_pagination(tmp_path):
+    s = Settings(root=tmp_path / "lib", db_path=tmp_path / "d" / "r.sqlite3", runner_name="pc",
+                 runner_vram_gb=12, runner_ram_gb=64)
+
+    class ManyModelsApi(Api):
+        def list_models(self, **kw):
+            self.calls.append(kw)
+            lim = int(kw.get("limit") or 50)
+            items = [
+                SimpleNamespace(id=f"org/Model-{i:02d}-GGUF", downloads=5000 - i * 10, likes=100 - i,
+                                pipeline_tag="text-generation", last_modified="2026-12-20T12:00:00+00:00",
+                                gated=False, tags=["gguf"], gguf={"total": 4_000_000_000})
+                for i in range(45)
+            ]
+            return items[:lim]
+
+    app = create_app(s, start_worker=False, api_factory=ManyModelsApi, download=None,
+                     http_factory=lambda: Http(tiny_gguf() + b"\0" * 100))
+    c = TestClient(app, base_url="http://lib.test")
+
+    # Page 1 returns 20 models and exposes the lazy-load footer pointing at /discover/more
+    page1 = c.get("/discover?src=hf&browse=1").text
+    assert "Model-00-GGUF" in page1 and "Model-19-GGUF" in page1 and "Model-20-GGUF" not in page1
+    assert 'data-load-more' in page1 and 'data-more-url="/discover/more?src=hf&amp;browse=1"' in page1
+    assert 'data-next-page="2"' in page1 and 'data-result-key="hf:org/Model-00-GGUF"' in page1
+
+    # Page 2 fetches the next 20 models and keeps has_more=True
+    r2 = c.get("/discover/more?src=hf&browse=1&page=2")
+    assert r2.status_code == 200 and r2.headers.get("cache-control") == "no-cache"
+    d2 = r2.json()
+    assert d2["count"] == 20 and d2["raw_count"] == 20 and d2["has_more"] is True and d2["next_page"] == 3
+    assert "Model-20-GGUF" in d2["html"] and "Model-39-GGUF" in d2["html"] and "Model-00-GGUF" not in d2["html"]
+
+    # Page 3 returns the final 5 models and signals has_more=False
+    d3 = c.get("/discover/more?src=hf&browse=1&page=3").json()
+    assert d3["count"] == 5 and d3["raw_count"] == 5 and d3["has_more"] is False
+    assert "Model-40-GGUF" in d3["html"] and "Model-44-GGUF" in d3["html"]
+
+    # Empty/out-of-bounds /discover/more calls return empty cleanly without hitting upstream
+    assert c.get("/discover/more").json()["has_more"] is False
+    assert c.get("/discover/more?src=hf&browse=1&page=1").json()["has_more"] is False
+    assert c.get("/discover/more?src=hf&browse=1&page=99").json()["has_more"] is False
+
+
 def test_agent_finds_inspects_and_adds_a_quant(tmp_path):
     from modellocker import agent
     from tests.test_agent import rpc

@@ -80,6 +80,57 @@ def test_search_every_source(tmp_path):
     assert dr2.status_code == 303 and dr2.headers["location"] == "/add?source=civitai.com/models/11"
 
 
+def test_finder_source_pagination(tmp_path):
+    seen_ms_pages = []
+    seen_civ_urls = []
+
+    def paged_handler(req: httpx.Request) -> httpx.Response:
+        u = str(req.url)
+        if "civitai.com/api" in u:
+            seen_civ_urls.append(u)
+            if "cursor=cur2" in u:
+                return httpx.Response(200, json={"items": [
+                    {"id": 22, "name": "Page Two XL", "type": "Checkpoint", "nsfw": False,
+                     "creator": {"username": "maker"}, "stats": {"downloadCount": 100},
+                     "modelVersions": [{"baseModel": "SDXL", "files": [{"sizeKB": 1024}]}]}],
+                    "metadata": {}})
+            return httpx.Response(200, json={"items": CIVITAI["items"], "metadata": {"nextCursor": "cur2"}})
+        if "modelscope.cn" in u:
+            body = json.loads(req.content)
+            seen_ms_pages.append(body["PageNumber"])
+            if body["PageNumber"] == 1:
+                models = [{"Path": "Qwen", "Name": f"Model-{i}-GGUF", "Downloads": 100 - i,
+                           "Tasks": [{"Name": "text-generation"}]} for i in range(20)]
+            else:
+                models = [{"Path": "Qwen", "Name": "Model-20-GGUF", "Downloads": 5,
+                           "Tasks": [{"Name": "text-generation"}]}]
+            return httpx.Response(200, json={"Data": {"Model": {"Models": models}}})
+        if u.startswith("https://ollama.com/search"):
+            return httpx.Response(200, text=OLLAMA_SEARCH)
+        return httpx.Response(404)
+
+    s = Settings(root=tmp_path / "lib", db_path=tmp_path / "r.sqlite3", runner_name="pc")
+    app = create_app(s, start_worker=False, api_factory=lambda: None, download=None,
+                     http_factory=lambda: httpx.Client(transport=httpx.MockTransport(paged_handler)))
+    c = TestClient(app, base_url="http://lib.test")
+
+    # Civitai cursor propagation across /discover and /discover/more
+    civ1 = c.get("/discover?q=xl&src=civitai").text
+    assert "Sharp XL" in civ1 and 'data-cursor="cur2"' in civ1
+    civ2 = c.get("/discover/more?q=xl&src=civitai&page=2&cursor=cur2").json()
+    assert "Page Two XL" in civ2["html"] and civ2["has_more"] is False and any("cursor=cur2" in u for u in seen_civ_urls)
+
+    # ModelScope PageNumber pagination across /discover and /discover/more
+    ms1 = c.get("/discover?q=qwen&src=modelscope").text
+    assert "Model-0-GGUF" in ms1 and 'data-load-more' in ms1
+    ms2 = c.get("/discover/more?q=qwen&src=modelscope&page=2").json()
+    assert "Model-20-GGUF" in ms2["html"] and ms2["has_more"] is False and seen_ms_pages == [1, 2]
+
+    # Ollama is single-page: page > 1 returns empty without fetching
+    http = httpx.Client(transport=httpx.MockTransport(paged_handler))
+    assert finder.ollama(http, "qwen3", page=2) == []
+
+
 def test_ollama_falls_back_to_the_registry(tmp_path):
     def down(req: httpx.Request) -> httpx.Response:
         if req.url.host == "ollama.com":

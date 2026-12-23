@@ -12,7 +12,7 @@
 ] %}
 {% set fit_rank = {'gpu': '3', 'offload': '2', 'no': '1'} %}
 {% set fit_text = {'gpu': 'GPU', 'offload': 'With RAM', 'no': 'Too big'} %}
-<div class="results-wrap" data-search-table>
+<div class="results-wrap" data-search-table data-fit-label="{{ fit_label or '' }}" data-filtering="{{ '1' if filtering is defined and filtering else '0' }}" data-total-raw="{{ total_before_fit if total_before_fit is defined else results|length }}">
   <div class="results-bar">
     <span class="sub" data-result-count>
       {% if machine and fit_mode != 'all' and total_before_fit is defined and total_before_fit > results|length %}
@@ -51,22 +51,14 @@
         </tr>
       </thead>
       <tbody>
-        {% for r in results %}{% set k = kind_of(r.category) %}{% set dest = ('/model/' ~ r.in_library) if r.in_library else (r.href ~ ('&category=' ~ r.category|urlencode if r.href.startswith('/add?') else '')) %}{% set caps = r.capabilities or [] %}
-        <tr class="srow-hit" data-caps="{{ caps|map(attribute=0)|join(',') }}" style="--k: {{ k.color }}">
-          <td data-col="source" data-sort-val="{{ SOURCE_LABELS[r.source]|lower }}" class="src src-{{ r.source }}">{{ SOURCE_LABELS[r.source] }}</td>
-          <td data-col="model" data-sort-val="{{ ((r.org ~ '/' if r.org else '') ~ r.title)|lower }}" class="hname"><a class="row-link" href="{{ dest }}">{% if r.org %}<span class="org">{{ r.org }}/</span>{% endif %}{{ r.title }}</a></td>
-          <td data-col="kind" data-sort-val="{{ (k.label ~ (' ' ~ k.sub if k.sub else ''))|lower }}"><span class="kind">{{ icon(k.icon) }}{{ k.label }}{% if k.sub %} · {{ k.sub }}{% endif %}</span></td>
-          <td data-col="capabilities" data-sort-val="{{ caps|map(attribute=0)|join(',') }}">{% if caps %}<div class="cap-cluster">{% for slug, label in caps %}<span class="cap-tag cap-{{ slug }}" data-cap="{{ slug }}" data-cap-label="{{ label }}" title="Filter by {{ label }}"><i class="cap-dot" aria-hidden="true"></i>{{ label }}</span>{% endfor %}</div>{% endif %}</td>
-          <td data-col="fits" data-sort-val="{{ r.fit_rank if r.fit_rank is defined else fit_rank.get(r.fit, '') }}" class="num">{% if r.fit in fit_text %}<span class="pill fit-badge fit-{{ r.fit }}"{% if r.fit_tip %} title="{{ r.fit_tip }}"{% endif %}>{{ r.fit_text or fit_text[r.fit] }}</span>{% endif %}</td>
-          <td data-col="details" data-sort-val="{{ (r.note or '')|lower }}" class="sub" hidden>{{ r.note }}</td>
-          <td data-col="likes" data-sort-val="{{ r.likes or '' }}" class="sub num">{% if r.likes %}{{ '{:,}'.format(r.likes) }}{% endif %}</td>
-          <td data-col="downloads" data-sort-val="{{ r.downloads or '' }}" class="sub num">{% if r.downloads %}{{ '{:,}'.format(r.downloads) }} ↓{% endif %}</td>
-          <td data-col="updated" data-sort-val="{{ r.updated or '' }}" class="sub num"{% if r.updated %} title="{{ r.updated[:10] }}"{% endif %}>{{ ago(r.updated) }}</td>
-          <td data-col="size" data-sort-val="{{ r.size or '' }}" class="sub num" hidden>{% if r.size %}{{ '~' if r.size_estimated }}{{ r.size|human }}{% endif %}</td>
-          <td data-col="action" class="go">{% if r.in_library %}<span class="pill ok">in library</span>{% else %}{{ 'Pick files' if r.source in ('hf', 'ollama') else 'Add' }} <span class="arr" aria-hidden="true">→</span>{% endif %}</td>
-        </tr>
-        {% endfor %}
+        {% include "_search_rows.html" %}
       </tbody>
     </table>
   </div>
+  {% if has_more is defined and has_more and more_url %}
+  <div class="load-more" data-load-more data-more-url="{{ more_url }}" data-next-page="{{ next_page }}" data-cursor="{{ next_cursor or '' }}">
+    <button type="button" class="btn ghost" data-load-more-btn>Load more</button>
+    <span class="sub" data-load-more-status aria-live="polite"></span>
+  </div>
+  {% endif %}
 </div>

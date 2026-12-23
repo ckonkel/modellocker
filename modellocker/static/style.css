@@ -1163,3 +1163,7 @@ details.fold > summary h2::before { content: ""; width: .45rem; height: .45rem; 
   border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: .25rem; }
 details.fold[open] > summary h2::before { transform: rotate(45deg); }
 details.fold > summary:hover h2 { color: var(--accent); }
+
+/* Lazy-loading footer under Discover results */
+.load-more { display: flex; align-items: center; justify-content: center; gap: .75rem; padding: 1.1rem 0 1.4rem; }
+.load-more .sub { display: inline-flex; align-items: center; gap: .4rem; font-size: .86rem; }

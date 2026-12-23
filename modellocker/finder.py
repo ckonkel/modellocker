@@ -39,13 +39,21 @@ def looks_like_source(text: str) -> bool:
             or re.fullmatch(r"[\w.-]+/[\w.-]+", t) is not None)
 
 
-def civitai(http: Any, q: str, limit: int = 20, token: str | None = None) -> list[dict]:
+def civitai_page(http: Any, q: str, limit: int = 20, *, page: int = 1, cursor: str = "",
+                 token: str | None = None) -> tuple[list[dict], str]:
     params = f"query={quote(q)}&limit={limit}&nsfw=false&sort=Most%20Downloaded"
+    if cursor:
+        params += f"&cursor={quote(cursor)}"
+    elif page > 1:
+        params += f"&page={page}"
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     r = http.get(f"https://civitai.com/api/v1/models?{params}", headers=headers, timeout=20, follow_redirects=True)
     r.raise_for_status()
+    data = r.json()
+    meta = data.get("metadata") or {}
+    next_cursor = str(meta.get("nextCursor") or "")
     out = []
-    for item in r.json().get("items", []):
+    for item in data.get("items", []):
         if item.get("nsfw") or item.get("poi"):
             continue
         versions = item.get("modelVersions") or [{}]
@@ -62,11 +70,18 @@ def civitai(http: Any, q: str, limit: int = 20, token: str | None = None) -> lis
                     "category": cat, "capabilities": extract_capabilities(item.get("name") or "", cat),
                     "note": " · ".join(x for x in (item.get("type", ""), versions[0].get("baseModel", "")) if x),
                     "size": size, "size_estimated": False, "href": f"/add?source={quote(f'civitai.com/models/{mid}')}"})
-    return out
+    return out, next_cursor
 
 
-def modelscope(http: Any, q: str, limit: int = 20) -> list[dict]:
-    body = {"PageSize": limit, "PageNumber": 1, "SortBy": "Default", "Target": "", "SingleCriterion": [], "Name": q}
+def civitai(http: Any, q: str, limit: int = 20, token: str | None = None, *, page: int = 1,
+            cursor: str = "") -> list[dict]:
+    items, _ = civitai_page(http, q, limit=limit, page=page, cursor=cursor, token=token)
+    return items
+
+
+def modelscope(http: Any, q: str, limit: int = 20, *, page: int = 1) -> list[dict]:
+    body = {"PageSize": limit, "PageNumber": max(1, int(page)), "SortBy": "Default", "Target": "",
+            "SingleCriterion": [], "Name": q}
     r = http.put("https://www.modelscope.cn/api/v1/dolphin/models", json=body, timeout=20, follow_redirects=True)
     r.raise_for_status()
     out = []
@@ -104,9 +119,11 @@ def ollama_exact(http: Any, q: str) -> str:
     return name if r.status_code == 200 else ""
 
 
-def ollama(http: Any, q: str, limit: int = 20) -> list[dict]:
+def ollama(http: Any, q: str, limit: int = 20, *, page: int = 1) -> list[dict]:
     """ollama.com has no search API, so this reads its search page. If that fails or misses an exact name, the
     registry is asked directly."""
+    if page > 1:
+        return []
     names: list[str] = []
     page_error: Exception | None = None
     try:
@@ -180,19 +197,31 @@ def _relevance(q: str, r: dict) -> int:
     return 0 if words and hits == len(words) else (1 if hits else 2)
 
 
+MAX_PAGE = 25
+
+
 def search_all(q: str, sources: list[str], hf: Callable[[], list[dict]], http: Any,
-               civitai_token: str | None = None) -> tuple[list[dict], dict[str, str]]:
+               civitai_token: str | None = None, *, page: int = 1, limit: int = 20,
+               civitai_cursor: str = "", meta: dict[str, Any] | None = None) -> tuple[list[dict], dict[str, str]]:
     """Results from every source asked for, and {source: error} for the ones that failed."""
+    page = max(1, int(page))
+    next_cursor = ""
+    ms_has_more = False
     jobs: dict[str, Callable[[], list[dict]]] = {}
     if "hf" in sources:
         jobs["hf"] = hf
     if http is not None:
-        if "ollama" in sources:
-            jobs["ollama"] = lambda: ollama(http, q)
+        if "ollama" in sources and page == 1:
+            jobs["ollama"] = lambda: ollama(http, q, limit=limit, page=page)
         if "modelscope" in sources:
-            jobs["modelscope"] = lambda: modelscope(http, q)
-        if "civitai" in sources:             # last: its matches are mostly image add-ons
-            jobs["civitai"] = lambda: civitai(http, q, token=civitai_token)
+            jobs["modelscope"] = lambda: modelscope(http, q, limit=limit, page=page)
+        if "civitai" in sources and (page == 1 or civitai_cursor):             # last: its matches are mostly image add-ons
+            def _civ() -> list[dict]:
+                nonlocal next_cursor
+                items, next_cursor = civitai_page(http, q, limit=limit, page=page, cursor=civitai_cursor,
+                                                  token=civitai_token)
+                return items
+            jobs["civitai"] = _civ
     results: dict[str, list[dict]] = {}
     errors: dict[str, str] = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -202,6 +231,11 @@ def search_all(q: str, sources: list[str], hf: Callable[[], list[dict]], http: A
                 results[s] = fut.result(timeout=30)
             except Exception as exc:  # noqa: BLE001 - shown next to the results
                 errors[s] = f"{exc.__class__.__name__}: {exc}"[:160]
+    if "modelscope" in results and len(results["modelscope"]) >= limit:
+        ms_has_more = True
+    if meta is not None:
+        meta["civitai_cursor"] = next_cursor
+        meta["ms_has_more"] = ms_has_more
     # interleave so one source doesn't bury the others
     merged, i = [], 0
     while any(i < len(v) for v in results.values()):

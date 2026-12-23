@@ -493,12 +493,23 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return resp
 
     def _search_sources(q: str, src: str, *, sort: str = "trending", gguf_only: bool = False,
-                        limit: int = 20, runner: fitmod.Runner | None = None,
-                        fleet: list[tuple[str, fitmod.Runner]] | None = None) -> tuple[list[dict], dict[str, str]]:
+                        limit: int = 20, page: int = 1, civitai_cursor: str = "",
+                        runner: fitmod.Runner | None = None,
+                        fleet: list[tuple[str, fitmod.Runner]] | None = None,
+                        meta: dict[str, Any] | None = None) -> tuple[list[dict], dict[str, str]]:
+        page = max(1, int(page or 1))
+        hf_has_more = False
+
         def hf() -> list[dict]:
+            nonlocal hf_has_more
+            offset = (page - 1) * limit
+            hits = exploremod.search(conn, api_factory(), q, sort, gguf_only, limit=limit + 1, offset=offset,
+                                     token=settings.hf_token)
+            if len(hits) > limit:
+                hf_has_more = True
+                hits = hits[:limit]
             out = []
-            for h in exploremod.search(conn, api_factory(), q, sort, gguf_only, limit=limit,
-                                       token=settings.hf_token):
+            for h in hits:
                 note = " · ".join(x for x in ("GGUF" if h.gguf else "", "gated" if h.gated else "") if x)
                 out.append({"source": "hf", "id": h.id, "title": h.id.split("/", 1)[1], "org": h.id.split("/", 1)[0],
                             "downloads": h.downloads, "likes": h.likes, "updated": h.modified,
@@ -506,8 +517,14 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                             "capabilities": h.capabilities, "note": note,
                             "href": f"/explore/{h.id}", "in_library": h.in_library})
             return out
+        search_meta: dict[str, Any] = {}
         results, errors = finder.search_all(q, list(finder.ALL_SOURCES) if src == "all" else [src], hf,
-                                            http_factory(), settings.civitai_token)
+                                            http_factory(), settings.civitai_token, page=page, limit=limit,
+                                            civitai_cursor=civitai_cursor, meta=search_meta)
+        if meta is not None:
+            meta["civitai_cursor"] = search_meta.get("civitai_cursor", "")
+            meta["has_more"] = (page < finder.MAX_PAGE) and (
+                hf_has_more or bool(search_meta.get("ms_has_more")) or bool(meta["civitai_cursor"]))
         lvl_word = {"gpu": "GPU", "offload": "With RAM", "no": "Too big"}
         if fleet and len(fleet) > 1:
             n_cards = len(fleet)
@@ -542,18 +559,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                     r["fit"], r["fit_text"], r["fit_rank"], r["fit_tip"] = "unknown", "", "", ""
         return results, errors
 
-    @app.get("/discover", response_class=HTMLResponse)
-    def discover_page(request: Request, q: str = "", src: str = "all", sort: str = "trending",
-                      gguf: bool = False, browse: bool = False, machine: str = "", fit: str = ""):
-        q = q.strip()
-        if q and finder.looks_like_source(q):
-            try:
-                s = sources.parse(q)
-            except ValueError:
-                s = None
-            if s is not None and s.source == "hf" and s.revision in ("", "main"):
-                return back(f"/explore/{quote(s.repo_id)}")
-            return back(f"/add?source={quote(q)}")
+    def _discover_query(request: Request, q: str, src: str, sort: str, gguf: bool, browse: bool,
+                        machine: str, fit: str) -> dict[str, Any]:
         src = src if src in finder.SOURCES else "all"
         sort = sort if sort in exploremod.SORTS else "trending"
         if browse and not q:
@@ -568,17 +575,94 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         fit_label = (machinesmod.gpu_label(picked) if picked is not None
                      else (f"all {len(all_mc)} registered cards" if fleet else machinesmod.gpu_label(machinesmod.current(conn, request))))
         filtering = bool(machine and fit_mode != "all")
-        results, errors, total_before_fit = [], {}, 0
+        return {"src": src, "sort": sort, "gguf": gguf, "browse": browse, "machine": machine, "fit_mode": fit_mode,
+                "fleet": fleet, "target_runner": target_runner, "fit_label": fit_label, "filtering": filtering,
+                "gpu_options": gpu_options}
+
+    def _discover_fetch(dq: dict[str, Any], q: str, *, start_page: int = 1, cursor: str = "",
+                        max_hops: int = 1) -> tuple[list[dict], dict[str, str], int, int, bool, str]:
+        filtering = dq["filtering"]
+        allow = ("gpu",) if dq["fit_mode"] == "gpu" else ("gpu", "offload")
+        limit = 60 if filtering else 20
+        page = max(1, int(start_page))
+        results: list[dict] = []
+        errors: dict[str, str] = {}
+        raw_total = 0
+        has_more = False
+        next_cursor = cursor
+        hops = 0
+        while hops < max_hops and page <= finder.MAX_PAGE:
+            hops += 1
+            meta: dict[str, Any] = {}
+            batch, errs = _search_sources(q, dq["src"], sort=dq["sort"], gguf_only=dq["gguf"], limit=limit,
+                                          page=page, civitai_cursor=next_cursor, runner=dq["target_runner"],
+                                          fleet=dq["fleet"], meta=meta)
+            errors.update(errs)
+            raw_total += len(batch)
+            matched = [r for r in batch if r.get("fit") in allow] if filtering else batch
+            results.extend(matched)
+            has_more = bool(meta.get("has_more"))
+            next_cursor = meta.get("civitai_cursor", "")
+            page += 1
+            if results or not filtering or not has_more:
+                break
+        return results, errors, raw_total, page, has_more, next_cursor
+
+    def _discover_more_url(q: str, dq: dict[str, Any]) -> str:
+        params: dict[str, str] = {"src": dq["src"]}
+        if q:
+            params["q"] = q
+        if dq["sort"] != "trending":
+            params["sort"] = dq["sort"]
+        if dq["gguf"]:
+            params["gguf"] = "1"
+        if dq["browse"] and not q:
+            params["browse"] = "1"
+        if dq["machine"]:
+            params["machine"] = dq["machine"]
+            if dq["fit_mode"] != "gpu":
+                params["fit"] = dq["fit_mode"]
+        return "/discover/more?" + urlencode(params)
+
+    @app.get("/discover", response_class=HTMLResponse)
+    def discover_page(request: Request, q: str = "", src: str = "all", sort: str = "trending",
+                      gguf: bool = False, browse: bool = False, machine: str = "", fit: str = ""):
+        q = q.strip()
+        if q and finder.looks_like_source(q):
+            try:
+                s = sources.parse(q)
+            except ValueError:
+                s = None
+            if s is not None and s.source == "hf" and s.revision in ("", "main"):
+                return back(f"/explore/{quote(s.repo_id)}")
+            return back(f"/add?source={quote(q)}")
+        dq = _discover_query(request, q, src, sort, gguf, browse, machine, fit)
+        results, errors, total_before_fit, next_page, has_more, next_cursor = [], {}, 0, 2, False, ""
         if q or browse:
-            results, errors = _search_sources(q, src, sort=sort, gguf_only=gguf,
-                                              limit=60 if filtering else 20, runner=target_runner, fleet=fleet)
-            total_before_fit = len(results)
-            if filtering:
-                allow = ("gpu",) if fit_mode == "gpu" else ("gpu", "offload")
-                results = [r for r in results if r.get("fit") in allow]
-        return render(request, "discover.html", q=q, src=src, sort=sort, gguf=gguf, browse=browse,
-                      machine=machine, fit_mode=fit_mode, fit_label=fit_label, total_before_fit=total_before_fit,
-                      GPU_OPTIONS=gpu_options, results=results, errors=errors, SOURCE_LABELS=finder.SOURCES)
+            results, errors, total_before_fit, next_page, has_more, next_cursor = _discover_fetch(dq, q, start_page=1)
+        return render(request, "discover.html", q=q, src=dq["src"], sort=dq["sort"], gguf=gguf, browse=browse,
+                      machine=dq["machine"], fit_mode=dq["fit_mode"], fit_label=dq["fit_label"],
+                      filtering=dq["filtering"], total_before_fit=total_before_fit, GPU_OPTIONS=dq["gpu_options"],
+                      results=results, errors=errors, SOURCE_LABELS=finder.SOURCES,
+                      more_url=_discover_more_url(q, dq) if (q or browse) else "",
+                      next_page=next_page, has_more=has_more, next_cursor=next_cursor)
+
+    @app.get("/discover/more")
+    def discover_more(request: Request, q: str = "", src: str = "all", sort: str = "trending",
+                      gguf: bool = False, browse: bool = False, machine: str = "", fit: str = "",
+                      page: int = 2, cursor: str = ""):
+        q = q.strip()
+        if not (q or browse) or page < 2 or page > finder.MAX_PAGE:
+            return JSONResponse({"html": "", "count": 0, "raw_count": 0, "next_page": page, "has_more": False,
+                                 "cursor": "", "errors": {}}, headers={"Cache-Control": "no-cache"})
+        dq = _discover_query(request, q, src, sort, gguf, browse, machine, fit)
+        results, errors, raw_count, next_page, has_more, next_cursor = _discover_fetch(
+            dq, q, start_page=page, cursor=cursor, max_hops=3 if dq["filtering"] else 1)
+        html = templates.get_template("_search_rows.html").render(
+            request=request, results=results, SOURCE_LABELS=finder.SOURCES)
+        return JSONResponse({"html": html, "count": len(results), "raw_count": raw_count, "next_page": next_page,
+                             "has_more": has_more, "cursor": next_cursor, "errors": errors},
+                            headers={"Cache-Control": "no-cache"})
 
     @app.get("/add", response_class=HTMLResponse)
     def add_form(request: Request, error: str = "", q: str = "", src: str = "all", source: str = "", category: str = ""):

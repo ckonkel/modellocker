@@ -473,83 +473,184 @@ document.querySelectorAll("[data-search-table]").forEach((wrap) => {
   // Clickable capability filter pills (above the table and inside each row's Capabilities cell).
   const capBar = wrap.querySelector("[data-cap-filters]");
   const countEl = wrap.querySelector("[data-result-count]");
-  const origCountHtml = countEl ? countEl.innerHTML : "";
-  const allRows = [...tbody.querySelectorAll("tr.srow-hit")];
-  const capCounts = new Map(), capLabels = new Map();
-  allRows.forEach((row) => {
-    row.querySelectorAll(".cap-tag[data-cap]").forEach((t) => {
-      const s = t.dataset.cap;
-      capCounts.set(s, (capCounts.get(s) || 0) + 1);
-      if (!capLabels.has(s)) capLabels.set(s, t.dataset.capLabel || s);
+  const getRows = () => [...tbody.querySelectorAll("tr.srow-hit")];
+  const fitLabel = wrap.dataset.fitLabel || "";
+  const filtering = wrap.dataset.filtering === "1";
+  let totalRaw = Number(wrap.dataset.totalRaw || getRows().length);
+  const activeCaps = new Set();
+  const capLabels = new Map();
+  let pillBtns = [], clearBtn = null;
+
+  const updateCount = (shown, total) => {
+    if (!countEl) return;
+    if (activeCaps.size) {
+      const names = [...activeCaps].map((s) => capLabels.get(s) || s).join(" + ");
+      countEl.textContent = `${shown} of ${total} result${total === 1 ? "" : "s"} with ${names}`;
+    } else if (filtering && totalRaw > total) {
+      countEl.textContent = `${total} of ${totalRaw} result${totalRaw === 1 ? "" : "s"} fit on `;
+      const b = document.createElement("b");
+      b.textContent = fitLabel;
+      countEl.appendChild(b);
+    } else {
+      countEl.textContent = `${total} result${total === 1 ? "" : "s"}${fitLabel ? " · fit for " + fitLabel : ""}`;
+    }
+  };
+
+  const applyCapFilter = () => {
+    const rows = getRows();
+    let shown = 0;
+    rows.forEach((row) => {
+      const have = (row.dataset.caps || "").split(",").filter(Boolean);
+      const ok = [...activeCaps].every((c) => have.includes(c));
+      row.hidden = !ok;
+      if (ok) shown++;
     });
-  });
-  if (capBar && capCounts.size) {
-    const activeCaps = new Set();
+    pillBtns.forEach((b) => {
+      const on = activeCaps.has(b.dataset.capFilter);
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    wrap.querySelectorAll("tbody .cap-tag[data-cap]").forEach((t) => {
+      t.classList.toggle("on", activeCaps.has(t.dataset.cap));
+    });
+    if (clearBtn) clearBtn.hidden = activeCaps.size === 0;
+    updateCount(shown, rows.length);
+  };
+
+  const toggleCap = (slug) => {
+    if (activeCaps.has(slug)) activeCaps.delete(slug); else activeCaps.add(slug);
+    applyCapFilter();
+  };
+
+  const syncCapBar = () => {
+    if (!capBar) return;
+    const capCounts = new Map();
+    getRows().forEach((row) => {
+      row.querySelectorAll(".cap-tag[data-cap]").forEach((t) => {
+        const s = t.dataset.cap;
+        capCounts.set(s, (capCounts.get(s) || 0) + 1);
+        if (!capLabels.has(s)) capLabels.set(s, t.dataset.capLabel || s);
+      });
+    });
+    if (!capCounts.size) { capBar.hidden = true; return; }
     const slugs = [...capCounts.keys()].sort((a, b) => {
       const ia = capOrder.indexOf(a), ib = capOrder.indexOf(b);
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     });
+    capBar.innerHTML = "";
     const lbl = document.createElement("span");
     lbl.className = "cap-filters-lbl";
     lbl.textContent = "Capabilities:";
     capBar.appendChild(lbl);
-    const pillBtns = slugs.map((slug) => {
+    pillBtns = slugs.map((slug) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = `cap-tag cap-${slug}`;
       b.dataset.capFilter = slug;
       b.setAttribute("aria-pressed", "false");
       b.innerHTML = `<i class="cap-dot" aria-hidden="true"></i>${capLabels.get(slug)} <span class="cap-n">${capCounts.get(slug)}</span>`;
+      b.addEventListener("click", () => toggleCap(slug));
       capBar.appendChild(b);
       return b;
     });
-    const clearBtn = document.createElement("button");
+    clearBtn = document.createElement("button");
     clearBtn.type = "button";
     clearBtn.className = "cap-clear";
     clearBtn.textContent = "Clear";
     clearBtn.hidden = true;
+    clearBtn.addEventListener("click", () => { activeCaps.clear(); applyCapFilter(); });
     capBar.appendChild(clearBtn);
     capBar.hidden = false;
+    applyCapFilter();
+  };
 
-    const applyCapFilter = () => {
-      let shown = 0;
-      allRows.forEach((row) => {
-        const have = (row.dataset.caps || "").split(",").filter(Boolean);
-        const ok = [...activeCaps].every((c) => have.includes(c));
-        row.hidden = !ok;
-        if (ok) shown++;
-      });
-      pillBtns.forEach((b) => {
-        const on = activeCaps.has(b.dataset.capFilter);
-        b.classList.toggle("on", on);
-        b.setAttribute("aria-pressed", String(on));
-      });
-      wrap.querySelectorAll("tbody .cap-tag[data-cap]").forEach((t) => {
-        t.classList.toggle("on", activeCaps.has(t.dataset.cap));
-      });
-      clearBtn.hidden = activeCaps.size === 0;
-      if (countEl) {
-        if (activeCaps.size) {
-          const names = [...activeCaps].map((s) => capLabels.get(s)).join(" + ");
-          countEl.textContent = `${shown} of ${allRows.length} result${allRows.length === 1 ? "" : "s"} with ${names}`;
+  syncCapBar();
+  tbody.addEventListener("click", (e) => {
+    const tag = e.target.closest(".cap-tag[data-cap]");
+    if (!tag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    toggleCap(tag.dataset.cap);
+  });
+
+  // Lazy-loading pagination on Discover: auto-loads as you scroll near the bottom, with a manual Load more button.
+  const moreBox = wrap.querySelector("[data-load-more]");
+  if (moreBox) {
+    const moreBtn = moreBox.querySelector("[data-load-more-btn]");
+    const moreStatus = moreBox.querySelector("[data-load-more-status]");
+    const moreUrl = moreBox.dataset.moreUrl || "";
+    const seen = new Set(getRows().map((r) => r.dataset.resultKey).filter(Boolean));
+    let nextPage = parseInt(moreBox.dataset.nextPage || "2", 10);
+    let cursor = moreBox.dataset.cursor || "";
+    let hasMore = true, loading = false, observer = null, autoChain = 0;
+
+    const loadMore = async (fromObserver = false) => {
+      if (loading || !hasMore || !moreUrl) return;
+      if (fromObserver && autoChain >= 3) return;
+      loading = true;
+      autoChain = fromObserver ? autoChain + 1 : 0;
+      if (moreBtn) { moreBtn.disabled = true; moreBtn.textContent = "Loading…"; }
+      if (moreStatus) moreStatus.innerHTML = '<span class="spin" aria-hidden="true"></span> Loading more models…';
+      try {
+        const sep = moreUrl.includes("?") ? "&" : "?";
+        const url = `${moreUrl}${sep}page=${encodeURIComponent(nextPage)}` +
+          (cursor ? `&cursor=${encodeURIComponent(cursor)}` : "");
+        const resp = await fetch(url, { headers: { Accept: "application/json" } });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        const tmp = document.createElement("table");
+        tmp.innerHTML = `<tbody>${data.html || ""}</tbody>`;
+        let added = 0;
+        [...tmp.querySelectorAll("tr.srow-hit")].forEach((row) => {
+          const key = row.dataset.resultKey || "";
+          if (key && seen.has(key)) return;
+          if (key) seen.add(key);
+          tbody.appendChild(row);
+          added++;
+        });
+        totalRaw += Number(data.raw_count || 0);
+        nextPage = Number(data.next_page || (nextPage + 1));
+        cursor = data.cursor || "";
+        hasMore = Boolean(data.has_more);
+        apply(state);
+        if (sortCol) applySort(sortCol, sortDir);
+        syncCapBar();
+        if (!capBar || capBar.hidden) updateCount(getRows().length, getRows().length);
+        const errList = data.errors ? Object.values(data.errors) : [];
+        if (!hasMore) {
+          if (observer) observer.disconnect();
+          if (moreBtn) moreBtn.hidden = true;
+          if (moreStatus) moreStatus.textContent = errList.length ? "Reached the end (a source didn't answer)." : "All results loaded.";
         } else {
-          countEl.innerHTML = origCountHtml;
+          if (moreBtn) { moreBtn.disabled = false; moreBtn.textContent = "Load more"; }
+          if (moreStatus) moreStatus.textContent = errList.length ? "Some sources didn't answer." : "";
+          if (added === 0 && !Number(data.raw_count || 0)) {
+            hasMore = false;
+            if (observer) observer.disconnect();
+            if (moreBtn) moreBtn.hidden = true;
+            if (moreStatus) moreStatus.textContent = "All results loaded.";
+          } else if (observer && added > 0 && autoChain < 3) {
+            observer.unobserve(moreBox);
+            observer.observe(moreBox);
+          }
         }
+      } catch (_) {
+        if (observer) observer.disconnect();
+        if (moreBtn) { moreBtn.disabled = false; moreBtn.textContent = "Try again"; }
+        if (moreStatus) moreStatus.textContent = "Couldn't load more models.";
+      } finally {
+        loading = false;
       }
     };
-    const toggleCap = (slug) => {
-      if (activeCaps.has(slug)) activeCaps.delete(slug); else activeCaps.add(slug);
-      applyCapFilter();
-    };
-    pillBtns.forEach((b) => b.addEventListener("click", () => toggleCap(b.dataset.capFilter)));
-    clearBtn.addEventListener("click", () => { activeCaps.clear(); applyCapFilter(); });
-    tbody.addEventListener("click", (e) => {
-      const tag = e.target.closest(".cap-tag[data-cap]");
-      if (!tag) return;
-      e.preventDefault();
-      e.stopPropagation();
-      toggleCap(tag.dataset.cap);
-    });
+
+    if (moreBtn) moreBtn.addEventListener("click", () => loadMore(false));
+    if ("IntersectionObserver" in window) {
+      addEventListener("scroll", () => { autoChain = 0; }, { passive: true });
+      observer = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) loadMore(true);
+      }, { rootMargin: "320px 0px" });
+      observer.observe(moreBox);
+    }
   }
 });
 

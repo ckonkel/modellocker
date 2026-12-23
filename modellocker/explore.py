@@ -2,6 +2,7 @@
 the runner, peek inside a GGUF (architecture, parameters, context) before downloading anything."""
 from __future__ import annotations
 
+import itertools
 import json
 import re
 from dataclasses import dataclass
@@ -279,15 +280,18 @@ class Hit:
 
 
 def search(conn, api: Any, q: str = "", sort: str = "trending", gguf_only: bool = False, limit: int = 40,
-           token: str | None = None) -> list[Hit]:
-    kw: dict[str, Any] = {"sort": SORTS.get(sort, "trending_score"), "limit": limit, "token": token, "expand": EXPAND}
+           offset: int = 0, token: str | None = None) -> list[Hit]:
+    offset = max(0, int(offset or 0))
+    limit = max(1, int(limit or 40))
+    kw: dict[str, Any] = {"sort": SORTS.get(sort, "trending_score"), "limit": offset + limit, "token": token,
+                          "expand": EXPAND}
     if q:
         kw["search"] = q
     if gguf_only:
         kw["filter"] = "gguf"
     have = {r["repo_id"].lower(): r["id"] for r in conn.execute("SELECT id, repo_id FROM models WHERE source='hf'")}
     out = []
-    for info in api.list_models(**kw):
+    for info in itertools.islice(api.list_models(**kw), offset, offset + limit):
         tags = list(getattr(info, "tags", None) or [])
         mod = getattr(info, "last_modified", None) or getattr(info, "lastModified", None)
         mod_iso = mod.isoformat() if hasattr(mod, "isoformat") else str(mod or "")
