@@ -609,7 +609,19 @@ label.switch input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent);
 .finder { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-bottom: 1rem; }
 .finder .search.big { flex: 1 1 26rem; }
 .finder .search.big input { height: 44px; font-size: 1rem; }
-.results-bar { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: 0 0 .5rem; }
+.results-bar { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: 0 0 .5rem; flex-wrap: wrap; }
+.results-tools { display: flex; align-items: center; gap: .4rem; }
+[data-col-reorder-toggle].on { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); font-weight: 600; }
+.is-reordering .search-table th[data-col]:not([data-col="action"]) { cursor: grab; user-select: none; position: relative;
+  background: color-mix(in srgb, var(--accent-soft) 50%, transparent); }
+.is-reordering .search-table th[data-col]:not([data-col="action"]) .col-sort { cursor: grab; }
+.is-reordering .search-table th.dragging { opacity: .45; cursor: grabbing; }
+.is-reordering .search-table th.drop-before { box-shadow: inset 3px 0 0 var(--accent); }
+.is-reordering .search-table th.drop-after { box-shadow: inset -3px 0 0 var(--accent); }
+.col-move { display: none; align-items: center; justify-content: center; background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: 4px; color: var(--muted); font-size: .72rem; line-height: 1; padding: 1px 4px; margin: 0 2px; cursor: pointer; }
+.col-move:hover { border-color: var(--accent); color: var(--ink); }
+.is-reordering .col-move { display: inline-flex; }
 details.colpick { position: relative; }
 details.colpick > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: .35rem; }
 details.colpick > summary::-webkit-details-marker { display: none; }

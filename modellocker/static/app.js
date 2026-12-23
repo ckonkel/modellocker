@@ -412,16 +412,140 @@ document.querySelectorAll("[data-search-table]").forEach((wrap) => {
     apply(state);
     save(state);
   }));
+  if (picker) document.addEventListener("click", (e) => { if (picker.open && !picker.contains(e.target)) picker.open = false; });
+
+  // Column reordering: gated behind an explicit toggle so dragging/moving columns never interferes with sorting.
+  const headRow = wrap.querySelector("thead tr");
+  const tbody = wrap.querySelector("tbody");
+  const reorderBtn = wrap.querySelector("[data-col-reorder-toggle]");
+  const orderKey = "ml-search-col-order-v1";
+  const defaultOrder = headRow
+    ? [...headRow.querySelectorAll("th[data-col]")].map((th) => th.dataset.col).filter((c) => c && c !== "action")
+    : [];
+  const loadOrder = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(orderKey) || "null");
+      if (Array.isArray(saved)) {
+        const valid = saved.filter((c, i) => defaultOrder.includes(c) && saved.indexOf(c) === i);
+        return [...valid, ...defaultOrder.filter((c) => !valid.includes(c))];
+      }
+    } catch (_) {}
+    return [...defaultOrder];
+  };
+  const saveOrder = (order) => {
+    try {
+      if (order.join(",") === defaultOrder.join(",")) localStorage.removeItem(orderKey);
+      else localStorage.setItem(orderKey, JSON.stringify(order));
+    } catch (_) {}
+  };
+  const reorderRow = (tr, order) => {
+    if (!tr) return;
+    const byCol = new Map([...tr.children].map((el) => [el.dataset.col, el]));
+    order.forEach((c) => { const el = byCol.get(c); if (el) tr.appendChild(el); });
+    const act = byCol.get("action");
+    if (act) tr.appendChild(act);
+  };
+  let colOrder = loadOrder();
+  const applyOrder = (order) => {
+    reorderRow(headRow, order);
+    tbody.querySelectorAll("tr.srow-hit").forEach((r) => reorderRow(r, order));
+  };
+  applyOrder(colOrder);
+
   const reset = wrap.querySelector("[data-col-reset]");
   if (reset) reset.addEventListener("click", () => {
     Object.assign(state, defaults());
     apply(state);
-    try { localStorage.removeItem(storageKey); } catch (_) {}
+    colOrder = [...defaultOrder];
+    applyOrder(colOrder);
+    try { localStorage.removeItem(storageKey); localStorage.removeItem(orderKey); } catch (_) {}
   });
-  if (picker) document.addEventListener("click", (e) => { if (picker.open && !picker.contains(e.target)) picker.open = false; });
+
+  let reordering = false, dragCol = null;
+  const clearDropMarks = () => headRow && headRow.querySelectorAll("th").forEach((t) => t.classList.remove("dragging", "drop-before", "drop-after"));
+  const setReordering = (on) => {
+    reordering = Boolean(on);
+    wrap.classList.toggle("is-reordering", reordering);
+    if (reorderBtn) {
+      reorderBtn.classList.toggle("on", reordering);
+      reorderBtn.setAttribute("aria-pressed", String(reordering));
+      reorderBtn.textContent = reordering ? "Done reordering" : "Reorder columns";
+    }
+    if (headRow) {
+      headRow.querySelectorAll('th[data-col]:not([data-col="action"])').forEach((th) => { th.draggable = reordering; });
+    }
+    if (!reordering) { dragCol = null; clearDropMarks(); }
+  };
+  const nudgeCol = (col, dir) => {
+    const visible = colOrder.filter((c) => c === "model" || state[c] !== false);
+    const vi = visible.indexOf(col);
+    const target = visible[vi + dir];
+    if (!target) return;
+    const next = colOrder.filter((c) => c !== col);
+    const ti = next.indexOf(target);
+    next.splice(dir > 0 ? ti + 1 : ti, 0, col);
+    colOrder = next;
+    applyOrder(colOrder);
+    saveOrder(colOrder);
+  };
+  if (headRow && reorderBtn) {
+    headRow.querySelectorAll('th[data-col]:not([data-col="action"])').forEach((th) => {
+      const col = th.dataset.col;
+      const left = document.createElement("button");
+      left.type = "button"; left.className = "col-move"; left.textContent = "‹";
+      left.title = "Move column left"; left.setAttribute("aria-label", `Move ${col} column left`);
+      left.addEventListener("click", (e) => { e.stopPropagation(); nudgeCol(col, -1); });
+      const right = document.createElement("button");
+      right.type = "button"; right.className = "col-move"; right.textContent = "›";
+      right.title = "Move column right"; right.setAttribute("aria-label", `Move ${col} column right`);
+      right.addEventListener("click", (e) => { e.stopPropagation(); nudgeCol(col, 1); });
+      th.prepend(left);
+      th.append(right);
+    });
+    reorderBtn.addEventListener("click", () => setReordering(!reordering));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && reordering) setReordering(false); });
+    headRow.addEventListener("dragstart", (e) => {
+      if (!reordering) return;
+      const th = e.target.closest('th[data-col]:not([data-col="action"])');
+      if (!th) return;
+      dragCol = th.dataset.col;
+      th.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", dragCol);
+    });
+    headRow.addEventListener("dragover", (e) => {
+      if (!reordering || !dragCol) return;
+      const th = e.target.closest('th[data-col]:not([data-col="action"])');
+      if (!th || th.dataset.col === dragCol) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      headRow.querySelectorAll("th").forEach((t) => { if (t !== th) t.classList.remove("drop-before", "drop-after"); });
+      const rect = th.getBoundingClientRect();
+      const before = e.clientX < rect.left + rect.width / 2;
+      th.classList.toggle("drop-before", before);
+      th.classList.toggle("drop-after", !before);
+    });
+    headRow.addEventListener("drop", (e) => {
+      if (!reordering || !dragCol) return;
+      const th = e.target.closest('th[data-col]:not([data-col="action"])');
+      if (!th || th.dataset.col === dragCol) { clearDropMarks(); return; }
+      e.preventDefault();
+      const before = th.classList.contains("drop-before");
+      const targetCol = th.dataset.col;
+      const next = colOrder.filter((c) => c !== dragCol);
+      const ti = next.indexOf(targetCol);
+      if (ti !== -1) {
+        next.splice(before ? ti : ti + 1, 0, dragCol);
+        colOrder = next;
+        applyOrder(colOrder);
+        saveOrder(colOrder);
+      }
+      clearDropMarks();
+    });
+    headRow.addEventListener("dragend", () => { dragCol = null; clearDropMarks(); });
+  }
 
   // Client-side column sorting: numeric, date, and capabilities start descending; missing values stay at the bottom.
-  const tbody = wrap.querySelector("tbody");
   const sortBtns = [...wrap.querySelectorAll("button.col-sort[data-sort-col]")];
   const sortKey = "ml-search-sort";
   const capOrder = ["tools", "vision", "reasoning", "coding", "chat", "image", "video", "audio", "embedding", "gguf", "gated"];
@@ -464,6 +588,7 @@ document.querySelectorAll("[data-search-table]").forEach((wrap) => {
     if (savedSort && savedSort.col && (savedSort.dir === 1 || savedSort.dir === -1)) applySort(savedSort.col, savedSort.dir);
   } catch (_) {}
   sortBtns.forEach((btn) => btn.addEventListener("click", () => {
+    if (reordering) return;
     const col = btn.dataset.sortCol, type = btn.dataset.sortType || "text";
     const nextDir = sortCol === col ? -sortDir : ((type === "num" || type === "date" || type === "caps") ? -1 : 1);
     applySort(col, nextDir);
@@ -607,6 +732,7 @@ document.querySelectorAll("[data-search-table]").forEach((wrap) => {
           const key = row.dataset.resultKey || "";
           if (key && seen.has(key)) return;
           if (key) seen.add(key);
+          reorderRow(row, colOrder);
           tbody.appendChild(row);
           added++;
         });

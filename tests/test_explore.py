@@ -128,6 +128,8 @@ def test_discover_nav_browse_and_filters(tmp_path):
     assert "Coder-9B-GGUF" in browsed and 'data-sort-col="likes"' in browsed
     assert 'data-col="likes" data-sort-val="40" class="sub num">40</td>' in browsed
     assert 'data-col-toggle="updated"' in browsed and 'data-col="updated" data-sort-val="2026-12-01T00:00:00" class="sub num" title="2026-12-01">' in browsed
+    assert 'data-col-reorder-toggle' in browsed
+    assert browsed.index('data-sort-col="model"') < browsed.index('data-sort-col="updated"') < browsed.index('data-sort-col="kind"')
     assert "days ago" in browsed or "today" in browsed or "yesterday" in browsed or "months ago" in browsed
     assert api.calls[-1]["sort"] == "downloads" and "search" not in api.calls[-1]
 

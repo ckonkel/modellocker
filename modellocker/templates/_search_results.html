@@ -1,13 +1,13 @@
 {% from "_icons.html" import icon %}
 {% set cols = [
   ('source', 'Source', true),
+  ('updated', 'Updated', true),
   ('kind', 'Kind', true),
   ('capabilities', 'Capabilities', true),
   ('fits', 'Fits', true),
   ('details', 'Details', false),
   ('likes', 'Likes', true),
   ('downloads', 'Downloads', true),
-  ('updated', 'Updated', true),
   ('size', 'Size', false),
 ] %}
 {% set fit_rank = {'gpu': '3', 'offload': '2', 'no': '1'} %}
@@ -23,16 +23,19 @@
         {{ results|length }} result{{ 's' if results|length != 1 }}
       {% endif %}
     </span>
-    <details class="colpick">
-      <summary class="btn ghost small">{{ icon('settings') }} Columns</summary>
-      <div class="pop colpick-pop">
-        <div class="colpick-title">Visible columns</div>
-        {% for key, label, default_on in cols %}
-        <label class="check"><input type="checkbox" data-col-toggle="{{ key }}" data-default="{{ '1' if default_on else '0' }}" {{ 'checked' if default_on }}> {{ label }}</label>
-        {% endfor %}
-        <button type="button" class="ghost small colpick-reset" data-col-reset>Reset</button>
-      </div>
-    </details>
+    <div class="results-tools">
+      <button type="button" class="btn ghost small" data-col-reorder-toggle aria-pressed="false">Reorder columns</button>
+      <details class="colpick">
+        <summary class="btn ghost small">{{ icon('settings') }} Columns</summary>
+        <div class="pop colpick-pop">
+          <div class="colpick-title">Visible columns</div>
+          {% for key, label, default_on in cols %}
+          <label class="check"><input type="checkbox" data-col-toggle="{{ key }}" data-default="{{ '1' if default_on else '0' }}" {{ 'checked' if default_on }}> {{ label }}</label>
+          {% endfor %}
+          <button type="button" class="ghost small colpick-reset" data-col-reset>Reset</button>
+        </div>
+      </details>
+    </div>
   </div>
   <div class="cap-filters" data-cap-filters hidden></div>
   <div class="table-wrap">
@@ -41,13 +44,13 @@
         <tr>
           <th data-col="source" aria-sort="none"><button type="button" class="col-sort" data-sort-col="source" data-sort-type="text">Source<span class="sort-ind" aria-hidden="true"></span></button></th>
           <th data-col="model" aria-sort="none"><button type="button" class="col-sort" data-sort-col="model" data-sort-type="text">Model<span class="sort-ind" aria-hidden="true"></span></button></th>
+          <th data-col="updated" class="num" aria-sort="none"><button type="button" class="col-sort" data-sort-col="updated" data-sort-type="date">Updated<span class="sort-ind" aria-hidden="true"></span></button></th>
           <th data-col="kind" aria-sort="none"><button type="button" class="col-sort" data-sort-col="kind" data-sort-type="text">Kind<span class="sort-ind" aria-hidden="true"></span></button></th>
           <th data-col="capabilities" aria-sort="none"><button type="button" class="col-sort" data-sort-col="capabilities" data-sort-type="caps">Capabilities<span class="sort-ind" aria-hidden="true"></span></button></th>
           <th data-col="fits" class="num" aria-sort="none"><button type="button" class="col-sort" data-sort-col="fits" data-sort-type="num">Fits<span class="sort-ind" aria-hidden="true"></span></button></th>
           <th data-col="details" aria-sort="none" hidden><button type="button" class="col-sort" data-sort-col="details" data-sort-type="text">Details<span class="sort-ind" aria-hidden="true"></span></button></th>
           <th data-col="likes" class="num" aria-sort="none"><button type="button" class="col-sort" data-sort-col="likes" data-sort-type="num">Likes<span class="sort-ind" aria-hidden="true"></span></button></th>
           <th data-col="downloads" class="num" aria-sort="none"><button type="button" class="col-sort" data-sort-col="downloads" data-sort-type="num">Downloads<span class="sort-ind" aria-hidden="true"></span></button></th>
-          <th data-col="updated" class="num" aria-sort="none"><button type="button" class="col-sort" data-sort-col="updated" data-sort-type="date">Updated<span class="sort-ind" aria-hidden="true"></span></button></th>
           <th data-col="size" class="num" aria-sort="none" hidden><button type="button" class="col-sort" data-sort-col="size" data-sort-type="num">Size<span class="sort-ind" aria-hidden="true"></span></button></th>
           <th data-col="action" class="num"><span class="sr-only">Action</span></th>
         </tr>

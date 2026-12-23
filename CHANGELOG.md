@@ -13,10 +13,11 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
   Civitai, with Hugging Face sort options (Trending, Downloads, Likes, Recent), a GGUF-only filter and a quick
   browse entry for trending models. Renamed **Discovered** in the UI to **Watching** (the `/discovered` URL is
   unchanged) so it stays distinct from **Discover**.
-- Search results on **Discover** and **Add** now show sortable column headers (Source, Model, Kind, Capabilities,
-  Fits, Details, Likes, Downloads, Updated, Size) with a **Columns** picker saved per browser to show or hide
-  optional columns. Model capabilities (Tools, Vision, Reasoning, Coding, Chat, Image, Video, Audio, Embedding,
-  GGUF, Gated) appear as compact color-dot tags that can be sorted by capability richness or clicked to filter.
+- Search results on **Discover** and **Add** now show sortable column headers (Source, Model, Updated, Kind,
+  Capabilities, Fits, Details, Likes, Downloads, Size) with a **Columns** picker and a **Reorder columns** toggle
+  (drag-and-drop or left/right step buttons, paused from sorting while active) saved per browser. Model capabilities
+  (Tools, Vision, Reasoning, Coding, Chat, Image, Video, Audio, Embedding, GGUF, Gated) appear as compact color-dot
+  tags that can be sorted by capability richness or clicked to filter.
 - **Discover** adds a registered graphics card dropdown to filter results to models that fit in that card's VRAM
   (**Fits GPU** or **GPU + RAM**), estimated from Hugging Face GGUF/safetensors metadata and Civitai file sizes.
 - **Library** and **Discover** remember their active search, filters and column sort in the current browser tab when
