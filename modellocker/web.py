@@ -561,9 +561,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
 
     def _discover_query(request: Request, q: str, src: str, sort: str, gguf: bool, browse: bool,
                         machine: str, fit: str) -> dict[str, Any]:
-        src = src if src in finder.SOURCES else "all"
+        src = src if src in finder.SOURCES or src == "pirateface" else "all"
         sort = sort if sort in exploremod.SORTS else "trending"
-        if browse and not q:
+        if browse and not q and src != "pirateface":
             src = "hf"
         all_mc = machinesmod.all_machines(conn)
         gpu_options = [(mc["name"], machinesmod.gpu_label(mc)) for mc in all_mc]
@@ -638,13 +638,14 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             return back(f"/add?source={quote(q)}")
         dq = _discover_query(request, q, src, sort, gguf, browse, machine, fit)
         results, errors, total_before_fit, next_page, has_more, next_cursor = [], {}, 0, 2, False, ""
-        if q or browse:
+        coming_soon = dq["src"] == "pirateface"
+        if (q or browse) and not coming_soon:
             results, errors, total_before_fit, next_page, has_more, next_cursor = _discover_fetch(dq, q, start_page=1)
         return render(request, "discover.html", q=q, src=dq["src"], sort=dq["sort"], gguf=gguf, browse=browse,
                       machine=dq["machine"], fit_mode=dq["fit_mode"], fit_label=dq["fit_label"],
                       filtering=dq["filtering"], total_before_fit=total_before_fit,
                       GPU_OPTIONS=dq["gpu_options"], results=results, errors=errors, SOURCE_LABELS=finder.SOURCES,
-                      more_url=_discover_more_url(q, dq) if (q or browse) else "",
+                      more_url=_discover_more_url(q, dq) if ((q or browse) and not coming_soon) else "",
                       next_page=next_page, has_more=has_more, next_cursor=next_cursor)
 
     @app.get("/discover/more")
@@ -652,10 +653,10 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                       gguf: bool = False, browse: bool = False, machine: str = "", fit: str = "",
                       page: int = 2, cursor: str = ""):
         q = q.strip()
-        if not (q or browse) or page < 2 or page > finder.MAX_PAGE:
+        dq = _discover_query(request, q, src, sort, gguf, browse, machine, fit)
+        if not (q or browse) or dq["src"] == "pirateface" or page < 2 or page > finder.MAX_PAGE:
             return JSONResponse({"html": "", "count": 0, "raw_count": 0, "next_page": page, "has_more": False,
                                  "cursor": "", "errors": {}}, headers={"Cache-Control": "no-cache"})
-        dq = _discover_query(request, q, src, sort, gguf, browse, machine, fit)
         results, errors, raw_count, next_page, has_more, next_cursor = _discover_fetch(
             dq, q, start_page=page, cursor=cursor, max_hops=3 if dq["filtering"] else 1)
         html = templates.get_template("_search_rows.html").render(

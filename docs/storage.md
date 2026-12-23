@@ -55,3 +55,8 @@ daily. It is safe to run on a working library: it only adds what is missing.
 ## Size cap
 
 `MODELLOCKER_CAP_GB` (default 1000): a download that would pass it is refused before it starts.
+
+## Community seeding (Pirate Face)
+
+To share your archived open-weight Hugging Face models back to the community over BitTorrent without duplicating
+files or granting write access to your archive, see [Seeding with Pirate Face](integrations.md#seeding-with-pirate-face).

@@ -58,3 +58,29 @@ number of models, storage used, running jobs, machines, keys, which sources have
 `MODELLOCKER_NOTIFY_URL` in `modellocker.env` takes an incoming-webhook URL for Slack, Discord or Mattermost.
 After each upstream check (weekly by default) ModelLocker posts which archived models have new versions. The body is
 JSON with the message in both `text` (Slack, Mattermost) and `content` (Discord).
+
+## Seeding with Pirate Face
+
+You can seed the permissively licensed Hugging Face models in your ModelLocker archive to
+[Pirate Face](https://pirateface.co) with the
+[modellocker-pirateface](https://github.com/ckonkel/modellocker-pirateface) companion stack.
+
+It mounts ModelLocker's `library/` folder **read-only**, watches `manifests/library.json` for new downloads, links
+eligible revisions into qBittorrent with zero extra disk space, and removes managed torrents automatically when
+ModelLocker prunes a revision.
+
+Pick the profile that matches what you already run so you never run duplicate containers:
+
+- `COMPOSE_PROFILES=` (default) — seeder only, connecting to an existing qBittorrent (and optional VPN)
+- `COMPOSE_PROFILES=qbit` — seeder plus a bundled qBittorrent (no VPN)
+- `COMPOSE_PROFILES=vpn` — seeder plus bundled qBittorrent routed through Gluetun VPN
+
+```sh
+git clone https://github.com/ckonkel/modellocker-pirateface.git
+cd modellocker-pirateface
+cp .env.example .env
+# Set MODELLOCKER_MODELS_DIR, COMPOSE_PROFILES, PIRATEFACE_KEY and QBT_*
+docker compose up -d --build
+```
+
+Pirate Face search inside **Discover** is planned and marked **Soon** in the UI.

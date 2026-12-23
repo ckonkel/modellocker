@@ -142,7 +142,8 @@ configure and run the whole thing without the web UI. → **[Agents (MCP)](docs/
 - **On a NAS or on the GPU box.** Running on the same computer as the models, tools load files in place with no
   second copy, and heavy checks wait for a maintenance window ([same machine](docs/same-machine.md)).
 - **Store it your way.** Several locations (fast SSD, big array) with verified moves, off-site copies on S3, R2,
-  B2 or MinIO, and a registry you can rebuild from the files themselves ([storage](docs/storage.md)).
+  B2 or MinIO, optional community seeding to [Pirate Face](docs/integrations.md#seeding-with-pirate-face), and a
+  registry you can rebuild from the files themselves ([storage](docs/storage.md)).
 - **Careful defaults.** The default install listens on localhost only. Sign-in is off until you set a password;
   the NAS templates, which open the port to your network, ask for one before showing anything, and the app warns on
   every page while it is reachable without one. The container is read-only with no capabilities, runs as a normal
@@ -221,7 +222,7 @@ The registry migrates itself on start and keeps a copy of the old one first. Not
 | Sign-in, API keys, container hardening | [Security](docs/security.md) |
 | Every setting | [Configuration](docs/configuration.md) |
 | Remote access | [Tailscale](docs/tailscale.md) · [Reverse proxy](docs/reverse-proxy.md) |
-| Dashboards and monitoring | [Integrations](docs/integrations.md) |
+| Dashboards, monitoring and Pirate Face seeding | [Integrations](docs/integrations.md) |
 | What it connects to on the internet | [Network connections](docs/privacy.md) |
 | Version notes | [Upgrading](docs/upgrading.md) · [Changelog](CHANGELOG.md) |
 | Working on the code | [Development](docs/development.md) |

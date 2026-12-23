@@ -19,9 +19,12 @@
     {% for key, label in [('all', 'All')] + SOURCE_LABELS.items()|list %}
     {%- set qs = 'src=' ~ key ~ ('&q=' ~ q|urlencode if q else '') ~ ('&sort=' ~ sort if sort != 'trending' and key in ('all', 'hf') else '') ~ ('&gguf=1' if gguf and key in ('all', 'hf') else '') ~ ('&browse=1' if browse and not q and key == 'hf' else '') ~ m_qs -%}
     <a href="?{{ qs }}" class="{{ 'on' if src == key }}">{{ label }}</a>{% endfor %}
+    {%- set pf_qs = 'src=pirateface' ~ ('&q=' ~ q|urlencode if q else '') ~ m_qs -%}
+    <a href="?{{ pf_qs }}" class="seg-soon {{ 'on' if src == 'pirateface' }}">Pirate Face <span class="soon">Soon</span></a>
   </div>
 </form>
 
+{% if src != 'pirateface' %}
 <div class="toolbar discover-bar">
   <form method="get" action="/discover" class="gpu-filter">
     {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
@@ -59,8 +62,27 @@
   </div>
   {% endif %}
 </div>
+{% endif %}
 
-{% if q or browse %}
+{% if src == 'pirateface' %}
+<section class="panel soon-panel">
+  <h2>Pirate Face search is coming soon</h2>
+  <p>Peer-to-peer search across <a href="https://pirateface.co" target="_blank" rel="noreferrer noopener">Pirate Face ↗</a>'s
+    catalog of permissively licensed open-weight models is planned for Discover.</p>
+  <p class="muted">You can already seed your archived Hugging Face models to Pirate Face today using the
+    <a href="https://github.com/ckonkel/modellocker-pirateface" target="_blank" rel="noreferrer noopener">modellocker-pirateface ↗</a>
+    companion stack — it mounts your library read-only with zero extra disk space and works with an existing
+    qBittorrent setup or a bundled one.</p>
+  <div class="actions">
+    {% if q %}
+    <a class="btn" href="/discover?src=hf&q={{ q|urlencode }}{{ m_qs }}">Search “{{ q }}” on Hugging Face <span class="arr" aria-hidden="true">→</span></a>
+    {% else %}
+    <a class="btn" href="/discover?src=hf&sort=trending&browse=1{{ m_qs }}">Browse trending on Hugging Face <span class="arr" aria-hidden="true">→</span></a>
+    {% endif %}
+    <a class="btn ghost" href="https://pirateface.co" target="_blank" rel="noreferrer noopener">Open pirateface.co ↗</a>
+  </div>
+</section>
+{% elif q or browse %}
   {% if errors %}<p class="note warn">{% for s, e in errors.items() %}{{ SOURCE_LABELS[s] }} didn't answer ({{ e }}). {% endfor %}</p>{% endif %}
   {% if results %}
   {% include "_search_results.html" %}

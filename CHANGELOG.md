@@ -6,6 +6,9 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## Unreleased
 
+- **Discover** lists **Pirate Face** with a **Soon** badge as a coming-soon peer-to-peer search source, alongside
+  documentation in `docs/integrations.md` for seeding archived Hugging Face models to Pirate Face using the
+  `modellocker-pirateface` companion stack.
 - **Discover** now lazy-loads additional pages as you scroll (with a **Load more** button fallback) across Hugging
   Face, ModelScope and Civitai, keeping column visibility, active sorting, GPU card filters and capability filter
   counts in sync as more results arrive.

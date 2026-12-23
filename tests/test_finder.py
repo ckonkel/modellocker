@@ -183,3 +183,26 @@ def test_new_alias_form(lib):  # noqa: F811
     r = c.post("/alias", headers=SAME, data={"name": "Bad Name!", "revision_id": lib["sharded"], "next": "/aliases"},
                follow_redirects=False)
     assert "error=" in r.headers["location"]
+
+
+def test_discover_pirateface_coming_soon(tmp_path):
+    """Discover offers Pirate Face as a coming-soon source without making upstream search calls."""
+    _app, c = app_with(tmp_path)
+
+    page = c.get("/discover").text
+    assert "src=pirateface" in page
+    assert "Pirate Face" in page
+    assert "Soon" in page
+
+    soon = c.get("/discover?src=pirateface&q=qwen")
+    assert soon.status_code == 200
+    assert "Pirate Face search is coming soon" in soon.text
+    assert "modellocker-pirateface" in soon.text
+    assert "Search “qwen” on Hugging Face" in soon.text
+
+    more = c.get("/discover/more?src=pirateface&q=qwen&page=2")
+    assert more.status_code == 200
+    body = more.json()
+    assert body["count"] == 0
+    assert body["has_more"] is False
+
