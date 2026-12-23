@@ -475,7 +475,6 @@ document.querySelectorAll("[data-search-table]").forEach((wrap) => {
   const countEl = wrap.querySelector("[data-result-count]");
   const getRows = () => [...tbody.querySelectorAll("tr.srow-hit")];
   const fitLabel = wrap.dataset.fitLabel || "";
-  const fitNote = wrap.dataset.fitNote || (fitLabel ? "showing fit for " + fitLabel : "");
   const filtering = wrap.dataset.filtering === "1";
   let totalRaw = Number(wrap.dataset.totalRaw || getRows().length);
   const activeCaps = new Set();
@@ -495,7 +494,7 @@ document.querySelectorAll("[data-search-table]").forEach((wrap) => {
       b.textContent = fitLabel;
       countEl.appendChild(b);
     } else {
-      countEl.textContent = `${total} result${total === 1 ? "" : "s"}${fitNote ? " · " + fitNote : ""}`;
+      countEl.textContent = `${total} result${total === 1 ? "" : "s"}`;
     }
   };
 
