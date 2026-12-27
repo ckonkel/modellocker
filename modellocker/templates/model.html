@@ -5,6 +5,7 @@
 {% block head %}{% if checking %}<meta name="ml-refresh" content="3">{% elif active and active.status in ('queued', 'running') %}<meta name="ml-refresh" content="5">{% endif %}{% endblock %}
 {% macro cmd(text) %}<div class="cmd"><code>{{ text }}</code><button type="button" data-copy>Copy</button></div>{% endmacro %}
 {% block body %}
+{% if notice %}<p class="note" role="status" data-toast="{{ notice }}">{{ notice }}</p>{% endif %}
 {% set up = upstream_url(m.source, m.repo_id) %}
 <div class="mhead">
   <div>
@@ -24,10 +25,12 @@
       {% if m.status not in ('active', 'approved') %}<span class="pill s-{{ m.status }}">{{ m.status }}</span>{% endif %}
       {% if not m.track %}<span class="pill locked" title="Updates: Don't update">{{ icon('lock') }} Locked</span>
       {% elif revs and m.upstream_state not in ('ok', 'unknown', 'update-available', '', None) %}<span class="pill u-{{ m.upstream_state }}">upstream: {{ m.upstream_state.replace('-', ' ') }}</span>{% endif %}
-      {% for a in aliases %}<span class="tag alias">{{ a.name }}{% if a.profile != 'default' %}@{{ a.profile }}{% endif %}</span>{% endfor %}
+      {% for a in aliases %}<span class="tag alias">{{ a.name }}{% if a.profile != 'default' %}@{{ a.profile }}{% endif %}{% if a.quant %} · {{ a.quant }}{% endif %}</span>{% endfor %}
     </div>
   </div>
   <div class="actions">
+    {% if m.source == 'hf' and '/' in m.repo_id %}<a class="btn ghost" href="/explore/{{ m.repo_id }}">{{ 'Pick quants' if is_gguf else 'Pick files' }}</a>
+    {% elif m.source == 'ollama' %}<a class="btn ghost" href="/add/ollama/{{ m.repo_id.removeprefix('library/').split(':')[0] }}">Pick tags</a>{% endif %}
     {% if active %}<a class="btn ghost busy-btn" href="/jobs">{% if active.status != 'paused' %}<span class="spin" aria-hidden="true"></span>{% endif %}{{ ('Updating…' if revs else 'Downloading…') if active.status == 'running' else ('Paused' if active.status == 'paused' else 'Waiting to download…') }}</a>
     {% elif revs and (not m.track or m.upstream_state == 'update-available') %}
     {% elif m.source in ('hf', 'civitai', 'modelscope', 'ollama', 'url') %}
@@ -48,6 +51,14 @@
   {% if use %}
   <section class="panel" data-tabs="use">
     <h3 class="use-head"><span>Use it</span> <span class="sub">Every command pulls from this archive, never the internet.</span></h3>
+    {% if quants|length > 1 %}
+    <div class="quant-bar" role="group" aria-label="Archived quants">
+      <span class="sub">Quant:</span>
+      {% for q in quants %}
+      <a class="chip {{ 'on' if use.selected_quant == q.label }}" href="/model/{{ m.id }}?quant={{ q.tag|urlencode }}">{{ q.label }} <span class="n">{{ q.size|human }}</span></a>
+      {% endfor %}
+    </div>
+    {% endif %}
     {% set order = ['local', 'ollama', 'llama.cpp', 'huggingface_hub', 'vllm', 'transformers', 'lm-studio', 'curl'] %}
     {% set names = {'local': 'This computer', 'ollama': 'Ollama', 'llama.cpp': 'llama.cpp', 'huggingface_hub': 'Hugging Face tools', 'vllm': 'vLLM',
                     'transformers': 'Transformers', 'lm-studio': 'LM Studio', 'curl': 'Download'} %}
@@ -63,12 +74,13 @@
       {% if u.notes %}<p class="sub">{{ u.notes }}</p>{% endif %}
       {% if k == 'ollama' and u.push_targets and latest %}
         {% set n = nets.get(latest.id) %}
-        {% if n and n.ollama_ok %}
+        {% if use.ollama_ok %}
         <form method="post" action="/revision/{{ latest.id }}/ollama" class="inline">
+          <input type="hidden" name="main_file" value="{{ use.main_file or '' }}">
           <span class="sub">Send to Ollama:</span>
           <select name="target" aria-label="Ollama server">{% for t in u.push_targets %}<option>{{ t }}</option>{% endfor %}</select>
-          <input name="name" value="{{ suggested }}" size="22" pattern="[a-zA-Z0-9][a-zA-Z0-9._\-\/:]*" aria-label="Name in Ollama">
-          {% if n.projector %}<label class="check small"><input type="checkbox" name="projector" value="1" checked> vision</label>{% endif %}
+          <input name="name" value="{{ suggested_ollama }}" size="22" pattern="[a-zA-Z0-9][a-zA-Z0-9._\-\/:]*" aria-label="Name in Ollama">
+          {% if n and n.projector %}<label class="check small"><input type="checkbox" name="projector" value="1" checked> vision</label>{% endif %}
           <button class="ghost small">Push</button>
         </form>{% endif %}
       {% endif %}
@@ -108,6 +120,27 @@
     <form method="post" action="/revision/{{ r.id }}/restore" class="inline"><button class="small">Restore from off-site copy</button></form>
     {% endif %}
     {% if r.status != 'deleted' %}
+    {% set rqs = rev_quants.get(r.id, []) %}
+    {% if r.status == 'present' and rqs|length > 1 %}
+    <div class="rev-quants">
+      <span class="sub">Archived quants:</span>
+      {% for q in rqs %}
+      <span class="rev-quant">
+        <a href="/model/{{ m.id }}?quant={{ q.tag|urlencode }}"><b>{{ q.label }}</b></a>
+        <span class="sub">{{ q.size|human }}</span>
+        {% if not r.pinned and m.upstream_state not in ('removed', 'gated', 'disabled') %}
+        <form method="post" action="/revision/{{ r.id }}/remove-quant" class="inline"
+          data-confirm="Remove {{ q.label }} from {{ m.name }}?"
+          data-confirm-body="Deletes {{ q.files|join(', ') }} ({{ q.size|human }}) from disk. Your other archived quants stay in the library."
+          data-confirm-ok="Remove" data-confirm-danger>
+          <input type="hidden" name="quant" value="{{ q.key }}">
+          <button class="ghost small" title="Remove {{ q.label }}" aria-label="Remove {{ q.label }}">×</button>
+        </form>
+        {% endif %}
+      </span>
+      {% endfor %}
+    </div>
+    {% endif %}
     {% set unchecked = files[r.id]|selectattr('upstream_check', 'equalto', 'none')|list %}
     <details class="more"><summary>{{ files[r.id]|length }} file{{ 's' if files[r.id]|length != 1 }}{% if unchecked %}
       · {{ unchecked|length }} not checked against the source{% endif %}</summary>
@@ -141,6 +174,12 @@
           <option value="default">default machine</option>
           {% for mc in MACHINES %}<option value="{{ mc.name }}">{{ mc.name }}</option>{% endfor %}
         </select>
+        {% if rqs|length > 1 %}
+        <select name="quant" aria-label="Quant" title="Which quant this alias loads">
+          <option value="">largest quant</option>
+          {% for q in rqs %}<option value="{{ q.tag }}" {{ 'selected' if use and use.selected_quant == q.label }}>{{ q.label }}</option>{% endfor %}
+        </select>
+        {% endif %}
         <button class="ghost small">Set alias</button>
       </form>{% endif %}
     </div>

@@ -1,6 +1,7 @@
 # Load models on other machines
 
-Every model's page has a **Use it** panel with the exact command for each tool. All of them pull from your
+Every model's page has a **Use it** panel with the exact command for each tool (and a **Quant** switcher when
+more than one GGUF quant is archived for the same repo). All of them pull from your
 archive, never from the internet. Below, `nas.your-tailnet.ts.net` stands for your `MODELLOCKER_PUBLIC_URL`.
 
 ## Ollama

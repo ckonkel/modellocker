@@ -272,8 +272,8 @@ def _restore_extras(conn, saved: dict, saved_models: dict, new_keys: set[str], r
         rev = conn.execute("SELECT r.id FROM revisions r JOIN models m ON m.id=r.model_id WHERE m.key=? AND r.revision=?",
                            (a["model"], a["revision"])).fetchone()
         if rev:
-            conn.execute("INSERT INTO aliases(name, profile, revision_id, updated_at) VALUES (?,?,?,?)",
-                         (a["name"], a["profile"], rev["id"], db.now()))
+            conn.execute("INSERT INTO aliases(name, profile, revision_id, quant, updated_at) VALUES (?,?,?,?,?)",
+                         (a["name"], a["profile"], rev["id"], a.get("quant") or "", db.now()))
             report["aliases"] += 1
     for p in saved.get("alias_policies", []):
         if not conn.execute("SELECT 1 FROM alias_policies WHERE name=? AND profile=?", (p["name"], p["profile"])).fetchone():

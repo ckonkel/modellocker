@@ -267,3 +267,185 @@ def test_agent_finds_inspects_and_adds_a_quant(tmp_path):
     out = out["structuredContent"]
     m = conn.execute("SELECT * FROM models WHERE id=?", (out["model_id"],)).fetchone()
     assert out["category"] == "llm/coding" and out["job_id"] and m["include_patterns"] == "Coder-9B-Q8_0.gguf, mmproj-F16.gguf"
+
+
+def test_multi_quant_download_navigation_serving_and_removal(tmp_path):
+    from modellocker import fetch, machines as machinesmod, recovery, worker
+    from tests.test_library import FakeApi, FakeRepo
+
+    gguf_bytes = tiny_gguf()
+    repo_files = {
+        "README.md": b"# card",
+        "config.json": b"{}",
+        "model-Q4_K_M.gguf": gguf_bytes + b"4" * 100,
+        "model-Q5_K_M.gguf": gguf_bytes + b"5" * 200,
+        "model-Q8_0.gguf": gguf_bytes + b"8" * 400,
+    }
+    s = Settings(root=tmp_path / "lib", db_path=tmp_path / "d" / "r.sqlite3", runner_name="pc",
+                 runner_vram_gb=24, runner_ram_gb=64, ollama_targets={"pc": "http://ollama.test"})
+    api = FakeApi()
+    api.repos["org/Model-GGUF"] = FakeRepo(repo_files)
+    api.list_models = lambda **kw: [SimpleNamespace(
+        id="org/Model-GGUF", downloads=1200, likes=30, pipeline_tag="text-generation",
+        last_modified="2026-12-20T12:00:00+00:00", gated=False, tags=["gguf"],
+        gguf={"total": 8_000_000_000})]
+    downloaded: list[str] = []
+    orig_dl = api.download
+
+    def tracked_dl(repo_id, filename, revision=None, local_dir=None, token=None):
+        res = orig_dl(repo_id, filename, revision=revision, local_dir=local_dir, token=token)
+        downloaded.append(filename)
+        return res
+
+    app = create_app(s, start_worker=False, api_factory=lambda: api, download=tracked_dl,
+                     http_factory=lambda: Http(gguf_bytes + b"\0" * 100))
+    c = TestClient(app, base_url="http://lib.test")
+    conn = app.state.conn
+    hdr = {"origin": "http://lib.test"}
+    try:
+        # 1. Picker renders checkboxes and refuses an empty submission rather than downloading the whole repo
+        picker = c.get("/explore/org/Model-GGUF").text
+        assert 'type="checkbox" name="include_patterns"' in picker
+        empty_post = c.post("/add", data={"source": "huggingface.co/org/Model-GGUF/tree/" + "a" * 40,
+                                          "category": "llm/general", "from_picker": "1", "download_now": "1"},
+                            headers=hdr, follow_redirects=False)
+        assert empty_post.status_code == 303 and "/explore/org/Model-GGUF?error=" in empty_post.headers["location"]
+
+        # 2. Download first quant (Q4_K_M)
+        r1 = c.post("/add", data={"source": "huggingface.co/org/Model-GGUF/tree/" + "a" * 40,
+                                  "category": "llm/general", "include_patterns": "model-Q4_K_M.gguf",
+                                  "from_picker": "1", "download_now": "1", "notes": "two-machine model"},
+                    headers=hdr, follow_redirects=False)
+        assert r1.status_code == 303
+        mid = int(r1.headers["location"].rsplit("/", 1)[-1])
+        job1 = worker.claim_next(conn)
+        worker.run_job(s, conn, job1, api, tracked_dl, None)
+        assert conn.execute("SELECT status FROM jobs WHERE id=?", (job1["id"],)).fetchone()[0] == "done"
+        assert "model-Q4_K_M.gguf" in downloaded
+
+        # 3. Model page and Discover/Add search rows link directly back to /explore/org/Model-GGUF
+        mpage = c.get(f"/model/{mid}").text
+        assert 'href="/explore/org/Model-GGUF"' in mpage and "Pick quants" in mpage
+        dpage = c.get("/discover?src=hf&q=Model").text
+        assert "in library" in dpage and 'href="/explore/org/Model-GGUF"' in dpage and "Quants" in dpage
+        apage = c.get("/add?src=hf&q=Model").text
+        assert "in library" in apage and 'href="/explore/org/Model-GGUF"' in apage
+
+        # 4. Returning to /explore/org/Model-GGUF marks Q4_K_M as in library (disabled) while other quants stay pickable
+        picker2 = c.get("/explore/org/Model-GGUF").text
+        assert "in library" in picker2 and "two-machine model" in picker2
+        assert 'value="model-Q4_K_M.gguf"' in picker2 and "checked disabled" in picker2
+
+        # 5. Add a second quant (Q5_K_M) at the SAME upstream commit SHA: patterns merge and only the new quant downloads
+        downloaded.clear()
+        r2 = c.post("/add", data={"source": "huggingface.co/org/Model-GGUF/tree/" + "a" * 40,
+                                  "category": "llm/general", "include_patterns": "model-Q5_K_M.gguf",
+                                  "from_picker": "1", "download_now": "1"},
+                    headers=hdr, follow_redirects=False)
+        assert r2.status_code == 303 and r2.headers["location"] == f"/model/{mid}"
+        m_row = conn.execute("SELECT include_patterns, notes FROM models WHERE id=?", (mid,)).fetchone()
+        assert m_row["include_patterns"] == "model-Q4_K_M.gguf, model-Q5_K_M.gguf"
+        assert m_row["notes"] == "two-machine model"
+
+        job2 = worker.claim_next(conn)
+        worker.run_job(s, conn, job2, api, tracked_dl, None)
+        job2_row = conn.execute("SELECT status, message FROM jobs WHERE id=?", (job2["id"],)).fetchone()
+        assert job2_row["status"] == "done" and "updated" in job2_row["message"]
+        assert downloaded == ["model-Q5_K_M.gguf"]   # Q4_K_M + README/config reused without re-download
+
+        rev = conn.execute("SELECT * FROM revisions WHERE model_id=?", (mid,)).fetchone()
+        rev_files = {r["relpath"] for r in conn.execute("SELECT relpath FROM files WHERE revision_id=?", (rev["id"],))}
+        assert {"model-Q4_K_M.gguf", "model-Q5_K_M.gguf", "README.md", "config.json"} <= rev_files
+        assert (s.rev_dir(rev) / "model-Q4_K_M.gguf").is_file() and (s.rev_dir(rev) / "model-Q5_K_M.gguf").is_file()
+
+        # 6. Model page, /api/use, /hf/v2, /v1/models and llama-swap.yaml expose both quants
+        mpage2 = c.get(f"/model/{mid}?quant=Q4_K_M").text
+        assert "Archived quants:" in mpage2 and "?quant=Q5_K_M" in mpage2
+        u4 = c.get("/api/use?model=org/Model-GGUF&quant=Q4_K_M").json()
+        u5 = c.get("/api/use?model=org/Model-GGUF:Q5_K_M").json()
+        assert u4["main_file"] == "model-Q4_K_M.gguf" and u4["selected_quant"] == "Q4_K_M"
+        assert u5["main_file"] == "model-Q5_K_M.gguf" and u5["selected_quant"] == "Q5_K_M"
+        assert len(u4["quants"]) == 2
+        assert c.get("/hf/v2/org/Model-GGUF/manifests/Q4_K_M").json()["ggufFile"]["rfilename"] == "model-Q4_K_M.gguf"
+        assert c.get("/hf/v2/org/Model-GGUF/manifests/Q5_K_M").json()["ggufFile"]["rfilename"] == "model-Q5_K_M.gguf"
+
+        v1_ids = [x["id"] for x in c.get("/v1/models").json()["data"]]
+        assert "org/Model-GGUF" in v1_ids and "org/Model-GGUF:Q4_K_M" in v1_ids and "org/Model-GGUF:Q5_K_M" in v1_ids
+        machinesmod.save(conn, "pc", 24, 64)
+        swap = c.get("/api/llama-swap.yaml?machine=pc").text
+        assert '"org/Model-GGUF:Q4_K_M":' in swap and '"org/Model-GGUF:Q5_K_M":' in swap
+
+        # 7. Per-quant alias resolves the chosen quant (not just the larger one) and survives registry rebuild
+        ar = c.post("/alias", data={"name": "fast-code", "profile": "default", "revision_id": rev["id"],
+                                    "quant": "Q4_K_M", "next": f"/model/{mid}"}, headers=hdr, follow_redirects=False)
+        assert ar.status_code == 303
+        dl = c.get("/dl/fast-code", follow_redirects=False)
+        assert dl.status_code == 307 and dl.headers["location"].endswith("/model-Q4_K_M.gguf")
+        assert c.get("/api/aliases").json()[0]["file"] == "model-Q4_K_M.gguf"
+        assert c.get("/api/aliases").json()[0]["quant"] == "Q4_K_M"
+        assert c.get("/hf/v2/library/fast-code/manifests/latest").json()["ggufFile"]["rfilename"] == "model-Q4_K_M.gguf"
+
+        # Push a specific quant (Q4_K_M) rather than the larger Q5_K_M
+        pr = c.post(f"/revision/{rev['id']}/ollama",
+                    data={"target": "pc", "name": "model:q4_k_m", "main_file": "model-Q4_K_M.gguf"},
+                    headers=hdr, follow_redirects=False)
+        assert pr.status_code == 303
+        import json as jsonmod
+        push_job = conn.execute("SELECT id, params FROM jobs WHERE kind='ollama-push' ORDER BY id DESC LIMIT 1").fetchone()
+        assert jsonmod.loads(push_job["params"])["files"] == ["model-Q4_K_M.gguf"]
+        conn.execute("UPDATE jobs SET status='done' WHERE id=?", (push_job["id"],))
+
+        # Rebuild into a fresh DB restores both quants and the alias's quant
+        fresh_conn = db.connect(tmp_path / "d" / "rebuilt.sqlite3")
+        rep = recovery.rebuild(s, fresh_conn)
+        assert rep["added_revisions"] == 1 and rep["aliases"] == 1
+        assert fresh_conn.execute("SELECT quant FROM aliases WHERE name='fast-code'").fetchone()[0] == "Q4_K_M"
+        fresh_conn.close()
+
+        # 8. Removing a quant: refused while an alias targets Q4_K_M; allowed for Q5_K_M and frees space cleanly
+        blocked = c.post(f"/revision/{rev['id']}/remove-quant", data={"quant": "model-Q4_K_M.gguf"},
+                         headers=hdr, follow_redirects=False)
+        assert blocked.status_code == 303 and "fast-code" in blocked.headers["location"]
+        assert (s.rev_dir(rev) / "model-Q4_K_M.gguf").is_file()
+
+        removed = c.post(f"/revision/{rev['id']}/remove-quant", data={"quant": "model-Q5_K_M.gguf"},
+                         headers=hdr, follow_redirects=False)
+        assert removed.status_code == 303 and "notice=" in removed.headers["location"]
+        assert not (s.rev_dir(rev) / "model-Q5_K_M.gguf").exists()
+        assert (s.rev_dir(rev) / "model-Q4_K_M.gguf").is_file()
+        assert conn.execute("SELECT include_patterns FROM models WHERE id=?", (mid,)).fetchone()[0] == "model-Q4_K_M.gguf"
+
+        # Removing the last remaining quant is refused (use Delete model instead)
+        last_rm = c.post(f"/revision/{rev['id']}/remove-quant", data={"quant": "model-Q4_K_M.gguf"},
+                         headers=hdr, follow_redirects=False)
+        assert last_rm.status_code == 303 and "error=" in last_rm.headers["location"]
+    finally:
+        if s.root.exists():
+            fetch.make_writable(s.root)
+
+
+def test_multi_quant_simultaneous_checkbox_selection(tmp_path):
+    from modellocker import fetch
+    from tests.test_library import FakeApi, FakeRepo, GGUF_REPO, run_next
+
+    s = Settings(root=tmp_path / "lib", db_path=tmp_path / "d" / "r.sqlite3", runner_name="pc")
+    api = FakeApi()
+    api.repos["org/Model-GGUF"] = FakeRepo({**GGUF_REPO, "model-BF16.gguf": b"bf" * 400})
+    app = create_app(s, start_worker=False, api_factory=lambda: api, download=api.download,
+                     http_factory=lambda: Http(tiny_gguf() + b"\0" * 100))
+    c = TestClient(app, base_url="http://lib.test")
+    conn = app.state.conn
+    try:
+        r = c.post("/add", data={"source": "huggingface.co/org/Model-GGUF/tree/" + "a" * 40,
+                                 "category": "llm/general",
+                                 "include_patterns": ["model-Q4_K_M.gguf", "model-Q8_0.gguf"],
+                                 "from_picker": "1", "download_now": "1"},
+                   headers={"origin": "http://lib.test"}, follow_redirects=False)
+        assert r.status_code == 303
+        assert run_next(s, conn, api)["status"] == "done"
+        rev = conn.execute("SELECT id FROM revisions").fetchone()
+        files = {row[0] for row in conn.execute("SELECT relpath FROM files WHERE revision_id=?", (rev["id"],))}
+        assert "model-Q4_K_M.gguf" in files and "model-Q8_0.gguf" in files and "model-BF16.gguf" not in files
+    finally:
+        if s.root.exists():
+            fetch.make_writable(s.root)

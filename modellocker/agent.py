@@ -115,7 +115,8 @@ TOOLS: list[dict] = [
      "description": "Exact commands to load a model from this archive in each harness (Ollama pull, llama.cpp, "
                     "vLLM, transformers, huggingface_hub, LM Studio, curl). Nothing comes from the internet.",
      "inputSchema": {"type": "object", "required": ["model"], "properties": {
-         "model": _s("string", "alias (best-coding, best-coding@laptop) or repo id"),
+         "model": _s("string", "alias (best-coding, best-coding@laptop) or repo id (optionally org/repo:quant)"),
+         "quant": _s("string", "Specific archived quant, e.g. Q4_K_M or Q8_0"),
          "harness": _s("string", "Only this harness, e.g. ollama or llama.cpp")}}},
     {"name": "list_aliases", "scope": "read", "readOnly": True,
      "description": "Stable names (best-coding, best-chat...) and the model each points at, per machine "
@@ -142,12 +143,14 @@ TOOLS: list[dict] = [
      "description": "Copy a model's GGUF into a configured Ollama server (only missing blobs are sent). Queues a job.",
      "inputSchema": {"type": "object", "required": ["model", "target", "name"], "properties": {
          "model": _s("string", "id, repo id or alias"), "target": _s("string", "Configured Ollama target name"),
-         "name": _s("string", "Model name inside Ollama, e.g. gemma4-e4b")}}},
+         "name": _s("string", "Model name inside Ollama, e.g. gemma4-e4b"),
+         "quant": _s("string", "Specific archived quant to push, e.g. Q4_K_M")}}},
     {"name": "set_alias", "scope": "mutate",
-     "description": "Point an alias (and profile) at a model's newest present revision.",
+     "description": "Point an alias (and profile) at a model's newest present revision (and optional quant).",
      "inputSchema": {"type": "object", "required": ["alias", "model"], "properties": {
          "alias": _s("string", "e.g. best-coding"), "model": _s("string", "id or repo id"),
-         "profile": _s("string", "Hardware profile (default: default)")}}},
+         "profile": _s("string", "Hardware profile (default: default)"),
+         "quant": _s("string", "Specific archived quant for multi-quant repos, e.g. Q4_K_M")}}},
     {"name": "delete_revision", "scope": "mutate", "destructive": True,
      "description": "Delete one revision's files from disk. Refused for pinned or aliased revisions. "
                     "`confirm` must equal that revision's commit id (from model_details).",
@@ -170,8 +173,9 @@ TOOLS += [
          "repo": _s("string", "org/name"), "peek_file": _s("string", "A .gguf path from the variants")}}},
     {"name": "add_model", "scope": "queue",
      "description": "Archive a Hugging Face repo, Civitai model, ModelScope repo, Ollama library model or URL. For a "
-                    "GGUF repo pass `files` (the variant's files from inspect_huggingface_repo, plus a projector if "
-                    "wanted) so only that quant is downloaded. Queues the download.",
+                    "GGUF repo pass `files` (one or more variants' files from inspect_huggingface_repo, plus a "
+                    "projector if wanted). Calling add_model again with additional files adds those quants alongside "
+                    "already-archived ones. Queues the download.",
      "inputSchema": {"type": "object", "required": ["source"], "properties": {
          "source": _s("string", "org/name, a huggingface.co/civitai.com/modelscope.cn/ollama.com link, or https URL"),
          "files": {"type": "array", "items": {"type": "string"}, "description": "Exact file names to keep"},
@@ -382,8 +386,9 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
         ref = str(args.get("model") or "")
         if ref.isdigit():
             ref = _model(ctx, ref)["repo_id"]
+        want_q = str(args.get("quant") or "").strip()
         try:
-            info = ctx.use_info(base, ref)
+            info = ctx.use_info(base, ref, want_q) if want_q else ctx.use_info(base, ref)
         except LookupError as exc:
             raise ToolError(str(exc)) from exc
         h = (args.get("harness") or "").lower()
@@ -472,12 +477,13 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
         from . import ollama, registry
         m = _model(ctx, args.get("model"))
         target, oname = str(args.get("target") or ""), str(args.get("name") or "").strip().lower()
+        want_q = str(args.get("quant") or "latest").strip() or "latest"
         if target not in ctx.settings.ollama_targets:
             raise ToolError(f"unknown target; configured: {', '.join(ctx.settings.ollama_targets) or 'none'}")
         if not ollama.valid_name(oname):
             raise ToolError("not a valid Ollama model name")
         rev = _latest_rev(ctx, m)
-        got = registry.pick(conn, *m["repo_id"].split("/", 1), "latest")
+        got = registry.pick(conn, *m["repo_id"].split("/", 1), want_q)
         if isinstance(got, str):
             raise ToolError(got)
         _, main, proj = got
@@ -485,18 +491,25 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
         return {"job_id": ctx.queue("ollama-push", m["id"], revision_id=rev["id"],
                                     params={"target": target, "name": oname, "files": files})}
     if name == "set_alias":
+        from . import serve
         m = _model(ctx, args.get("model"))
         rev = _latest_rev(ctx, m)
         alias = str(args.get("alias") or "").strip().lower()
         profile = str(args.get("profile") or "default").strip().lower()
+        want_q = str(args.get("quant") or "").strip()
         if not alias:
             raise ToolError("alias is required")
-        conn.execute("INSERT INTO aliases(name, profile, revision_id, updated_at) VALUES (?,?,?,?) ON CONFLICT(name, "
-                     "profile) DO UPDATE SET revision_id=excluded.revision_id, updated_at=excluded.updated_at",
-                     (alias, profile, rev["id"], db.now()))
-        db.event(conn, "alias", f"{alias} [{profile}] -> {rev['path']} (agent)", m["id"])
+        if want_q and serve.primary_file(m["category"], serve.revision_files(conn, rev["id"]), want_q) is None:
+            raise ToolError(f"no quant matching {want_q!r} in {m['repo_id']}")
+        conn.execute("INSERT INTO aliases(name, profile, revision_id, quant, updated_at) VALUES (?,?,?,?,?) ON CONFLICT(name, "
+                     "profile) DO UPDATE SET revision_id=excluded.revision_id, quant=excluded.quant, updated_at=excluded.updated_at",
+                     (alias, profile, rev["id"], want_q, db.now()))
+        db.event(conn, "alias", f"{alias} [{profile}] -> {rev['path']}" + (f" ({want_q})" if want_q else "") + " (agent)", m["id"])
         db.write_manifest(conn, ctx.settings.root)
-        return {"alias": alias, "profile": profile, "model": m["repo_id"], "revision": rev["revision"]}
+        out_alias = {"alias": alias, "profile": profile, "model": m["repo_id"], "revision": rev["revision"]}
+        if want_q:
+            out_alias["quant"] = want_q
+        return out_alias
     if name == "delete_revision":
         try:
             ctx.delete_revision(int(args["revision_id"]), str(args.get("confirm") or ""))

@@ -363,10 +363,10 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     def file_url(request: Request, rev_id: int, relpath: str) -> str:
         return f"{base_url(request)}/files/{rev_id}/{quote(relpath)}"
 
-    def network_info(request: Request, rev, category: str) -> dict:
+    def network_info(request: Request, rev, category: str, quant: str = "") -> dict:
         """What another machine needs to load this revision: main file, projector, URLs."""
         files = serve.revision_files(conn, rev["id"])
-        main = serve.primary_file(category, files)
+        main = serve.primary_file(category, files, quant=quant) or (serve.primary_file(category, files) if quant else None)
         proj = serve.projector_file(files) if category.startswith("llm") else None
         info = {"main": main, "projector": proj, "url": file_url(request, rev["id"], main) if main else "",
                 "projector_url": file_url(request, rev["id"], proj) if proj else "",
@@ -725,11 +725,15 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             src.revision = revision
         if category not in CATEGORIES:
             raise ValueError(f"unknown category {category!r}")
-        existing = conn.execute("SELECT id FROM models WHERE key=?", (src.key,)).fetchone()
+        existing = conn.execute("SELECT id, include_patterns, notes FROM models WHERE key=?", (src.key,)).fetchone()
         if existing:
+            has_revs = conn.execute("SELECT 1 FROM revisions WHERE model_id=? AND status!='deleted'",
+                                    (existing["id"],)).fetchone() is not None
+            merged = fetch.merge_patterns(existing["include_patterns"], include_patterns, has_revisions=has_revs)
+            merged_notes = existing["notes"] if existing["notes"] and not notes.strip() else (notes or existing["notes"])
             conn.execute("UPDATE models SET status=CASE WHEN status='discovered' THEN 'approved' ELSE status END, "
-                         "category=?, include_patterns=?, track=CASE WHEN ? THEN 0 WHEN status='discovered' THEN 1 "
-                         "ELSE track END WHERE id=?", (category, include_patterns, int(lock), existing["id"]))
+                         "category=?, include_patterns=?, notes=?, track=CASE WHEN ? THEN 0 WHEN status='discovered' THEN 1 "
+                         "ELSE track END WHERE id=?", (category, merged, merged_notes, int(lock), existing["id"]))
             model_id = existing["id"]
             # adding another quant of a model you have keeps its Updates choice; locking still locks
             was = conn.execute("SELECT status FROM models WHERE id=?", (model_id,)).fetchone()["status"]
@@ -757,18 +761,30 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return model_id
 
     @app.post("/add")
-    def add(source: str = Form(...), category: str = Form(...), include_patterns: str = Form(""),
+    def add(source: str = Form(...), category: str = Form(...), include_patterns: list[str] = Form(default=[]),
             variant: str = Form(""), priority: str = Form("normal"), notes: str = Form(""),
             download_now: str = Form(""), projector: str = Form(""), lock: str = Form(""),
-            updates: str = Form("")):
+            updates: str = Form(""), from_picker: str = Form("")):
+        joined = ", ".join(p.strip() for p in include_patterns if p and p.strip())
+        if from_picker and not joined:
+            try:
+                s = sources.parse(source)
+                if s.source == "hf":
+                    return back(f"/explore/{quote(s.repo_id)}?error={quote('Tick at least one quant to download.')}"
+                                f"&category={quote(category)}")
+            except ValueError:
+                pass
+            return back(f"/add?error={quote('Tick at least one quant to download.')}&source={quote(source)}&category={quote(category)}")
         if projector.strip():
-            include_patterns = ", ".join(p for p in (include_patterns.strip(), projector.strip()) if p)
+            existing_pats = fetch.parse_patterns(joined)
+            if projector.strip() not in existing_pats:
+                joined = ", ".join(p for p in (joined, projector.strip()) if p)
         if updates in ("ask", "auto", "locked"):                         # the Updates choice
             lock, auto = updates == "locked", updates == "auto"
         else:                                                            # older forms and scripts: a lock checkbox
             lock, auto = bool(lock), None
         try:
-            model_id = add_model(source, category, include_patterns, variant, priority, notes, bool(download_now),
+            model_id = add_model(source, category, joined, variant, priority, notes, bool(download_now),
                                  lock=lock, auto_update=auto)
         except ValueError as exc:
             return back(f"/add?error={quote(str(exc))}&source={quote(source)}&category={quote(category)}")
@@ -802,7 +818,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return {"job_ids": jobs}
 
     @app.get("/model/{model_id}", response_class=HTMLResponse)
-    def model_page(request: Request, model_id: int, lock: str = "", error: str = ""):
+    def model_page(request: Request, model_id: int, lock: str = "", error: str = "", quant: str = "", notice: str = ""):
         m = model_or_404(model_id)
         revs = conn.execute("SELECT * FROM revisions WHERE model_id=? ORDER BY downloaded_at DESC", (model_id,)).fetchall()
         files = {r["id"]: conn.execute("SELECT * FROM files WHERE revision_id=? ORDER BY relpath", (r["id"],)).fetchall()
@@ -815,14 +831,26 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         fit_all = [(mc, model_fit(m, machinesmod.runner(mc))) for mc in machinesmod.all_machines(conn)]
         bench = model_bench(m, fit, benchmod.by_key(conn).get(m["key"]))
         nets = {r["id"]: network_info(request, r, m["category"]) for r in revs if r["status"] == "present"}
+        rev_quants = {r["id"]: serve.gguf_variants(m["category"], [(f["relpath"], f["size"]) for f in files.get(r["id"], [])])
+                      for r in revs if r["status"] != "deleted"}
         suggested = m["name"].lower().removesuffix("-gguf").replace(" ", "-")[:60]
         latest = next((r for r in revs if r["status"] == "present"), None)
+        quants = rev_quants.get(latest["id"], []) if latest is not None else []
+        is_gguf = bool(quants) or "gguf" in (m["repo_id"] or "").lower() or any(n.get("gguf") for n in nets.values())
         use = None
         if latest is not None:
             try:
-                use = use_info(base_url(request), m["repo_id"])
+                use = use_info(base_url(request), m["repo_id"], quant=quant)
             except LookupError:
-                use = None
+                try:
+                    use = use_info(base_url(request), m["repo_id"]) if quant else None
+                except LookupError:
+                    use = None
+        suggested_ollama = suggested
+        if len(quants) > 1 and use and use.get("selected_quant"):
+            qtag = re.sub(r"[^a-z0-9._-]+", "-", use["selected_quant"].lower()).strip("-")
+            if qtag:
+                suggested_ollama = f"{suggested[:44]}:{qtag[:15]}"
         size = sum(r["size"] or 0 for r in revs if r["status"] == "present")
         in_colls = conn.execute("SELECT c.* FROM collections c JOIN collection_models cm ON cm.collection_id=c.id "
                                 "WHERE cm.model_id=? ORDER BY c.name", (model_id,)).fetchall()
@@ -845,7 +873,10 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         auto_note = (watchmod.why_not_auto(conn, settings, m) if m["auto_update"] and m["track"]
                      and m["upstream_state"] == "update-available" else "")
         renamed = db.kv_get(conn, f"renamed:{model_id}") or ""
-        return render(request, "model.html", lock_note=lock, error=error, active=active, got=got, finishing=finishing, fit=fit, fit_all=fit_all, bench=bench, nets=nets, suggested=suggested, use=use, latest=latest,
+        return render(request, "model.html", lock_note=lock, error=error, notice=notice, active=active, got=got,
+                      finishing=finishing, fit=fit, fit_all=fit_all, bench=bench, nets=nets, suggested=suggested,
+                      suggested_ollama=suggested_ollama, use=use, latest=latest, quants=quants, rev_quants=rev_quants,
+                      is_gguf=is_gguf,
                       check_error=check_error, renamed=renamed, skipped=watchmod.skipped(conn, model_id),
                       offered=watchmod.offered(conn, m), last_failed=last_failed, auto_note=auto_note,
                       checking=is_checking,
@@ -1049,11 +1080,24 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         rev_job(rev_id, "restore")
         return back("/jobs")
 
+    @app.post("/revision/{rev_id}/remove-quant")
+    def remove_quant_route(rev_id: int, quant: str = Form(...)):
+        rev = conn.execute("SELECT model_id FROM revisions WHERE id=?", (rev_id,)).fetchone()
+        if rev is None:
+            raise HTTPException(404)
+        try:
+            gone = prune.remove_quant(settings, conn, rev_id, quant)
+        except fetch.FetchError as exc:
+            return back(f"/model/{rev['model_id']}?error={quote(str(exc))}")
+        db.write_manifest(conn, settings.root)
+        return back(f"/model/{rev['model_id']}?" + urlencode({"notice": f"Removed {gone['label']}, {human(gone['freed'])} freed"}))
+
     @app.post("/alias")
     def set_alias(name: str = Form(...), profile: str = Form("default"), revision_id: int = Form(...),
-                  next: str = Form("")):  # noqa: A002 - form field name
-        rev = conn.execute("SELECT * FROM revisions WHERE id=? AND status='present'", (revision_id,)).fetchone()
-        name, profile = name.strip().lower(), (profile.strip().lower() or "default")
+                  quant: str = Form(""), next: str = Form("")):  # noqa: A002 - form field name
+        rev = conn.execute("SELECT r.*, m.category FROM revisions r JOIN models m ON m.id=r.model_id "
+                           "WHERE r.id=? AND r.status='present'", (revision_id,)).fetchone()
+        name, profile, quant = name.strip().lower(), (profile.strip().lower() or "default"), quant.strip()
         problem = ""
         if rev is None or not name:
             problem = "an alias needs a name and a downloaded model"
@@ -1061,20 +1105,24 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             problem = "alias names use lowercase letters, digits, dots, dashes and underscores"
         elif profile != "default" and machinesmod.by_name(conn, profile) is None:
             problem = f"no machine called {profile}: add it on the Machines page first"
+        elif quant and serve.primary_file(rev["category"], serve.revision_files(conn, revision_id), quant) is None:
+            problem = f"no quant matching {quant} in that revision"
         if problem:
             if next == "/aliases" or re.fullmatch(r"/model/\d+", next):
                 return back(f"{next}?error={quote(problem)}")
             raise HTTPException(400, problem)
-        conn.execute("INSERT INTO aliases(name, profile, revision_id, updated_at) VALUES (?,?,?,?) "
-                     "ON CONFLICT(name, profile) DO UPDATE SET revision_id=excluded.revision_id, updated_at=excluded.updated_at",
-                     (name, profile, revision_id, db.now()))
-        db.event(conn, "alias", f"{name} [{profile}] -> {rev['path']}", rev["model_id"])
+        conn.execute("INSERT INTO aliases(name, profile, revision_id, quant, updated_at) VALUES (?,?,?,?,?) "
+                     "ON CONFLICT(name, profile) DO UPDATE SET revision_id=excluded.revision_id, "
+                     "quant=excluded.quant, updated_at=excluded.updated_at",
+                     (name, profile, revision_id, quant, db.now()))
+        q_note = f" ({quant})" if quant else ""
+        db.event(conn, "alias", f"{name} [{profile}] -> {rev['path']}{q_note}", rev["model_id"])
         db.write_manifest(conn, settings.root)
         return back("/aliases" if next == "/aliases" else f"/model/{rev['model_id']}")
 
     @app.post("/revision/{rev_id}/ollama")
     def push_to_ollama(request: Request, rev_id: int, target: str = Form(...), name: str = Form(...),
-                       projector: str = Form("")):
+                       projector: str = Form(""), main_file: str = Form("")):
         rev = conn.execute("SELECT r.*, m.category FROM revisions r JOIN models m ON m.id=r.model_id "
                            "WHERE r.id=? AND r.status='present'", (rev_id,)).fetchone()
         if rev is None:
@@ -1085,9 +1133,17 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         if not ollamamod.valid_name(name):
             raise HTTPException(400, "not a valid Ollama model name")
         info = network_info(request, rev, rev["category"])
-        if not info["ollama_ok"]:
+        chosen_main = info["main"]
+        if main_file.strip():
+            rev_files = {p for p, _ in serve.revision_files(conn, rev_id)}
+            cand = main_file.strip()
+            if (cand not in rev_files or not cand.lower().endswith(".gguf")
+                    or serve.PROJECTOR.search(cand) or serve.is_sharded(cand)):
+                raise HTTPException(400, "Ollama needs a single-file GGUF from this revision")
+            chosen_main = cand
+        elif not info["ollama_ok"]:
             raise HTTPException(400, "Ollama needs a single-file GGUF (this revision has none, or it is split into shards)")
-        files = [info["main"]] + ([info["projector"]] if projector and info["projector"] else [])
+        files = [chosen_main] + ([info["projector"]] if projector and info["projector"] else [])
         queue("ollama-push", rev["model_id"], revision_id=rev_id,
               params={"target": target, "name": name, "files": files})
         return back("/jobs")
@@ -1098,7 +1154,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         rev = serve.resolve_alias(conn, alias, profile)
         if rev is None:
             raise HTTPException(404, "no such alias")
-        main = serve.primary_file(rev["category"], serve.revision_files(conn, rev["id"]))
+        rfiles = serve.revision_files(conn, rev["id"])
+        aq = rev["alias_quant"] or ""
+        main = serve.primary_file(rev["category"], rfiles, quant=aq) or (serve.primary_file(rev["category"], rfiles) if aq else None)
         if main is None:
             raise HTTPException(404, "alias revision has no weight file")
         return RedirectResponse(f"/files/{rev['id']}/{quote(main)}", status_code=307)
@@ -1115,17 +1173,24 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     app.include_router(hfapi.router(conn, settings))
     app.include_router(registrymod.router(conn, settings))
 
-    def use_info(base: str, model: str) -> dict:
-        """How to load a model in each harness. `model` is an alias (best-coding, best-coding@laptop) or a repo id.
-        Every command pulls from this archive, never from the internet. Raises LookupError."""
+    def use_info(base: str, model: str, quant: str = "") -> dict:
+        """How to load a model in each harness. `model` is an alias (best-coding, best-coding@laptop) or a repo id
+        (optionally `org/repo:quant`). Every command pulls from this archive, never from the internet. Raises LookupError."""
         profile, is_alias = "", False
+        want_quant = (quant or "").strip()
         if "/" in model:
-            repo, revision = model, "main"
-            m = conn.execute("SELECT * FROM models WHERE lower(repo_id)=lower(?)", (repo,)).fetchone()
+            repo_part = model
+            m = conn.execute("SELECT * FROM models WHERE lower(repo_id)=lower(?)", (repo_part,)).fetchone()
+            if m is None and ":" in repo_part:
+                cand_repo, _, inline_q = repo_part.partition(":")
+                m = conn.execute("SELECT * FROM models WHERE lower(repo_id)=lower(?)", (cand_repo,)).fetchone()
+                if m is not None and not want_quant:
+                    want_quant = inline_q.strip()
+                    repo_part = cand_repo
+            repo, revision = (m["repo_id"] if m else repo_part), "main"
             rev = conn.execute("SELECT * FROM revisions WHERE model_id=? AND status='present' ORDER BY downloaded_at DESC, id DESC "
                                "LIMIT 1", (m["id"],)).fetchone() if m else None
             category = m["category"] if m else ""
-            repo = m["repo_id"] if m else repo
         else:
             alias, _, profile = model.partition("@")
             is_alias = True
@@ -1133,18 +1198,31 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             repo, revision = f"{hfapi.ALIAS_ORG}/{alias.lower()}", (profile or "main")
             m = conn.execute("SELECT * FROM models WHERE id=?", (rev["model_id"],)).fetchone() if rev else None
             category = rev["category"] if rev else ""
+            if rev is not None and not want_quant and rev["alias_quant"]:
+                want_quant = rev["alias_quant"]
         if rev is None or m is None:
             raise LookupError(f"no model or alias {model!r} in the archive")
         files = serve.revision_files(conn, rev["id"])
-        main = serve.primary_file(category, files)
+        quants = serve.gguf_variants(category, files)
+        main = serve.primary_file(category, files, quant=want_quant)
+        if main is None and is_alias and want_quant and not quant:
+            main = serve.primary_file(category, files)
+        if want_quant and main is None:
+            raise LookupError(f"no quant matching {want_quant!r} in {repo}")
         proj = serve.projector_file(files) if category.startswith("llm") else None
         gguf = bool(main and main.lower().endswith(".gguf"))
+        ollama_ok = bool(gguf and main and not serve.is_sharded(main))
+        selected_v = next((v for v in quants if v["main"] == main), None)
+        selected_quant = selected_v["label"] if selected_v else ""
         rev_flag = "" if revision == "main" else f" --revision {revision}"
         hf = f"{base}/hf"
-        quant = ""
-        if gguf:
-            q = re.search(r"(?i)(UD-)?(I?Q\d[\w]*?|BF16|F16|F32|MXFP4)(?=[-.])", PurePosixPath(main).name)
-            quant = q.group(0) if q else ""
+        quant_tag = ""
+        if gguf and main:
+            if selected_v:
+                quant_tag = selected_v["tag"]
+            else:
+                q = re.search(r"(?i)(UD-)?(I?Q\d[\w]*?|BF16|F16|F32|MXFP4)(?=[-.])", PurePosixPath(main).name)
+                quant_tag = q.group(0) if q else ""
         furl = lambda rel: f"{base}/files/{rev['id']}/{quote(rel)}"  # noqa: E731
         url = furl(main) if main else ""
         hf_shaped = is_alias or (m["source"] != "ollama" and bool(sources.HF_ID.match(repo)))   # served by /hf
@@ -1157,7 +1235,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         use["curl"] = {"command": f"curl -LO {url}" if url else "", "notes": "Resumable (HTTP ranges)."}
         if gguf:
             if hf_shaped:
-                use["llama.cpp"] = {"command": f"MODEL_ENDPOINT={hf}/ llama-server -hf {repo}{':' + quant if quant else ''}",
+                q_suffix = f":{quant_tag}" if quant_tag else ""
+                use["llama.cpp"] = {"command": f"MODEL_ENDPOINT={hf}/ llama-server -hf {repo}{q_suffix}",
                                     "alt": direct, "notes": "-hf also fetches the vision projector. Split GGUFs: use -hf."}
             else:
                 use["llama.cpp"] = {"command": direct, "notes": ""}
@@ -1171,7 +1250,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                 elif m["source"] == "ollama":
                     ref = f"{host}/ollama/{repo.removeprefix('library/')}"
                 else:
-                    ref = f"{host}/{repo}" + (f":{quant}" if quant else "")
+                    ref = f"{host}/{repo}" + (f":{quant_tag}" if quant_tag else "")
                 manifest, notes = registrymod.manifest_for(conn, settings.rev_dir(rev), rev, main, proj)
                 if m["source"] == "ollama":
                     notes = {**notes, "recipe": "the original Ollama library", "architecture": "this model"}
@@ -1203,7 +1282,11 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                          "Connect > ComfyUI.") if category.startswith(("image", "video")) else "The file on this computer."
             use["local"] = {"command": cmds[0], "notes": notes}
         return {"model": m["name"], "repo": repo, "revision": rev["revision"], "category": category, "main_file": main,
-                "projector": proj, "url": url, "hf_endpoint": hf, "use": use}
+                "projector": proj, "url": url, "hf_endpoint": hf, "ollama_ok": ollama_ok,
+                "selected_quant": selected_quant,
+                "quants": [{"label": v["label"], "tag": v["tag"], "file": v["main"], "size": v["size"],
+                            "ollama_ok": v["ollama_ok"]} for v in quants],
+                "use": use}
 
     def here_paths(rev) -> str:
         """The revision's folder as the host sees it, when ModelLocker shares the computer with the tools."""
@@ -1342,9 +1425,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         return back("/connect")
 
     @app.get("/api/use")
-    def api_use(request: Request, model: str):
+    def api_use(request: Request, model: str, quant: str = ""):
         try:
-            return use_info(base_url(request), model)
+            return use_info(base_url(request), model, quant=quant)
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
 
@@ -1474,18 +1557,21 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     @app.get("/api/aliases")
     def api_aliases(request: Request):
         out = []
-        for a in conn.execute("SELECT a.name, a.profile, a.updated_at, r.id AS rev_id, r.revision, r.path, m.key, m.name AS model, "
-                              "m.category FROM aliases a JOIN revisions r ON r.id=a.revision_id JOIN models m ON m.id=r.model_id "
-                              "WHERE r.status='present' ORDER BY a.name, a.profile"):
-            info = network_info(request, {"id": a["rev_id"]}, a["category"])
+        for a in conn.execute("SELECT a.name, a.profile, a.quant, a.updated_at, r.id AS rev_id, r.revision, r.path, "
+                              "m.key, m.name AS model, m.category FROM aliases a JOIN revisions r ON r.id=a.revision_id "
+                              "JOIN models m ON m.id=r.model_id WHERE r.status='present' ORDER BY a.name, a.profile"):
+            info = network_info(request, {"id": a["rev_id"]}, a["category"], quant=a["quant"] or "")
             q = "" if a["profile"] == "default" else f"?profile={quote(a['profile'])}"
             sha = conn.execute("SELECT sha256, size FROM files WHERE revision_id=? AND relpath=?",
                                (a["rev_id"], info["main"])).fetchone() if info["main"] else None
-            out.append({"alias": a["name"], "profile": a["profile"], "model": a["model"], "key": a["key"],
-                        "revision": a["revision"], "path": a["path"], "file": info["main"],
-                        "sha256": sha["sha256"] if sha else None, "size": sha["size"] if sha else None,
-                        "url": f"{base_url(request)}/dl/{quote(a['name'])}{q}", "file_url": info["url"],
-                        "projector_url": info["projector_url"] or None, "updated_at": a["updated_at"]})
+            row = {"alias": a["name"], "profile": a["profile"], "model": a["model"], "key": a["key"],
+                   "revision": a["revision"], "path": a["path"], "file": info["main"],
+                   "sha256": sha["sha256"] if sha else None, "size": sha["size"] if sha else None,
+                   "url": f"{base_url(request)}/dl/{quote(a['name'])}{q}", "file_url": info["url"],
+                   "projector_url": info["projector_url"] or None, "updated_at": a["updated_at"]}
+            if a["quant"]:
+                row["quant"] = a["quant"]
+            out.append(row)
         return JSONResponse(out)
 
     @app.post("/alias/delete")

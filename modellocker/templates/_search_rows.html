@@ -13,6 +13,6 @@
   <td data-col="likes" data-sort-val="{{ r.likes or '' }}" class="sub num">{% if r.likes %}{{ '{:,}'.format(r.likes) }}{% endif %}</td>
   <td data-col="downloads" data-sort-val="{{ r.downloads or '' }}" class="sub num">{% if r.downloads %}{{ '{:,}'.format(r.downloads) }} ↓{% endif %}</td>
   <td data-col="size" data-sort-val="{{ r.size or '' }}" class="sub num" hidden>{% if r.size %}{{ '~' if r.size_estimated }}{{ r.size|human }}{% endif %}</td>
-  <td data-col="action" class="go">{% if r.in_library %}<span class="pill ok">in library</span>{% else %}{{ 'Pick files' if r.source in ('hf', 'ollama') else 'Add' }} <span class="arr" aria-hidden="true">→</span>{% endif %}</td>
+  <td data-col="action" class="go">{% if r.in_library %}<span class="pill ok">in library</span>{% if r.source in ('hf', 'ollama') %} <a class="more-quants" href="{{ r.href }}">{{ 'Quants' if r.source == 'hf' else 'Tags' }} <span class="arr" aria-hidden="true">→</span></a>{% endif %}{% else %}{{ 'Pick files' if r.source in ('hf', 'ollama') else 'Add' }} <span class="arr" aria-hidden="true">→</span>{% endif %}</td>
 </tr>
 {% endfor %}

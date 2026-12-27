@@ -48,7 +48,7 @@ def router(conn: Any, settings: Any) -> APIRouter:
             row = None
             if SHA.match(revision.lower()):   # clients re-ask by the commit they got from model_info
                 row = conn.execute(
-                    "SELECT r.*, m.category FROM aliases a JOIN revisions r ON r.id=a.revision_id "
+                    "SELECT r.*, a.quant AS alias_quant, m.category FROM aliases a JOIN revisions r ON r.id=a.revision_id "
                     "JOIN models m ON m.id=r.model_id WHERE a.name=? AND r.revision LIKE ? AND r.status='present' "
                     "LIMIT 1", (alias.lower(), revision.lower() + "%")).fetchone()
             if row is None:
@@ -157,17 +157,23 @@ def router(conn: Any, settings: Any) -> APIRouter:
     @r.get("/v2/{org}/{name}/manifests/{tag}")
     def llamacpp_manifest(org: str, name: str, tag: str, request: Request):
         """What llama.cpp's `-hf repo[:quant]` asks for: which GGUF (and vision projector) to fetch."""
-        rev = find(f"{org}/{name}", "main")
+        repo_id = f"{org}/{name}"
+        rev = find(repo_id, "main")
         files = [(f["relpath"], f["size"]) for f in files_of(rev)]
         ggufs = [(p, s) for p, s in files if p.lower().endswith(".gguf") and not serve.PROJECTOR.search(p)]
         if not ggufs:
             raise _not_found("file")
+        cat = rev["category"] if rev["category"].startswith("llm") else "llm/general"
         want = tag.lower()
-        if want not in LATEST:
-            ggufs = [(p, s) for p, s in ggufs if want in p.lower()]
-            if not ggufs:
-                raise _not_found("file")
-        main = serve.primary_file(rev["category"] if rev["category"].startswith("llm") else "llm/general", ggufs)
+        alias_q = (rev["alias_quant"] or "").lower() if "alias_quant" in rev.keys() else ""
+        if want in LATEST and alias_q:
+            main = serve.primary_file(cat, ggufs, quant=alias_q) or serve.primary_file(cat, ggufs)
+        elif want in LATEST:
+            main = serve.primary_file(cat, ggufs)
+        else:
+            main = serve.primary_file(cat, ggufs, quant=want)
+        if main is None:
+            raise _not_found("file")
         size = dict(files)[main]
         out = {"ggufFile": {"rfilename": main, "size": size, "blobId": None}}
         proj = serve.projector_file(files)

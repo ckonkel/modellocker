@@ -117,10 +117,13 @@ def evaluate(conn: sqlite3.Connection, settings: Settings, now: datetime | None 
         label = p["name"] + ("" if p["profile"] == "default" else f"@{p['profile']}")
         decision = f"{rev['id']}:{reason}" if rev is not None else reason
         if rev is not None and p["mode"] == "auto":
-            prev = conn.execute("SELECT revision_id FROM aliases WHERE name=? AND profile=?", (p["name"], p["profile"])).fetchone()
+            prev = conn.execute("SELECT a.revision_id, r.model_id FROM aliases a JOIN revisions r ON r.id=a.revision_id "
+                                "WHERE a.name=? AND a.profile=?", (p["name"], p["profile"])).fetchone()
+            same_model = int(prev is not None and prev["model_id"] == rev["model_id"])
             conn.execute("INSERT INTO aliases(name, profile, revision_id, updated_at) VALUES (?,?,?,?) ON CONFLICT(name, profile) "
-                         "DO UPDATE SET revision_id=excluded.revision_id, updated_at=excluded.updated_at",
-                         (p["name"], p["profile"], rev["id"], db.now()))
+                         "DO UPDATE SET revision_id=excluded.revision_id, quant=CASE WHEN ? THEN aliases.quant ELSE '' END, "
+                         "updated_at=excluded.updated_at",
+                         (p["name"], p["profile"], rev["id"], db.now(), same_model))
             conn.execute("UPDATE alias_policies SET previous_revision_id=? WHERE name=? AND profile=?",
                          (prev["revision_id"] if prev else None, p["name"], p["profile"]))
             db.event(conn, "alias-upgraded", f"{label} -> {rev['path']}: {reason}", rev["model_id"])

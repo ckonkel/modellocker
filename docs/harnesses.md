@@ -54,8 +54,9 @@ OPENAI_API_KEY=ak_...          # a ModelLocker API key with the read scope; anyt
 - **Open WebUI**: Settings > Connections > OpenAI API: `http://nas:8770/v1`. Every archived model shows in the picker.
 
 `GET /v1/models` lists aliases first (`best-coding`, `best-coding@laptop`), then every archived language and
-embedding model by repo id. Using an alias is the point: move `best-coding` to a newer model in ModelLocker and
-every harness switches with no config change.
+embedding model by repo id (plus `org/repo:<quant>` entries when multiple GGUF quants are archived for one repo).
+Using an alias is the point: move `best-coding` to a newer model (or a specific quant per machine) in ModelLocker
+and every harness switches with no config change.
 
 ## Which machine runs it
 

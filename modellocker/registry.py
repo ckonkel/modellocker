@@ -147,7 +147,7 @@ def pick(conn, ns: str, name: str, tag: str) -> tuple[Any, str, str | None] | st
         rev = serve.resolve_alias(conn, name, "default" if tag in LATEST else tag)
         if rev is None:
             return f"no alias {name!r} (profile {tag!r}) in this archive"
-        quant = ""
+        quant = (rev["alias_quant"] or "").lower()
     elif ns.lower() == "ollama":                  # archived from the Ollama library: ollama/<name>:<tag>
         rev = conn.execute(
             "SELECT r.*, m.category FROM models m JOIN revisions r ON r.model_id=m.id WHERE m.source='ollama' "
@@ -165,13 +165,15 @@ def pick(conn, ns: str, name: str, tag: str) -> tuple[Any, str, str | None] | st
         quant = "" if tag in LATEST else tag
     files = serve.revision_files(conn, rev["id"])
     ggufs = [(p, s) for p, s in files if p.lower().endswith(".gguf") and not serve.PROJECTOR.search(p)]
-    if quant:
-        ggufs = [(p, s) for p, s in ggufs if quant in Path(p).name.lower()]
     if not ggufs:
-        return "no GGUF" + (f" matching {quant!r}" if quant else "") + " in this revision"
+        return "no GGUF in this revision"
     cat = rev["category"] if rev["category"].startswith("llm") else "llm/general"
-    main = serve.primary_file(cat, ggufs)
-    if main is None or serve.is_sharded(main):
+    main = serve.primary_file(cat, ggufs, quant=quant)
+    if main is None and ns.lower() == "library" and quant:
+        main = serve.primary_file(cat, ggufs)
+    if main is None:
+        return f"no GGUF matching {quant!r} in this revision"
+    if serve.is_sharded(main):
         return "Ollama needs a single-file GGUF; this one is split into shards"
     return rev, main, serve.projector_file(files)
 

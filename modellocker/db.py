@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS aliases (
   name TEXT NOT NULL,
   profile TEXT NOT NULL DEFAULT 'default',
   revision_id INTEGER NOT NULL REFERENCES revisions(id),
+  quant TEXT DEFAULT '',
   updated_at TEXT NOT NULL,
   PRIMARY KEY (name, profile)
 );
@@ -231,7 +232,8 @@ ADDED_COLUMNS = [("models", "eval_mode", "TEXT DEFAULT ''"),
                  ("machines", "ram_bw", "REAL DEFAULT 0"),       # GB/s measured or reported; 0 = from ram_kind
                  ("machines", "local", "INTEGER DEFAULT 0"),     # ModelLocker runs on this computer too
                  ("machines", "runner_url", "TEXT DEFAULT ''"),  # its OpenAI-compatible server (llama-swap, Ollama...)
-                 ("models", "auto_update", "INTEGER DEFAULT 0")]  # download new upstream revisions without asking
+                 ("models", "auto_update", "INTEGER DEFAULT 0"),  # download new upstream revisions without asking
+                 ("aliases", "quant", "TEXT DEFAULT ''")]        # optional quant tag/file inside a multi-quant revision
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -315,7 +317,7 @@ def export(conn: sqlite3.Connection) -> dict:
                                                        "gpus", "ram_kind", "ram_bw")}
                        for r in conn.execute("SELECT * FROM machines ORDER BY name")]
     out["aliases"] = [dict(a) for a in conn.execute(
-        "SELECT a.name, a.profile, m.key AS model, r.revision FROM aliases a "
+        "SELECT a.name, a.profile, a.quant, m.key AS model, r.revision FROM aliases a "
         "JOIN revisions r ON r.id=a.revision_id JOIN models m ON m.id=r.model_id ORDER BY a.name, a.profile")]
     return out
 

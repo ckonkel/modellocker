@@ -87,6 +87,23 @@ document.querySelectorAll("[data-machine-form]").forEach((form) => {
   });
 });
 
+// Quant picker: running total across multiple checked quants, and disable submit when none are ticked.
+document.querySelectorAll("form[data-quant-picker]").forEach((form) => {
+  const boxes = [...form.querySelectorAll('input[type="checkbox"][name="include_patterns"]:not(:disabled)')];
+  const go = form.querySelector("[data-quant-go]");
+  if (!go || !boxes.length) return;
+  const update = () => {
+    const on = boxes.filter((b) => b.checked);
+    const gb = on.reduce((t, b) => t + parseFloat(b.dataset.gb || 0), 0);
+    go.disabled = !on.length;
+    if (!on.length) go.textContent = "Pick a quant";
+    else if (on.length === 1) go.textContent = `Download (${gb.toFixed(1)} GB)`;
+    else go.textContent = `Download ${on.length} quants (${gb.toFixed(1)} GB)`;
+  };
+  form.addEventListener("change", update);
+  update();
+});
+
 // Starter list: running total, quick picks.
 document.querySelectorAll("[data-starter]").forEach((form) => {
   const boxes = [...form.querySelectorAll("input[name=source]:not(:disabled)")];
@@ -287,8 +304,13 @@ const ml = window.ml = {
 
 // Server-side confirmations become toasts; error messages shake once when the page shows them.
 document.querySelectorAll("[data-toast]").forEach((n) => { ml.toast(n.dataset.toast); n.hidden = true; });
-// a one-time message carried in the address (?deleted=) isn't shown again on reload or Back
-if (new URLSearchParams(location.search).has("deleted")) history.replaceState(null, "", location.pathname);
+// a one-time message carried in the address (?deleted= or ?notice=) isn't shown again on reload or Back
+if (new URLSearchParams(location.search).has("deleted") || new URLSearchParams(location.search).has("notice")) {
+  const u = new URL(location.href);
+  u.searchParams.delete("deleted");
+  u.searchParams.delete("notice");
+  history.replaceState(null, "", u.pathname + (u.search ? u.search : ""));
+}
 
 // Remember query/filter state for top-level views (Library, Discover) while navigating around in this tab.
 // Clicking the active menu item again resets it back to its clean default view.
@@ -787,8 +809,13 @@ document.addEventListener("click", (e) => {
   if (e.target.closest(".cap-tag[data-cap]")) return;
   const row = e.target.closest(".srow-hit");
   if (!row || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-  const link = row.querySelector("a.row-link");
+  const more = e.target.closest("a.more-quants");
   const go = row.querySelector(".go");
+  if (more) {
+    if (go) { go.textContent = "Reading files…"; go.classList.add("shimmer"); }
+    return;
+  }
+  const link = row.querySelector("a.row-link");
   if (go && !row.querySelector(".pill")) { go.textContent = "Reading files…"; go.classList.add("shimmer"); }
   if (link && !e.target.closest("a")) link.click();
 });

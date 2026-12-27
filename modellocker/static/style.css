@@ -1187,3 +1187,14 @@ details.fold > summary:hover h2 { color: var(--accent); }
 /* Lazy-loading footer under Discover results */
 .load-more { display: flex; align-items: center; justify-content: center; gap: .75rem; padding: 1.1rem 0 1.4rem; }
 .load-more .sub { display: inline-flex; align-items: center; gap: .4rem; font-size: .86rem; }
+
+/* Multi-quant switcher, archived quant list and Discover/Add picker shortcut */
+.quant-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: -.2rem 0 .75rem; }
+.rev-quants { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin: .45rem 0; }
+.rev-quant { display: inline-flex; align-items: center; gap: .35rem; padding: .18rem .5rem; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--raise); font-size: .82rem; }
+.rev-quant a { text-decoration: none; color: var(--ink); }
+.rev-quant a:hover { color: var(--accent); }
+.rev-quant form button.small { min-height: 1.45rem; padding: 0 .35rem; line-height: 1; }
+a.more-quants { margin-left: .35rem; font-size: .82rem; font-weight: 500; color: var(--muted); text-decoration: none; white-space: nowrap; }
+a.more-quants:hover { color: var(--accent); text-decoration: underline; }

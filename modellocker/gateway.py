@@ -39,39 +39,63 @@ def _err(status: int, text: str, kind: str = "invalid_request_error") -> JSONRes
 
 
 def catalog(conn) -> list[dict]:
-    """Archived models a harness can ask for: aliases first, then each language or embedding model by repo id."""
+    """Archived models a harness can ask for: aliases first, then each language or embedding model by repo id
+    (plus `repo:quant` entries when multiple GGUF quants are archived in the same repo)."""
     out, seen = [], set()
-    for a in conn.execute("SELECT a.name, a.profile, r.id AS rev_id, m.repo_id, m.category, m.publisher FROM aliases a "
-                          "JOIN revisions r ON r.id=a.revision_id JOIN models m ON m.id=r.model_id "
+    for a in conn.execute("SELECT a.name, a.profile, a.quant, r.id AS rev_id, m.repo_id, m.category, m.publisher "
+                          "FROM aliases a JOIN revisions r ON r.id=a.revision_id JOIN models m ON m.id=r.model_id "
                           "WHERE r.status='present' AND (m.category LIKE 'llm%' OR m.category IN ('embeddings','rerankers')) "
                           "ORDER BY a.name, a.profile"):
         name = a["name"] if a["profile"] == "default" else f"{a['name']}@{a['profile']}"
+        aq = a["quant"] or ""
+        rfiles = serve.revision_files(conn, a["rev_id"]) if aq else []
+        amain = (serve.primary_file(a["category"], rfiles, quant=aq) or serve.primary_file(a["category"], rfiles)) if aq else ""
         out.append({"id": name, "repo": a["repo_id"], "rev_id": a["rev_id"], "category": a["category"],
-                    "owned_by": a["publisher"] or "modellocker", "alias": True})
+                    "owned_by": a["publisher"] or "modellocker", "alias": True, "quant": aq, "main": amain or ""})
     for m in conn.execute("SELECT m.*, (SELECT r.id FROM revisions r WHERE r.model_id=m.id AND r.status='present' "
                           "ORDER BY r.downloaded_at DESC, r.id DESC LIMIT 1) AS rev_id FROM models m "
                           "WHERE (m.category LIKE 'llm%' OR m.category IN ('embeddings','rerankers')) "
                           "AND m.status!='discovered' ORDER BY m.repo_id"):
         if m["rev_id"] and m["repo_id"] not in seen:
             seen.add(m["repo_id"])
+            owner = m["publisher"] or m["repo_id"].split("/")[0]
             out.append({"id": m["repo_id"], "repo": m["repo_id"], "rev_id": m["rev_id"], "category": m["category"],
-                        "owned_by": m["publisher"] or m["repo_id"].split("/")[0], "alias": False})
+                        "owned_by": owner, "alias": False, "quant": "", "main": ""})
+            gvs = serve.gguf_variants(m["category"], serve.revision_files(conn, m["rev_id"]))
+            if len(gvs) > 1:
+                for v in gvs:
+                    qid = f"{m['repo_id']}:{v['tag']}"
+                    if qid not in seen:
+                        seen.add(qid)
+                        out.append({"id": qid, "repo": m["repo_id"], "rev_id": m["rev_id"], "category": m["category"],
+                                    "owned_by": owner, "alias": False, "quant": v["tag"], "main": v["main"]})
     return out
 
 
 def find(conn, name: str) -> dict | None:
     name = (name or "").strip()
-    for e in catalog(conn):
+    entries = catalog(conn)
+    for e in entries:
         if e["id"].lower() == name.lower():
             return e
+    if ":" in name and "/" in name:
+        repo_part, _, want_q = name.partition(":")
+        for e in entries:
+            if not e["alias"] and not e.get("quant") and e["repo"].lower() == repo_part.lower():
+                rfiles = serve.revision_files(conn, e["rev_id"])
+                main = serve.primary_file(e["category"], rfiles, quant=want_q)
+                if main:
+                    matched = next((v for v in serve.gguf_variants(e["category"], rfiles) if v["main"] == main), None)
+                    qtag = matched["tag"] if matched else want_q
+                    return {**e, "id": f"{e['repo']}:{qtag}", "quant": qtag, "main": main}
     return None
 
 
-def size_gb(conn, rev_id: int) -> float:
+def size_gb(conn, rev_id: int, main_override: str = "") -> float:
     files = serve.revision_files(conn, rev_id)
     cat = conn.execute("SELECT m.category FROM revisions r JOIN models m ON m.id=r.model_id WHERE r.id=?",
                        (rev_id,)).fetchone()[0]
-    main = serve.primary_file(cat, files)
+    main = main_override or serve.primary_file(cat, files)
     proj = serve.projector_file(files)
     return sum(s for p, s in files if p in (main, proj)) / 1e9 if main else sum(s for _, s in files) / 1e9
 
@@ -94,7 +118,7 @@ def pick_machine(conn, name: str, header: str, entry: dict):
     default = next((r for r in rows if r["is_default"]), None)
     if default:
         return default, name, ""
-    gb = size_gb(conn, entry["rev_id"])
+    gb = size_gb(conn, entry["rev_id"], entry.get("main") or "")
     for r in rows:
         if fitmod.place(entry["category"], gb, machinesmod.runner(r))["level"] in ("gpu", "offload"):
             return r, name, ""
@@ -128,7 +152,10 @@ def router(conn, settings, base_url: Callable[[Request], str], authorize: Callab
             return None
         host = urlparse(base).netloc
         alias, _, profile = entry["id"].partition("@")
-        ref = (f"{host}/library/{alias}" + (f":{profile}" if profile else "")) if entry["alias"] else f"{host}/{entry['repo']}"
+        if entry["alias"]:
+            ref = f"{host}/library/{alias}" + (f":{profile}" if profile else "")
+        else:
+            ref = f"{host}/{entry['repo']}" + (f":{entry['quant']}" if entry.get("quant") else "")
         tags = await client.get(f"{server}/api/tags", timeout=10)
         have = {m.get("name") for m in tags.json().get("models", [])} if tags.status_code == 200 else set()
         if ref in have or f"{ref}:latest" in have:
@@ -208,7 +235,7 @@ def swap_config(conn, settings, base: str, row, ctx: int = 16384) -> str:
     n = 0
     for e in catalog(conn):
         files = serve.revision_files(conn, e["rev_id"])
-        main = serve.primary_file(e["category"], files)
+        main = e.get("main") or serve.primary_file(e["category"], files)
         if not main or not main.lower().endswith(".gguf") or serve.is_sharded(main):
             continue
         rev = conn.execute("SELECT * FROM revisions WHERE id=?", (e["rev_id"],)).fetchone()
