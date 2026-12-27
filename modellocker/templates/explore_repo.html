@@ -2,6 +2,7 @@
 {% from "_watch.html" import watch %}
 {% block title %}{{ d.repo }}{% endblock %}
 {% block body %}
+{% if notice %}<p class="note" role="status" data-toast="{{ notice }}">{{ notice }}</p>{% endif %}
 <div class="crumbs"><a href="/discover?src=hf&q={{ d.repo.split('/')[1]|urlencode }}">Discover</a> / Hugging Face / {{ d.repo.split('/')[0] }}</div>
 <div class="page-head">
   <div>
@@ -10,7 +11,10 @@
       · {{ d.pipeline or 'no task tag' }}{% if d.license %} · {{ d.license }}{% endif %} · {{ '{:,}'.format(d.downloads) }} downloads {{ watch(d.repo.split('/')[0]) }}
 </p>
   </div>
-  {% if d.in_library %}<a class="btn ghost" href="/model/{{ d.in_library }}">Open in library</a>{% endif %}
+  <div class="actions">
+    {% if d.active_job %}<a class="btn ghost" href="/jobs">Activity</a>{% endif %}
+    {% if d.in_library %}<a class="btn ghost" href="/model/{{ d.in_library }}">Open in Library</a>{% endif %}
+  </div>
 </div>
 
 {% if d.gated %}
@@ -23,30 +27,32 @@
 <form method="post" action="/add" class="explore-pick"{% if d.kind == 'gguf' %} data-quant-picker{% endif %}>
   <input type="hidden" name="source" value="huggingface.co/{{ d.repo }}/tree/{{ d.sha }}">
   <input type="hidden" name="download_now" value="1">
+  <input type="hidden" name="stay_on_explore" value="1">
   {% if d.kind == 'gguf' %}<input type="hidden" name="from_picker" value="1">{% endif %}
   <div class="mgrid">
   <div>
   <section>
-    <h2>{{ 'Pick quants' if d.kind == 'gguf' else 'Files' }}</h2>
-    {% if d.kind == 'gguf' and d.variants %}
-    <p class="sub" style="margin:-.3rem 0 .7rem">{% if d.has_archived %}Archived quants stay in your library; tick one or more additional quants to download them.{% else %}Tick one or more quants to download.{% endif %}</p>
-    {% endif %}
+    <h2>{{ 'Available quants' if d.kind == 'gguf' else 'Files' }}</h2>
     {% if not d.variants %}<p class="empty">This repo has no weight files.</p>{% else %}
     <table class="list pick">
-      <thead><tr><th></th><th>{{ term('quant', 'Quant') if d.kind == 'gguf' else 'Set' }}</th><th class="num">Size</th><th>On {{ RUNNER }}</th><th></th></tr></thead>
+      <thead><tr><th></th><th>{{ term('quant', 'Quant') if d.kind == 'gguf' else 'Set' }}</th><th class="num">Size</th><th>On {{ RUNNER }}</th><th>Status</th><th></th></tr></thead>
       <tbody>
       {% for v in d.variants %}
       <tr class="{{ 'rec' if v.recommended }}">
         <td>{% if d.kind == 'gguf' %}
-          <input type="checkbox" name="include_patterns" value="{{ v.files|join(', ') if v.files else '' }}" id="v{{ loop.index }}" data-gb="{{ '%.3f'|format(v.size / 1e9) }}" {{ 'checked disabled' if (v.archived or v.queued) else ('checked' if v.recommended and not d.has_archived) }}>
+          <input type="checkbox" name="include_patterns" value="{{ v.files|join(', ') if v.files else '' }}" id="v{{ loop.index }}" data-gb="{{ '%.3f'|format(v.size / 1e9) }}" {{ 'checked disabled' if v.state != 'available' else ('checked' if v.recommended and not d.has_archived) }}>
         {% else %}
           <input type="radio" name="include_patterns" value="{{ v.files|join(', ') if v.files else '' }}" id="v{{ loop.index }}" {{ 'checked' if v.recommended }} required>
         {% endif %}</td>
         <td><label for="v{{ loop.index }}"><b>{{ term('quant:' ~ v.label, v.label) if d.kind == 'gguf' else v.label }}</b>{% if v.shards > 1 and d.kind == 'gguf' %} <span class="muted">{{ term('shards', v.shards ~ ' shards') }}</span>{% endif %}
-          {% if v.archived %} <span class="pill ok">in library</span>{% elif v.queued %} <span class="pill">downloading</span>{% endif %}
           {% if v.recommended %} <span class="pill ok">{{ term('best-fit', 'best fit') }}</span>{% endif %}</label></td>
         <td class="num">{{ v.size|human }}</td>
         <td><span class="pill fit-badge fit-{{ v.level }}">{{ term(v.level, {'gpu': 'GPU', 'offload': 'With RAM', 'no': 'Too big'}[v.level]) }}</span></td>
+        <td>{% if v.state == 'downloaded' %}<span class="pill ok">Downloaded</span>
+          {% elif v.state == 'running' %}<a class="pill j-running" href="/jobs">Downloading</a>
+          {% elif v.state == 'queued' %}<a class="pill j-queued" href="/jobs">Queued</a>
+          {% elif v.state == 'paused' %}<a class="pill j-paused" href="/jobs">Paused</a>
+          {% else %}<span class="sub">Not downloaded</span>{% endif %}</td>
         <td>{% if v.first %}<a href="?peek_file={{ v.first|urlencode }}&category={{ d.category }}" class="muted">{{ term('peek', 'peek') }}</a>{% endif %}</td>
       </tr>
       {% endfor %}
@@ -56,7 +62,7 @@
     {% if d.projectors %}
     {% if d.projectors[0].archived %}
     <label class="check"><input type="checkbox" checked disabled>
-      {{ term('mmproj', 'Vision projector') }} <code>{{ d.projectors[0].file }}</code> ({{ d.projectors[0].size|human }}) <span class="pill ok">in library</span></label>
+      {{ term('mmproj', 'Vision projector') }} <code>{{ d.projectors[0].file }}</code> ({{ d.projectors[0].size|human }}) <span class="pill ok">Downloaded</span></label>
     {% else %}
     <label class="check"><input type="checkbox" name="projector" value="{{ d.projectors[0].file }}" checked>
       Include the {{ term('mmproj', 'vision projector') }} <code>{{ d.projectors[0].file }}</code> ({{ d.projectors[0].size|human }})</label>
@@ -67,15 +73,11 @@
   </div>
   <aside>
     <section class="panel">
-      <h3>{{ 'Add quants' if d.has_archived else 'Add to library' }}</h3>
+      <h3>Add to library</h3>
       <label>Category <select name="category">{% for c in CATEGORIES %}<option {{ 'selected' if c == d.category }}>{{ c }}</option>{% endfor %}</select></label>
       <label>Notes <textarea name="notes" rows="2" placeholder="Why it's here">{{ d.notes or '' }}</textarea></label>
-{% if d.has_archived %}
-      <p class="sub">Keeps your Updates setting from <a href="/model/{{ d.in_library }}">the model page</a>.</p>
-{% else %}
-{% include "_updates_select.html" %}
-{% endif %}
-      <button data-quant-go data-has-archived="{{ '1' if d.has_archived else '0' }}" {{ 'disabled' if (not d.variants or (d.kind == 'gguf' and d.available_count == 0)) }}>{{ 'All quants downloaded' if (d.kind == 'gguf' and d.variants and d.available_count == 0) else 'Download' }}</button>
+{% set preset_updates = d.updates_mode %}{% include "_updates_select.html" %}
+      <button data-quant-go {{ 'disabled' if (not d.variants or (d.kind == 'gguf' and d.available_count == 0)) }}>{{ 'All quants downloaded' if (d.kind == 'gguf' and d.variants and d.available_count == 0) else 'Download' }}</button>
     </section>
     {% if peek %}
     <section class="panel">

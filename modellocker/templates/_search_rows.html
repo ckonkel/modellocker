@@ -1,7 +1,7 @@
 {% from "_icons.html" import icon %}
 {% set fit_rank = {'gpu': '3', 'offload': '2', 'no': '1'} %}
 {% set fit_text = {'gpu': 'GPU', 'offload': 'With RAM', 'no': 'Too big'} %}
-{% for r in results %}{% set k = kind_of(r.category) %}{% set dest = ('/model/' ~ r.in_library) if r.in_library else (r.href ~ ('&category=' ~ r.category|urlencode if r.href.startswith('/add?') else '')) %}{% set caps = r.capabilities or [] %}
+{% for r in results %}{% set k = kind_of(r.category) %}{% set dest = r.href if r.source in ('hf', 'ollama') else (('/model/' ~ r.in_library) if r.in_library else (r.href ~ ('&category=' ~ r.category|urlencode if r.href.startswith('/add?') else ''))) %}{% set caps = r.capabilities or [] %}
 <tr class="srow-hit" data-result-key="{{ r.source }}:{{ r.id }}" data-caps="{{ caps|map(attribute=0)|join(',') }}" style="--k: {{ k.color }}">
   <td data-col="source" data-sort-val="{{ SOURCE_LABELS[r.source]|lower }}" class="src src-{{ r.source }}">{{ SOURCE_LABELS[r.source] }}</td>
   <td data-col="model" data-sort-val="{{ ((r.org ~ '/' if r.org else '') ~ r.title)|lower }}" class="hname"><a class="row-link" href="{{ dest }}">{% if r.org %}<span class="org">{{ r.org }}/</span>{% endif %}{{ r.title }}</a></td>
@@ -13,6 +13,6 @@
   <td data-col="likes" data-sort-val="{{ r.likes or '' }}" class="sub num">{% if r.likes %}{{ '{:,}'.format(r.likes) }}{% endif %}</td>
   <td data-col="downloads" data-sort-val="{{ r.downloads or '' }}" class="sub num">{% if r.downloads %}{{ '{:,}'.format(r.downloads) }} ↓{% endif %}</td>
   <td data-col="size" data-sort-val="{{ r.size or '' }}" class="sub num" hidden>{% if r.size %}{{ '~' if r.size_estimated }}{{ r.size|human }}{% endif %}</td>
-  <td data-col="action" class="go">{% if r.in_library %}<span class="pill ok">in library</span>{% if r.source in ('hf', 'ollama') %} <a class="more-quants" href="{{ r.href }}">{{ 'Quants' if r.source == 'hf' else 'Tags' }} <span class="arr" aria-hidden="true">→</span></a>{% endif %}{% else %}{{ 'Pick files' if r.source in ('hf', 'ollama') else 'Add' }} <span class="arr" aria-hidden="true">→</span>{% endif %}</td>
+  <td data-col="action" class="go">{% if r.in_library %}<span class="pill ok">in library</span> {% endif %}{{ 'Quants' if r.source == 'hf' else ('Tags' if r.source == 'ollama' else ('Open' if r.in_library else 'Add')) }} <span class="arr" aria-hidden="true">→</span></td>
 </tr>
 {% endfor %}

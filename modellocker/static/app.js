@@ -809,14 +809,13 @@ document.addEventListener("click", (e) => {
   if (e.target.closest(".cap-tag[data-cap]")) return;
   const row = e.target.closest(".srow-hit");
   if (!row || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-  const more = e.target.closest("a.more-quants");
-  const go = row.querySelector(".go");
-  if (more) {
-    if (go) { go.textContent = "Reading files…"; go.classList.add("shimmer"); }
-    return;
-  }
   const link = row.querySelector("a.row-link");
-  if (go && !row.querySelector(".pill")) { go.textContent = "Reading files…"; go.classList.add("shimmer"); }
+  const go = row.querySelector(".go");
+  const href = link ? (link.getAttribute("href") || "") : "";
+  if (go && (href.startsWith("/explore/") || href.startsWith("/add/ollama/"))) {
+    go.textContent = "Reading files…";
+    go.classList.add("shimmer");
+  }
   if (link && !e.target.closest("a")) link.click();
 });
 

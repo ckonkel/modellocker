@@ -136,6 +136,11 @@ def is_weight(name: str) -> bool:
     return PurePosixPath(name).suffix.lower() in WEIGHT_EXT
 
 
+def pattern_matches(path: str, pat: str) -> bool:
+    """Exact relative paths match only that path; wildcard patterns also match by basename."""
+    return fnmatch.fnmatch(path, pat) or (any(c in pat for c in "*?[") and fnmatch.fnmatch(PurePosixPath(path).name, pat))
+
+
 def parse_patterns(text: str) -> list[str]:
     return [p.strip() for p in (text or "").replace("\n", ",").split(",") if p.strip()]
 
@@ -167,7 +172,7 @@ def select_files(siblings: Iterable[Any], patterns: list[str]) -> list[Any]:
         if is_weight(name):
             if not patterns and has_safe and PurePosixPath(name).suffix.lower() in DUPLICATE_EXT:
                 continue
-            if not patterns or any(fnmatch.fnmatch(name, p) or fnmatch.fnmatch(PurePosixPath(name).name, p) for p in patterns):
+            if not patterns or any(pattern_matches(name, p) for p in patterns):
                 chosen.append(s)
         elif (s.size or 0) <= SMALL_FILE_LIMIT:
             chosen.append(s)

@@ -277,6 +277,8 @@ def test_multi_quant_download_navigation_serving_and_removal(tmp_path):
     repo_files = {
         "README.md": b"# card",
         "config.json": b"{}",
+        "model-LoRA.gguf": gguf_bytes + b"L" * 20,
+        "backup/model-Q4_K_M.gguf": gguf_bytes + b"B" * 100,
         "model-Q4_K_M.gguf": gguf_bytes + b"4" * 100,
         "model-Q5_K_M.gguf": gguf_bytes + b"5" * 200,
         "model-Q8_0.gguf": gguf_bytes + b"8" * 400,
@@ -303,46 +305,67 @@ def test_multi_quant_download_navigation_serving_and_removal(tmp_path):
     conn = app.state.conn
     hdr = {"origin": "http://lib.test"}
     try:
-        # 1. Picker renders checkboxes and refuses an empty submission rather than downloading the whole repo
+        # 1. Picker renders consistent Available quants + Status column, and skips -LoRA.gguf for best-fit
         picker = c.get("/explore/org/Model-GGUF").text
+        assert "Available quants" in picker and "<th>Status</th>" in picker and "Not downloaded" in picker
         assert 'type="checkbox" name="include_patterns"' in picker
+        d0 = explore.repo_detail(conn, api, "org/Model-GGUF", fit.Runner("pc", 24, 64))
+        rec = next(v for v in d0["variants"] if v["recommended"])
+        assert "LoRA" not in rec["key"]
+
         empty_post = c.post("/add", data={"source": "huggingface.co/org/Model-GGUF/tree/" + "a" * 40,
-                                          "category": "llm/general", "from_picker": "1", "download_now": "1"},
+                                          "category": "llm/general", "from_picker": "1", "stay_on_explore": "1",
+                                          "download_now": "1"},
                             headers=hdr, follow_redirects=False)
         assert empty_post.status_code == 303 and "/explore/org/Model-GGUF?error=" in empty_post.headers["location"]
 
-        # 2. Download first quant (Q4_K_M)
+        # 2. Download first quant (Q4_K_M) from picker: stays right on /explore/org/Model-GGUF (no redirect to /model/1)
         r1 = c.post("/add", data={"source": "huggingface.co/org/Model-GGUF/tree/" + "a" * 40,
                                   "category": "llm/general", "include_patterns": "model-Q4_K_M.gguf",
-                                  "from_picker": "1", "download_now": "1", "notes": "two-machine model"},
+                                  "from_picker": "1", "stay_on_explore": "1", "download_now": "1",
+                                  "notes": "two-machine model"},
                     headers=hdr, follow_redirects=False)
-        assert r1.status_code == 303
-        mid = int(r1.headers["location"].rsplit("/", 1)[-1])
+        assert r1.status_code == 303 and r1.headers["location"].startswith("/explore/org/Model-GGUF?notice=")
+        mid = conn.execute("SELECT id FROM models WHERE repo_id='org/Model-GGUF'").fetchone()["id"]
+
+        # Before running the job: Status column shows Queued for root Q4_K_M only (NOT backup/model-Q4_K_M.gguf), and Paused when paused
+        queued_page = c.get("/explore/org/Model-GGUF").text
+        assert ">Queued<" in queued_page and "Available quants" in queued_page and "Add to library" in queued_page
+        d_queued = explore.repo_detail(conn, api, "org/Model-GGUF", fit.Runner("pc", 24, 64))
+        by_key = {v["key"]: v["state"] for v in d_queued["variants"]}
+        assert by_key["model-Q4_K_M.gguf"] == "queued" and by_key["backup/model-Q4_K_M.gguf"] == "available"
+
+        conn.execute("UPDATE jobs SET status='paused' WHERE model_id=?", (mid,))
+        assert ">Paused<" in c.get("/explore/org/Model-GGUF").text
+        conn.execute("UPDATE jobs SET status='queued' WHERE model_id=?", (mid,))
+
         job1 = worker.claim_next(conn)
         worker.run_job(s, conn, job1, api, tracked_dl, None)
         assert conn.execute("SELECT status FROM jobs WHERE id=?", (job1["id"],)).fetchone()[0] == "done"
-        assert "model-Q4_K_M.gguf" in downloaded
+        assert "model-Q4_K_M.gguf" in downloaded and "backup/model-Q4_K_M.gguf" not in downloaded
 
-        # 3. Model page and Discover/Add search rows link directly back to /explore/org/Model-GGUF
+        # 3. Model page links to Pick quants, and Discover/Add row links ALWAYS open /explore/org/Model-GGUF
         mpage = c.get(f"/model/{mid}").text
         assert 'href="/explore/org/Model-GGUF"' in mpage and "Pick quants" in mpage
         dpage = c.get("/discover?src=hf&q=Model").text
-        assert "in library" in dpage and 'href="/explore/org/Model-GGUF"' in dpage and "Quants" in dpage
+        assert "in library" in dpage and 'class="row-link" href="/explore/org/Model-GGUF"' in dpage
         apage = c.get("/add?src=hf&q=Model").text
-        assert "in library" in apage and 'href="/explore/org/Model-GGUF"' in apage
+        assert "in library" in apage and 'class="row-link" href="/explore/org/Model-GGUF"' in apage
 
-        # 4. Returning to /explore/org/Model-GGUF marks Q4_K_M as in library (disabled) while other quants stay pickable
+        # 4. Returning to /explore/org/Model-GGUF keeps identical layout & shows Downloaded vs Not downloaded
         picker2 = c.get("/explore/org/Model-GGUF").text
-        assert "in library" in picker2 and "two-machine model" in picker2
+        assert "Available quants" in picker2 and "Add to library" in picker2 and "two-machine model" in picker2
+        assert ">Downloaded<" in picker2 and ">Not downloaded<" in picker2
         assert 'value="model-Q4_K_M.gguf"' in picker2 and "checked disabled" in picker2
+        assert "Open in Library" in picker2
 
-        # 5. Add a second quant (Q5_K_M) at the SAME upstream commit SHA: patterns merge and only the new quant downloads
+        # 5. Add a second quant (Q5_K_M) at the SAME upstream commit SHA: stays on picker, merges patterns, downloads only Q5_K_M
         downloaded.clear()
         r2 = c.post("/add", data={"source": "huggingface.co/org/Model-GGUF/tree/" + "a" * 40,
                                   "category": "llm/general", "include_patterns": "model-Q5_K_M.gguf",
-                                  "from_picker": "1", "download_now": "1"},
+                                  "from_picker": "1", "stay_on_explore": "1", "download_now": "1"},
                     headers=hdr, follow_redirects=False)
-        assert r2.status_code == 303 and r2.headers["location"] == f"/model/{mid}"
+        assert r2.status_code == 303 and r2.headers["location"].startswith("/explore/org/Model-GGUF?notice=")
         m_row = conn.execute("SELECT include_patterns, notes FROM models WHERE id=?", (mid,)).fetchone()
         assert m_row["include_patterns"] == "model-Q4_K_M.gguf, model-Q5_K_M.gguf"
         assert m_row["notes"] == "two-machine model"

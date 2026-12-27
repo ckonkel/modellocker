@@ -1,4 +1,4 @@
-{% set can_auto = not no_auto %}{% set mode = 'auto' if AUTO_DEFAULT and can_auto else 'ask' %}{% set field = 'updates' %}{% set pick = 'add-updates' %}
+{% set can_auto = not no_auto %}{% set mode = preset_updates if (preset_updates is defined and preset_updates) else ('auto' if AUTO_DEFAULT and can_auto else 'ask') %}{% set field = 'updates' %}{% set pick = 'add-updates' %}
 <div class="updates-pick"><span class="label-text">Updates</span>
   {% include "_updates_choice.html" %}
   <span class="sub" id="add-updates-help">{% if can_auto %}<b>Auto-update</b>: new versions download by themselves

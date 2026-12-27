@@ -11,7 +11,7 @@ import sqlite3
 from . import db, serve
 from .config import Settings
 from .fetch import (FetchError, is_weight, link_or_copy, make_readonly, make_writable, move_tree,
-                    parse_patterns, staging_dir)
+                    parse_patterns, pattern_matches, staging_dir)
 
 PROTECTED_UPSTREAM = ("removed", "gated", "disabled")
 
@@ -157,7 +157,7 @@ def remove_quant(settings: Settings, conn: sqlite3.Connection, revision_id: int,
     kept_weights = [f["relpath"] for f in kept if is_weight(f["relpath"])]
 
     def _matches_any(pat: str, paths: list[str]) -> bool:
-        return any(fnmatch.fnmatch(p, pat) or fnmatch.fnmatch(PurePosixPath(p).name, pat) for p in paths)
+        return any(pattern_matches(p, pat) for p in paths)
 
     if old_pats:
         new_pats = [p for p in old_pats if not (_matches_any(p, list(drop)) and not _matches_any(p, kept_weights))]

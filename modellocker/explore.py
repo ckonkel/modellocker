@@ -16,10 +16,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import db, fit as fitmod, gguf
 from .config import CATEGORIES
-from .fetch import is_weight, parse_patterns
+from .fetch import is_weight, parse_patterns, pattern_matches
 
 QUANT = re.compile(r"(?i)(?:UD-)?(?:I?Q\d(?:_[A-Z0-9]+)*|BF16|F16|F32|MXFP4(?:_MOE)?|TQ\d_\d)(?=[-.])")
 EXTRA = re.compile(r"(?i)mmproj|imatrix|(^|[/_-])mtp[-_.]|draft|dspark|engram")   # not a main model file
+LORA_FILE = re.compile(r"(?i)(?:^|[-_./])lora(?:[-_./]|$)")
 SORTS = {"trending": "trending_score", "downloads": "downloads", "likes": "likes", "recent": "last_modified"}
 EXPAND = ["downloads", "likes", "pipeline_tag", "lastModified", "gated", "tags", "library_name", "gguf", "safetensors"]
 
@@ -172,9 +173,11 @@ def repo_variants(siblings: list[Any], category: str, runner: fitmod.Runner) -> 
                         "first": first, "size": size, "level": level, "shards": len(members)})
         rank = {"gpu": 0, "offload": 1, "no": 2}
         out.sort(key=lambda v: v["size"])
-        fitting = [v for v in out if v["level"] == "gpu"]
+        pool = ([v for v in out if not LORA_FILE.search(v["key"])]
+                if category.startswith("llm") and any(not LORA_FILE.search(v["key"]) for v in out) else out)
+        fitting = [v for v in pool if v["level"] == "gpu"]
         best = max(fitting, key=lambda v: v["size"])["key"] if fitting else (
-            min(out, key=lambda v: (rank[v["level"]], v["size"]))["key"] if out else "")
+            min(pool, key=lambda v: (rank[v["level"]], v["size"]))["key"] if pool else "")
         for v in out:
             v["recommended"] = v["key"] == best
         kind = "gguf"
@@ -313,7 +316,7 @@ def repo_detail(conn, api: Any, repo: str, runner: fitmod.Runner, token: str | N
                 category: str = "") -> dict:
     info = api.model_info(repo, files_metadata=True, token=token)
     tags = list(getattr(info, "tags", None) or [])
-    m = conn.execute("SELECT id, category, notes, include_patterns, status FROM models "
+    m = conn.execute("SELECT id, category, notes, include_patterns, status, track, auto_update FROM models "
                      "WHERE source='hf' AND lower(repo_id)=lower(?)", (repo,)).fetchone()
     if category in CATEGORIES:
         cat = category
@@ -325,28 +328,45 @@ def repo_detail(conn, api: Any, repo: str, runner: fitmod.Runner, token: str | N
     lic = card.get("license") if hasattr(card, "get") else getattr(card, "license", "") if card else ""
     rv = repo_variants(list(info.siblings or []), cat, runner)
     archived_files: set[str] = set()
+    active_job = None
     queued_patterns: list[str] = []
+    updates_mode = ""
     if m:
+        if m["status"] != "discovered":
+            updates_mode = "locked" if not m["track"] else ("auto" if m["auto_update"] else "ask")
         rev = conn.execute("SELECT id FROM revisions WHERE model_id=? AND status='present' "
                            "ORDER BY downloaded_at DESC, id DESC LIMIT 1", (m["id"],)).fetchone()
         if rev:
             archived_files = {r[0] for r in conn.execute("SELECT relpath FROM files WHERE revision_id=?", (rev["id"],))}
-        if conn.execute("SELECT 1 FROM jobs WHERE model_id=? AND kind='download' AND status IN ('queued','running','paused')",
-                        (m["id"],)).fetchone():
+        active_job = conn.execute(
+            "SELECT id, status FROM jobs WHERE model_id=? AND kind='download' AND status IN ('running','queued','paused') "
+            "ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END, id DESC LIMIT 1",
+            (m["id"],)).fetchone()
+        if active_job:
             queued_patterns = parse_patterns(m["include_patterns"])
+    has_archived_weights = any(is_weight(f) for f in archived_files)
     for v in rv["variants"]:
-        v["archived"] = bool(v["files"]) and all(f in archived_files for f in v["files"])
-        v["queued"] = (not v["archived"] and bool(v["files"]) and bool(queued_patterns)
-                       and all(any(fnmatch.fnmatch(f, p) or fnmatch.fnmatch(PurePosixPath(f).name, p)
-                                   for p in queued_patterns) for f in v["files"]))
+        if v["files"]:
+            v["archived"] = all(f in archived_files for f in v["files"])
+        else:
+            v["archived"] = has_archived_weights
+        in_job = False
+        if not v["archived"] and active_job is not None:
+            if not queued_patterns:
+                in_job = True
+            elif v["files"]:
+                in_job = all(any(pattern_matches(f, p) for p in queued_patterns) for f in v["files"])
+        v["queued"] = in_job
+        v["state"] = "downloaded" if v["archived"] else (active_job["status"] if in_job and active_job else "available")
     for p in rv["projectors"]:
         p["archived"] = p["file"] in archived_files
-    has_archived = any(v.get("archived") or v.get("queued") for v in rv["variants"])
-    available_count = sum(1 for v in rv["variants"] if not v.get("archived") and not v.get("queued"))
+    has_archived = any(v["state"] != "available" for v in rv["variants"])
+    available_count = sum(1 for v in rv["variants"] if v["state"] == "available")
     return {"repo": info.id if getattr(info, "id", None) else repo, "sha": info.sha, "category": cat,
             "pipeline": getattr(info, "pipeline_tag", "") or "", "license": lic or "", "gated": bool(getattr(info, "gated", False)),
             "downloads": int(getattr(info, "downloads", 0) or 0), "likes": int(getattr(info, "likes", 0) or 0),
             "tags": tags[:20], "in_library": m["id"] if m else None, "notes": (m["notes"] or "") if m else "",
+            "updates_mode": updates_mode, "active_job": active_job["status"] if active_job else "",
             "has_archived": has_archived, "available_count": available_count,
             **rv}
 
@@ -374,7 +394,8 @@ def router(conn, settings, render: Callable, runner: fitmod.Runner | Callable, a
         return RedirectResponse(f"/add?src=hf&q={quote(q)}" if q else "/add", status_code=307)
 
     @r.get("/explore/{org}/{name}", response_class=HTMLResponse)
-    def explore_repo(request: Request, org: str, name: str, category: str = "", peek_file: str = "", error: str = ""):
+    def explore_repo(request: Request, org: str, name: str, category: str = "", peek_file: str = "",
+                     error: str = "", notice: str = ""):
         repo = f"{org}/{name}"
         try:
             d = repo_detail(conn, api(), repo, runner_for(request), settings.hf_token, category)
@@ -386,7 +407,7 @@ def router(conn, settings, render: Callable, runner: fitmod.Runner | Callable, a
                   or next((v["first"] for v in d["variants"] if v.get("recommended") and v["first"]), ""))
         if target and target.lower().endswith(".gguf"):
             pk = peek(conn, http(), d["repo"], d["sha"], target, settings.hf_token)
-        return render(request, "explore_repo.html", d=d, peek=pk, peek_file=target, error=error,
+        return render(request, "explore_repo.html", d=d, peek=pk, peek_file=target, error=error, notice=notice,
                       HF_TOKEN_SET=bool(settings.hf_token))
 
     @r.get("/api/explore")

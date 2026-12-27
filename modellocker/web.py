@@ -764,7 +764,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     def add(source: str = Form(...), category: str = Form(...), include_patterns: list[str] = Form(default=[]),
             variant: str = Form(""), priority: str = Form("normal"), notes: str = Form(""),
             download_now: str = Form(""), projector: str = Form(""), lock: str = Form(""),
-            updates: str = Form(""), from_picker: str = Form("")):
+            updates: str = Form(""), from_picker: str = Form(""), stay_on_explore: str = Form("")):
         joined = ", ".join(p.strip() for p in include_patterns if p and p.strip())
         if from_picker and not joined:
             try:
@@ -788,6 +788,14 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                                  lock=lock, auto_update=auto)
         except ValueError as exc:
             return back(f"/add?error={quote(str(exc))}&source={quote(source)}&category={quote(category)}")
+        if stay_on_explore:
+            try:
+                s = sources.parse(source)
+                if s.source == "hf":
+                    msg = "Download queued — view progress on Activity" if download_now else "Saved to library"
+                    return back(f"/explore/{quote(s.repo_id)}?" + urlencode({"notice": msg}))
+            except ValueError:
+                pass
         return back(f"/model/{model_id}")
 
     @app.get("/import", response_class=HTMLResponse)

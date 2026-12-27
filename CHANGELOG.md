@@ -6,11 +6,13 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## Unreleased
 
-- **Multiple quants per Hugging Face repo**: the quant picker now uses checkboxes so you can download several
-  quants at once, or come back later via **Pick quants** on the model page (or **Quants →** on **Discover** and
-  **Add**) to download additional quants without re-downloading shared files or overwriting earlier choices. Model
-  pages add a **Quant** switcher for load commands and **Send to Ollama**, individual quant removal to free space,
-  optional per-quant **Aliases**, and `org/repo:<quant>` entries in `/v1/models` and `llama-swap.yaml`.
+- **Multiple quants per Hugging Face repo**: the **Available quants** page uses a consistent checkbox table with a
+  **Status** column (**Downloaded**, **Downloading**, **Queued**, **Paused**, **Not downloaded**), stays on the
+  quants page when you queue a download instead of redirecting away, and always opens directly when you click a
+  Hugging Face repo on **Discover** or **Add** (with **Open in Library** and **Pick quants** linking between the two
+  views). Downloading additional quants merges selections without re-downloading shared files; model pages add a
+  **Quant** switcher for load commands and **Send to Ollama**, individual quant removal, optional per-quant
+  **Aliases**, and `org/repo:<quant>` entries in `/v1/models` and `llama-swap.yaml`.
 - **Discover** lists **Pirate Face** with a **Soon** badge as a coming-soon peer-to-peer search source, alongside
   documentation in `docs/integrations.md` for seeding archived Hugging Face models to Pirate Face using the
   `modellocker-pirateface` companion stack.
