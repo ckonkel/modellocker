@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import logging
-import shutil
 from pathlib import Path
 import threading
 import time
@@ -27,13 +26,14 @@ def claim_next(conn, push_lane: bool | None = None) -> Any:
     # never two downloads of the same model at once (parallel workers): they would race to commit the same revision
     where += (" AND NOT (kind='download' AND model_id IN (SELECT model_id FROM jobs WHERE status='running' "
               "AND kind='download' AND model_id IS NOT NULL))")
-    row = conn.execute(f"SELECT * FROM jobs WHERE status='queued'{where} ORDER BY id LIMIT 1", args).fetchone()
-    if row is None:
-        return None
-    cur = conn.execute("UPDATE jobs SET status='running', updated_at=? WHERE id=? AND status='queued'",
-                       (db.now(), row["id"]))
-    if cur.rowcount != 1:
-        return None
+    with db.tx(conn):            # check and claim in one step, so two workers can't both start the same model
+        row = conn.execute(f"SELECT * FROM jobs WHERE status='queued'{where} ORDER BY id LIMIT 1", args).fetchone()
+        if row is None:
+            return None
+        cur = conn.execute("UPDATE jobs SET status='running', updated_at=? WHERE id=? AND status='queued'",
+                           (db.now(), row["id"]))
+        if cur.rowcount != 1:
+            return None
     return conn.execute("SELECT * FROM jobs WHERE id=?", (row["id"],)).fetchone()
 
 
@@ -75,20 +75,23 @@ def run_job(settings: Settings, conn, job, api: Any, download: Callable, http: A
             msg = importer.run_import(settings, conn, job, http)
         elif job["kind"] == "ollama-push":
             msg = run_ollama_push(settings, conn, job, http)
+        elif job["kind"] in ("release", "quarantine"):
+            from . import quarantine
+            msg = quarantine.set_quarantine(settings, conn, job["revision_id"], job["kind"] == "release", job["id"])
         else:
             raise fetch.FetchError(f"unknown job kind {job['kind']}")
         conn.execute("UPDATE jobs SET status='done', message=?, control='', updated_at=? WHERE id=?", (msg, db.now(), job["id"]))
         params = json.loads(job["params"] or "{}")
         if job["kind"] == "download" and params.get("auto"):
             # only a revision this job archived (every file verified) counts as an update
-            new = conn.execute("SELECT revision, status FROM revisions WHERE model_id=? AND id>? "
+            new = conn.execute("SELECT revision, status, quarantined FROM revisions WHERE model_id=? AND id>? "
                                "ORDER BY id DESC LIMIT 1", (job["model_id"], params.get("after_revision", 0))).fetchone()
             key = conn.execute("SELECT key FROM models WHERE id=?", (job["model_id"],)).fetchone()["key"]
-            if new and new["status"] == "present":
+            if new and new["status"] == "present" and not new["quarantined"]:
                 db.event(conn, "auto-updated", f"{key} to {new['revision'][:12]}", job["model_id"])
             elif new:
                 db.event(conn, "auto-update-skipped", f"{key}: the new revision {new['revision'][:12]} went to "
-                         f"quarantine ({new['status']}); open the model to see why", job["model_id"])
+                         f"quarantine (its only weights are pickle files); open the model to review and release it", job["model_id"])
             else:
                 db.event(conn, "auto-update-skipped", f"{key}: nothing new to download ({msg})", job["model_id"])
         if job["kind"] in ("download", "import") and settings.s3_auto and settings.s3_url:
@@ -96,10 +99,11 @@ def run_job(settings: Settings, conn, job, api: Any, download: Callable, http: A
         if job["kind"] in ("download", "import", "restore"):
             policies.evaluate(conn, settings)
     except fetch.Stopped as exc:
-        if exc.action == "cancel" and job["staging"] is not None:
-            staging = conn.execute("SELECT staging FROM jobs WHERE id=?", (job["id"],)).fetchone()["staging"]
-            if staging and Path(staging).is_dir() and settings.root.resolve() in Path(staging).resolve().parents:
-                shutil.rmtree(staging, ignore_errors=True)
+        if exc.action == "cancel":
+            staging = fetch.owned_staging(settings, conn.execute("SELECT staging FROM jobs WHERE id=?",
+                                                                 (job["id"],)).fetchone()["staging"])
+            if staging is not None:
+                fetch.remove_tree(staging)
         status = "paused" if exc.action == "pause" else "cancelled"
         conn.execute("UPDATE jobs SET status=?, control='', message=?, updated_at=? WHERE id=?",
                      (status, "paused: Resume continues from the last finished file" if status == "paused"
@@ -179,6 +183,26 @@ def parallel(conn, settings: Settings) -> int:
     raw = db.kv_get(conn, "parallel_downloads")
     n = int(raw) if raw and raw.isdigit() else settings.parallel_downloads
     return max(1, min(MAX_PARALLEL, n))
+
+
+def sweep_staging(settings: Settings, conn) -> int:
+    """Remove staging folders no job can resume: the job finished, was cancelled, or is gone. A failed or paused
+    job keeps its folder, so Try again continues from the files it already has. -> folders removed."""
+    import re
+    removed = 0
+    for root in settings.all_locations().values():
+        base = Path(root) / "staging"
+        if not base.is_dir():
+            continue
+        for d in base.iterdir():
+            m = re.match(r"job(\d+)-", d.name)
+            if not d.is_dir() or not m:
+                continue
+            job = conn.execute("SELECT status FROM jobs WHERE id=?", (int(m.group(1)),)).fetchone()
+            if job is None or job["status"] in ("done", "cancelled"):
+                fetch.remove_tree(d)
+                removed += 1
+    return removed
 
 
 def requeue_interrupted(conn) -> int:

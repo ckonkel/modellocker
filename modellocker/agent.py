@@ -3,7 +3,8 @@
 Scopes:  read   - search, details, how to load, aliases, jobs, updates
          queue  - start downloads, verifications, pushes to Ollama
          mutate - move aliases, delete revisions (deletes need confirm = the revision's commit id)
-Requests without a key get MODELLOCKER_ANON_SCOPES (default "read"; set it empty to require keys).
+Requests without a key get MODELLOCKER_ANON_SCOPES: "read" by default, nothing once a password is set; "none"
+requires a key for everything.
 
     docker exec modellocker python -m modellocker keys create claude-code --scopes read,queue
 """
@@ -153,6 +154,14 @@ TOOLS: list[dict] = [
                     "`confirm` must equal that revision's commit id (from model_details).",
      "inputSchema": {"type": "object", "required": ["revision_id", "confirm"], "properties": {
          "revision_id": _s("integer", "Revision id from model_details"), "confirm": _s("string", "The revision's commit id")}}},
+    {"name": "release_quarantine", "scope": "mutate", "destructive": True,
+     "description": "Release a quarantined revision (its only weights are pickle files, which can run code when loaded) "
+                    "into models/ so it is served, or with release=false quarantine a revision again. Only do this when "
+                    "the user has asked for it. Queues a job; local paths change, network URLs don't. "
+                    "`confirm` must equal that revision's commit id (from model_details).",
+     "inputSchema": {"type": "object", "required": ["revision_id", "confirm"], "properties": {
+         "revision_id": _s("integer", "Revision id from model_details"), "confirm": _s("string", "The revision's commit id"),
+         "release": _s("boolean", "true (default) releases; false quarantines again")}}},
 ]
 TOOLS += [
     {"name": "search_huggingface", "scope": "read", "readOnly": True,
@@ -316,9 +325,13 @@ def _model(ctx: Ctx, ref: Any):
 
 
 def _latest_rev(ctx: Ctx, m):
-    rev = ctx.conn.execute("SELECT * FROM revisions WHERE model_id=? AND status='present' "
+    rev = ctx.conn.execute("SELECT * FROM revisions WHERE model_id=? AND status='present' AND NOT quarantined "
                            "ORDER BY downloaded_at DESC, id DESC LIMIT 1", (m["id"],)).fetchone()
     if rev is None:
+        if ctx.conn.execute("SELECT 1 FROM revisions WHERE model_id=? AND status='present' AND quarantined",
+                            (m["id"],)).fetchone():
+            raise ToolError(f"{m['repo_id']} has only a quarantined revision (pickle files can run code when "
+                            "loaded); a person must release it on its model page, or call release_quarantine")
         raise ToolError(f"{m['repo_id']} has no downloaded revision yet")
     return rev
 
@@ -336,6 +349,7 @@ def _summary(ctx: Ctx, m, runner=None) -> dict:
                     "speed": fit.get("speed") or ""},
             "scores": sc.get("summary") or None, "aliases": aliases,
             "upstream": m["upstream_state"] or None, "locked": not m["track"],
+            "quarantined": m["status"] == "quarantined",
             "updates": "locked" if not m["track"] else ("auto" if m["auto_update"] else "ask")}
 
 
@@ -376,6 +390,8 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
             files = [{"path": f["relpath"], "size": f["size"], "sha256": f["sha256"]} for f in
                      conn.execute("SELECT * FROM files WHERE revision_id=? ORDER BY relpath", (r["id"],))]
             out["revisions"].append({"id": r["id"], "revision": r["revision"], "status": r["status"],
+                                     "quarantined": bool(r["quarantined"]), "path": r["path"],
+                                     "location": r["location"] or "main",
                                      "pinned": bool(r["pinned"]), "downloaded_at": r["downloaded_at"], "files": files})
         return out
     if name == "how_to_use":
@@ -469,7 +485,7 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
         rev = _latest_rev(ctx, m)
         return {"job_id": ctx.queue("verify", m["id"], revision_id=rev["id"]), "revision": rev["revision"]}
     if name == "push_to_ollama":
-        from . import ollama, registry
+        from . import ollama
         m = _model(ctx, args.get("model"))
         target, oname = str(args.get("target") or ""), str(args.get("name") or "").strip().lower()
         if target not in ctx.settings.ollama_targets:
@@ -477,10 +493,13 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
         if not ollama.valid_name(oname):
             raise ToolError("not a valid Ollama model name")
         rev = _latest_rev(ctx, m)
-        got = registry.pick(conn, *m["repo_id"].split("/", 1), "latest")
-        if isinstance(got, str):
-            raise ToolError(got)
-        _, main, proj = got
+        from . import serve
+        have = serve.revision_files(conn, rev["id"])
+        main = serve.primary_file(m["category"], have)
+        if not main or not main.lower().endswith(".gguf") or serve.is_sharded(main):
+            raise ToolError("Ollama needs a single-file GGUF (this model's newest revision has none, "
+                            "or it is split into shards)")
+        proj = serve.projector_file(have) if args.get("projector", True) not in (False, "false", 0, "0") else None
         files = [main] + ([proj] if proj else [])
         return {"job_id": ctx.queue("ollama-push", m["id"], revision_id=rev["id"],
                                     params={"target": target, "name": oname, "files": files})}
@@ -489,8 +508,9 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
         rev = _latest_rev(ctx, m)
         alias = str(args.get("alias") or "").strip().lower()
         profile = str(args.get("profile") or "default").strip().lower()
-        if not alias:
-            raise ToolError("alias is required")
+        from . import serve
+        if problem := serve.alias_problem(conn, alias, profile):
+            raise ToolError(problem)
         conn.execute("INSERT INTO aliases(name, profile, revision_id, updated_at) VALUES (?,?,?,?) ON CONFLICT(name, "
                      "profile) DO UPDATE SET revision_id=excluded.revision_id, updated_at=excluded.updated_at",
                      (alias, profile, rev["id"], db.now()))
@@ -503,6 +523,18 @@ def call(ctx: Ctx, name: str, args: dict, base: str) -> Any:
         except Exception as exc:
             raise ToolError(str(exc)) from exc
         return {"deleted": int(args["revision_id"])}
+    if name == "release_quarantine":
+        rev = conn.execute("SELECT * FROM revisions WHERE id=?", (int(args.get("revision_id") or 0),)).fetchone()
+        release = args.get("release", True) not in (False, "false", 0, "0")
+        if rev is None or rev["status"] != "present":
+            raise ToolError("no downloaded revision with that id (see model_details)")
+        if str(args.get("confirm") or "") != rev["revision"]:
+            raise ToolError("confirm must equal the revision's commit id")
+        if bool(rev["quarantined"]) != release:
+            raise ToolError("that revision is not quarantined" if release else "that revision is already quarantined")
+        job = ctx.queue("release" if release else "quarantine", rev["model_id"], revision_id=rev["id"])
+        return {"job": job, "revision_id": rev["id"], "action": "release" if release else "quarantine",
+                "note": "track it with job_status; local paths change when it finishes"}
     if name in ctx.extra:
         try:
             return ctx.extra[name](args, base)
@@ -575,6 +607,10 @@ def router(ctx: Ctx, base_url: Callable[[Request], str], version: str = "1") -> 
             return JSONResponse({"error": "invalid API key"}, status_code=401,
                                 headers={"WWW-Authenticate": 'Bearer realm="modellocker"'})
         key_id, scopes = auth
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            # a web page can only send a form or text/plain without asking first; MCP clients always send JSON
+            return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {
+                "code": -32600, "message": "send JSON with Content-Type: application/json"}}, status_code=415)
         try:
             body = await request.json()
         except Exception:

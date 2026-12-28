@@ -30,8 +30,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import db, fetch, prune, recovery, sources
+from . import fetch as fetchmod
 from . import __version__
-from .config import ACCENTS, CATEGORIES, EVAL_MODES, STATUSES, VARIANTS, Settings
+from .config import ACCENTS, CATEGORIES, EVAL_MODES, PRIORITIES, STATUSES, SYSTEM_STATUSES, VARIANTS, Settings
 from .worker import Worker
 from . import benchmarks as benchmod
 from . import appsettings, finder, glossary
@@ -54,12 +55,19 @@ from . import review as reviewmod
 from . import errors as errmod
 from . import collections as collmod
 from . import policies as policymod
+from . import quarantine as quarantinemod
 
 HERE = Path(__file__).parent
 EDITABLE = ["name", "category", "publisher", "base_model", "variant", "modality", "license", "params",
             "active_params", "context_len", "quant", "est_memory", "engines", "limitations", "priority",
             "status", "retention_reason", "notes", "include_patterns", "eval_mode", "location"]
 log = logging.getLogger("modellocker.web")
+
+
+def _short(value: Any, n: int = 60) -> str:
+    """A field value for a History line: redacted, on one line, shortened."""
+    s = db.redact_text(" ".join(str(value or "").split()))
+    return repr(s if len(s) <= n else s[:n - 1] + "…")
 SET_A_PASSWORD = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ModelLocker: set a password</title>
 <meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="/static/favicon.png">
 <style>@font-face{font-family:Inter;src:url(/static/inter-regular.woff2) format("woff2")}
@@ -197,7 +205,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     app.mount("/static", _Static(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["human"] = human
-    templates.env.globals.update(CATEGORIES=CATEGORIES, STATUSES=STATUSES, VARIANTS=VARIANTS, EVAL_MODES=EVAL_MODES,
+    templates.env.globals.update(CATEGORIES=CATEGORIES, STATUSES=STATUSES, SYSTEM_STATUSES=SYSTEM_STATUSES, PRIORITIES=PRIORITIES, VARIANTS=VARIANTS, EVAL_MODES=EVAL_MODES,
                                  EVAL_DEFAULT=settings.evals)
     templates.env.globals.update(upstream_url=sources.upstream_url, source_label=sources.label, source_org=sources.org,
                                  SOURCE_NAMES=sources.NAMES, LOCATIONS=list(settings.all_locations()),
@@ -223,7 +231,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         http_factory = lambda: httpx.Client(headers={"User-Agent": "modellocker/1.0"},  # noqa: E731
                                             event_hooks={"request": [netguard.check_request]})
 
-    from .worker import MAX_PARALLEL, parallel, requeue_interrupted
+    from .worker import MAX_PARALLEL, parallel, requeue_interrupted, sweep_staging
     workers = [Worker(settings, api_factory, download, http_factory, default_notify(settings) if i == 0 else None, index=i)
                for i in range(MAX_PARALLEL)]
     worker = workers[0]
@@ -234,6 +242,12 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
     app.state.conn = conn
     if start_worker:
         requeue_interrupted(conn)
+        try:
+            n = sweep_staging(settings, conn)
+            if n:
+                log.info("removed %d staging folders no job can resume", n)
+        except OSError:
+            log.exception("staging sweep failed")
         for w in workers:
             w.start()
         pusher.start()
@@ -261,13 +275,17 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
 
     @app.middleware("http")
     async def same_origin_posts(request: Request, call_next):
-        # Basic auth is sent by the browser on cross-site requests too; refuse POSTs from other origins.
+        # A browser sends its cookie on cross-site requests too, so POSTs from other origins are refused.
         # Agents and scripts (no Origin/Referer) may POST to the machine endpoints; browsers always send Origin.
         if request.method == "POST":
             origin = request.headers.get("origin") or request.headers.get("referer") or ""
             host = request.headers.get("host", "")
             machine = request.url.path == "/mcp" or request.url.path.startswith(("/api/", "/v1/"))
             if (origin or not machine) and urlparse(origin).netloc != host:
+                if not origin:
+                    return JSONResponse({"error": f"{request.url.path} is a form for this app's own pages. Scripts "
+                                                  "use the API instead: POST /api/models (JSON) to add a model, or the "
+                                                  "MCP server at /mcp. See docs/agents.md."}, status_code=403)
                 return PlainTextResponse("cross-origin request refused", status_code=403)
         return await call_next(request)
 
@@ -347,6 +365,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
 
     def queue(kind: str, model_id: int | None, revision: str = "", revision_id: int | None = None,
               params: dict | None = None) -> int:
+        if kind == "download" and model_id is not None and revision_id is None:
+            return db.queue_download(conn, model_id, revision, params)
         return conn.execute("INSERT INTO jobs(kind, model_id, revision_id, requested_revision, params, created_at, updated_at) "
                      "VALUES (?,?,?,?,?,?,?)", (kind, model_id, revision_id, revision, json.dumps(params) if params else "",
                                                db.now(), db.now())).lastrowid
@@ -410,6 +430,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                  f"- OpenAI-compatible endpoint for harnesses: {b}/v1  (GET /v1/models)",
                  f"- llama-swap config for a machine: GET {b}/api/llama-swap.yaml?machine=NAME",
                  f"- Load command for a model in each tool: GET {b}/api/use?model=NAME",
+                 f"- Archived models as JSON: GET {b}/api/models?repo=ORG/NAME  (path, revisions, files, quarantined)",
+                 f"- Add a model from a script: POST {b}/api/models  (JSON {{\"source\": \"org/name\"}}; a key with "
+                 "the queue scope). The HTML forms refuse scripts.",
                  "- CLI in the container: python -m modellocker status | keys create NAME --scopes read,queue | "
                  "source-key set huggingface (token on stdin)",
                  "", "## Docs",
@@ -640,12 +663,27 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
             src.revision = revision
         if category not in CATEGORIES:
             raise ValueError(f"unknown category {category!r}")
-        existing = conn.execute("SELECT id FROM models WHERE key=?", (src.key,)).fetchone()
+        existing = conn.execute("SELECT * FROM models WHERE key=?", (src.key,)).fetchone()
         if existing:
+            # Adding another quant of a model you have adds its pattern to the ones you had: an empty pattern
+            # means every weight file, so it wins either way.
+            old_p, new_p = fetchmod.parse_patterns(existing["include_patterns"]), fetchmod.parse_patterns(include_patterns)
+            merged = "" if not old_p or not new_p else ", ".join(dict.fromkeys(old_p + new_p))
             conn.execute("UPDATE models SET status=CASE WHEN status='discovered' THEN 'approved' ELSE status END, "
                          "category=?, include_patterns=?, track=CASE WHEN ? THEN 0 WHEN status='discovered' THEN 1 "
-                         "ELSE track END WHERE id=?", (category, include_patterns, int(lock), existing["id"]))
+                         "ELSE track END WHERE id=?", (category, merged, int(lock), existing["id"]))
             model_id = existing["id"]
+            if existing["status"] == "discovered":
+                db.event(conn, "approved", f"{existing['key']}: added from Discovered", model_id)
+            if src.source == "url" and src.revision and src.revision != (existing["pinned_sha256"] or ""):
+                conn.execute("UPDATE models SET pinned_sha256=? WHERE id=?", (src.revision, model_id))
+                db.event(conn, "edited", f"pinned SHA-256 {_short(existing['pinned_sha256'])} -> {_short(src.revision)}",
+                         model_id)
+            if existing["status"] != "discovered" and (merged != (existing["include_patterns"] or "")
+                                                       or category != existing["category"]):
+                db.event(conn, "edited", f"added again: include_patterns {_short(existing['include_patterns'])} -> "
+                         f"{_short(merged)}" + (f"; category {existing['category']} -> {category}"
+                                                if category != existing["category"] else ""), model_id)
             # adding another quant of a model you have keeps its Updates choice; locking still locks
             was = conn.execute("SELECT status FROM models WHERE id=?", (model_id,)).fetchone()["status"]
             if lock:
@@ -657,10 +695,11 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         else:
             cur = conn.execute(
                 "INSERT INTO models(key, source, repo_id, name, category, publisher, variant, priority, notes, "
-                "include_patterns, civitai_version, status, track, auto_update, created_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "include_patterns, civitai_version, pinned_sha256, status, track, auto_update, created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (src.key, src.source, src.repo_id, src.name or src.repo_id, category, src.publisher, variant, priority,
-                 notes, include_patterns, src.revision if src.source == "civitai" else "", "approved",
+                 notes, include_patterns, src.revision if src.source == "civitai" else "",
+                 src.revision if src.source == "url" else "", "approved",
                  0 if lock else 1,
                  int(not lock and auto_ok(src.source)
                      and (settings.auto_update_default if auto_update is None else auto_update)), db.now()))
@@ -729,9 +768,11 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         fit = model_fit(m, runner_for(request))
         fit_all = [(mc, model_fit(m, machinesmod.runner(mc))) for mc in machinesmod.all_machines(conn)]
         bench = model_bench(m, fit, benchmod.by_key(conn).get(m["key"]))
-        nets = {r["id"]: network_info(request, r, m["category"]) for r in revs if r["status"] == "present"}
+        nets = {r["id"]: network_info(request, r, m["category"]) for r in revs
+                if r["status"] == "present" and not r["quarantined"]}
         suggested = m["name"].lower().removesuffix("-gguf").replace(" ", "-")[:60]
-        latest = next((r for r in revs if r["status"] == "present"), None)
+        latest = next((r for r in revs if r["status"] == "present" and not r["quarantined"]), None)
+        held = None if latest else next((r for r in revs if r["status"] == "present" and r["quarantined"]), None)
         use = None
         if latest is not None:
             try:
@@ -765,7 +806,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                       offered=watchmod.offered(conn, m), last_failed=last_failed, auto_note=auto_note,
                       checking=is_checking,
                       size=size, backed=backed, in_colls=in_colls,
-                      ollama_targets=settings.ollama_targets, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs)
+                      ollama_targets=settings.ollama_targets, m=m, revs=revs, files=files, aliases=aliases, events=events, jobs=jobs,
+                      pickles={r["id"]: quarantinemod.pickle_files(conn, r["id"]) for r in revs}, held=held)
 
     @app.get("/model/{model_id}/changes", response_class=HTMLResponse)
     def model_changes(request: Request, model_id: int, revision: str = ""):
@@ -786,19 +828,31 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
 
     @app.post("/model/{model_id}/edit")
     async def edit(request: Request, model_id: int):
-        model_or_404(model_id)
+        old = model_or_404(model_id)
         form = await request.form()
         updates = {k: str(form[k]) for k in EDITABLE if k in form}
+        if "name" in updates and not updates["name"].strip():
+            raise HTTPException(400, "a model needs a name")
         if updates.get("category") and updates["category"] not in CATEGORIES:
             raise HTTPException(400, "unknown category")
         if updates.get("status") and updates["status"] not in STATUSES:
             raise HTTPException(400, "unknown status")
+        if updates.get("status") and updates["status"] != old["status"] and updates["status"] in SYSTEM_STATUSES:
+            raise HTTPException(400, f"{updates['status']} is set by the archive itself and can't be chosen here"
+                                + (": use Release on the quarantined version instead" if old["status"] == "quarantined" else ""))
+        if updates.get("status") and old["status"] == "quarantined" and updates["status"] != "quarantined":
+            raise HTTPException(400, "this model's only version is quarantined: use Release on that version instead")
+        if updates.get("priority") and updates["priority"] not in PRIORITIES:
+            raise HTTPException(400, "unknown priority")
         if updates.get("location") and updates["location"] not in settings.all_locations():
             raise HTTPException(400, "unknown location")
         if updates.get("eval_mode") and updates["eval_mode"] not in EVAL_MODES:
             raise HTTPException(400, "unknown eval mode")
-        conn.execute(f"UPDATE models SET {', '.join(k + '=?' for k in updates)} WHERE id=?", [*updates.values(), model_id])
-        db.write_manifest(conn, settings.root)
+        changed = {k: v for k, v in updates.items() if (old[k] or "") != v}
+        if changed:
+            conn.execute(f"UPDATE models SET {', '.join(k + '=?' for k in changed)} WHERE id=?", [*changed.values(), model_id])
+            db.event(conn, "edited", "; ".join(f"{k}: {_short(old[k])} -> {_short(v)}" for k, v in changed.items()), model_id)
+            db.write_manifest(conn, settings.root)
         return back(f"/model/{model_id}")
 
     @app.post("/model/{model_id}/lock")
@@ -886,6 +940,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         if m["status"] == "discovered":
             conn.execute("UPDATE models SET status='approved', track=1, auto_update=? WHERE id=?",
                          (int(settings.auto_update_default and auto_ok(m["source"])), model_id))
+            db.event(conn, "approved", f"{m['key']}: downloaded from Discovered", model_id)
         here = f"/model/{model_id}"
         if not conn.execute("SELECT 1 FROM jobs WHERE model_id=? AND kind='download' AND status IN "
                             "('queued','running','paused')", (model_id,)).fetchone():   # a second click queues nothing
@@ -897,6 +952,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         m = model_or_404(model_id)
         if m["status"] != "discovered":
             raise HTTPException(400, "only discovered entries can be dismissed")
+        if conn.execute("SELECT 1 FROM revisions WHERE model_id=?", (model_id,)).fetchone():
+            raise HTTPException(400, "this model has downloaded versions: delete it from its page instead")
         db.kv_set(conn, f"dismissed:{m['key']}", db.now())
         conn.execute("DELETE FROM events WHERE model_id=?", (model_id,))
         conn.execute("DELETE FROM models WHERE id=?", (model_id,))
@@ -936,6 +993,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         if rev is None:
             raise HTTPException(404)
         conn.execute("UPDATE revisions SET pinned=1-pinned WHERE id=?", (rev_id,))
+        db.event(conn, "unpinned" if rev["pinned"] else "pinned", f"{rev['path']}", rev["model_id"])
         db.write_manifest(conn, settings.root)
         return back(f"/model/{rev['model_id']}")
 
@@ -944,6 +1002,26 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         if rev is None:
             raise HTTPException(404)
         return queue(kind, rev["model_id"], revision_id=rev_id, params=params)
+
+    @app.post("/revision/{rev_id}/release")
+    def release_rev(rev_id: int):
+        rev = conn.execute("SELECT * FROM revisions WHERE id=?", (rev_id,)).fetchone()
+        if rev is None:
+            raise HTTPException(404)
+        if not rev["quarantined"] or rev["status"] != "present":
+            raise HTTPException(400, "only a downloaded, quarantined version can be released")
+        rev_job(rev_id, "release")
+        return back("/jobs")
+
+    @app.post("/revision/{rev_id}/quarantine")
+    def quarantine_rev(rev_id: int):
+        rev = conn.execute("SELECT * FROM revisions WHERE id=?", (rev_id,)).fetchone()
+        if rev is None:
+            raise HTTPException(404)
+        if rev["quarantined"] or rev["status"] != "present":
+            raise HTTPException(400, "only a downloaded version that is not quarantined can be quarantined")
+        rev_job(rev_id, "quarantine")
+        return back("/jobs")
 
     @app.post("/revision/{rev_id}/move")
     def move_rev(rev_id: int, location: str = Form(...)):
@@ -972,10 +1050,10 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         problem = ""
         if rev is None or not name:
             problem = "an alias needs a name and a downloaded model"
-        elif not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", name):
-            problem = "alias names use lowercase letters, digits, dots, dashes and underscores"
-        elif profile != "default" and machinesmod.by_name(conn, profile) is None:
-            problem = f"no machine called {profile}: add it on the Machines page first"
+        elif rev["quarantined"]:
+            problem = "this version is quarantined (pickle files can run code when loaded): release it first"
+        else:
+            problem = serve.alias_problem(conn, name, profile)
         if problem:
             if next == "/aliases" or re.fullmatch(r"/model/\d+", next):
                 return back(f"{next}?error={quote(problem)}")
@@ -994,6 +1072,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                            "WHERE r.id=? AND r.status='present'", (rev_id,)).fetchone()
         if rev is None:
             raise HTTPException(404)
+        if rev["quarantined"]:
+            raise HTTPException(400, "this version is quarantined (pickle files can run code when loaded): release it first")
         if target not in settings.ollama_targets:      # only configured servers: the form can't point us anywhere else
             raise HTTPException(400, "unknown Ollama target")
         name = name.strip().lower()
@@ -1037,7 +1117,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         if "/" in model:
             repo, revision = model, "main"
             m = conn.execute("SELECT * FROM models WHERE lower(repo_id)=lower(?)", (repo,)).fetchone()
-            rev = conn.execute("SELECT * FROM revisions WHERE model_id=? AND status='present' ORDER BY downloaded_at DESC, id DESC "
+            rev = conn.execute("SELECT * FROM revisions WHERE model_id=? AND status='present' AND NOT quarantined "
+                               "ORDER BY downloaded_at DESC, id DESC "
                                "LIMIT 1", (m["id"],)).fetchone() if m else None
             category = m["category"] if m else ""
             repo = m["repo_id"] if m else repo
@@ -1142,7 +1223,7 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
                 new_key_name, new_key = json.loads(got)
         example = None                   # the newest archived GGUF, so the commands below run as they are
         for row in conn.execute("SELECT m.repo_id FROM models m JOIN revisions r ON r.model_id=m.id "
-                                "WHERE r.status='present' AND m.source='hf' ORDER BY r.downloaded_at DESC, r.id DESC LIMIT 20"):
+                                "WHERE r.status='present' AND NOT r.quarantined AND m.source='hf' ORDER BY r.downloaded_at DESC, r.id DESC LIMIT 20"):
             try:
                 u = use_info(base, row["repo_id"])
             except LookupError:
@@ -1386,12 +1467,68 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         scores=lambda m, fit: model_bench(m, fit, benchmod.by_key(conn).get(m["key"])),
         delete_revision=agent_delete, extra=agent_extra), base_url))
 
+    def api_model(m) -> dict:
+        md = db.export_model(conn, m)
+        present = [r for r in md["revisions"] if r["status"] == "present"]
+        md.update({"repo": m["repo_id"], "url": f"/model/{m['id']}",
+                   "updates": "locked" if not m["track"] else ("auto" if m["auto_update"] else "ask"),
+                   "quarantined": bool(present) and all(r["quarantined"] for r in present),
+                   "size": sum(r["size"] or 0 for r in present)})
+        for r in md["revisions"]:
+            r["quarantined"] = bool(r["quarantined"])
+            r["file_url"] = None if r["quarantined"] or r["status"] != "present" else f"/files/{r['id']}/"
+        return md
+
+    @app.get("/api/models")
+    def api_models(repo: str = "", source: str = "", status: str = "", category: str = "", quarantined: str = ""):
+        """Archived models as JSON, filtered. repo matches case-insensitively; one repo can exist from two sources."""
+        sql, args = "SELECT * FROM models WHERE 1=1", []
+        if repo:
+            sql, args = sql + " AND lower(repo_id)=lower(?)", args + [repo.strip()]
+        if source:
+            sql, args = sql + " AND source=?", args + [source]
+        if status:
+            sql, args = sql + " AND status=?", args + [status]
+        if category:
+            sql, args = sql + " AND (category=? OR category LIKE ?)", args + [category, category.rstrip("/") + "/%"]
+        rows = [api_model(m) for m in conn.execute(sql + " ORDER BY id", args)]
+        if quarantined in ("1", "true", "0", "false"):
+            rows = [r for r in rows if r["quarantined"] == (quarantined in ("1", "true"))]
+        return {"models": rows}
+
+    @app.get("/api/models/{model_id}")
+    def api_model_one(model_id: int):
+        m = conn.execute("SELECT * FROM models WHERE id=?", (model_id,)).fetchone()
+        if m is None:
+            return JSONResponse({"error": f"no model {model_id}"}, status_code=404)
+        return api_model(m)
+
+    @app.post("/api/models")
+    async def api_models_add(request: Request):
+        """Add a model from a script: JSON only (so a web page can't send it as a form), and a key with the queue
+        scope, or a signed-in browser."""
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            return JSONResponse({"error": "send JSON with Content-Type: application/json"}, status_code=415)
+        signed_in = authmod.valid_session(conn, request.cookies.get(authmod.COOKIE))
+        got = agentmod.authenticate(conn, request.headers.get("authorization"), settings.anon_scopes)
+        if not signed_in and not (got and "queue" in got[1]):
+            return JSONResponse({"error": "adding a model needs an API key with the queue scope: "
+                                          "send Authorization: Bearer ak_..."}, status_code=401 if got is None else 403)
+        try:
+            body = await request.json()
+            if not isinstance(body, dict):
+                raise ValueError("send a JSON object")
+            out = agent_add(body, base_url(request))
+        except (ValueError, KeyError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse({**out, "url": f"/model/{out['model_id']}"}, status_code=201)
+
     @app.get("/api/aliases")
     def api_aliases(request: Request):
         out = []
         for a in conn.execute("SELECT a.name, a.profile, a.updated_at, r.id AS rev_id, r.revision, r.path, m.key, m.name AS model, "
                               "m.category FROM aliases a JOIN revisions r ON r.id=a.revision_id JOIN models m ON m.id=r.model_id "
-                              "WHERE r.status='present' ORDER BY a.name, a.profile"):
+                              "WHERE r.status='present' AND NOT r.quarantined ORDER BY a.name, a.profile"):
             info = network_info(request, {"id": a["rev_id"]}, a["category"])
             q = "" if a["profile"] == "default" else f"?profile={quote(a['profile'])}"
             sha = conn.execute("SELECT sha256, size FROM files WHERE revision_id=? AND relpath=?",
@@ -1405,7 +1542,11 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
 
     @app.post("/alias/delete")
     def delete_alias(name: str = Form(...), profile: str = Form(...)):
+        row = conn.execute("SELECT r.model_id FROM aliases a JOIN revisions r ON r.id=a.revision_id "
+                           "WHERE a.name=? AND a.profile=?", (name, profile)).fetchone()
         conn.execute("DELETE FROM aliases WHERE name=? AND profile=?", (name, profile))
+        if row:
+            db.event(conn, "alias-removed", f"{name} [{profile}]", row["model_id"])
         db.write_manifest(conn, settings.root)
         return back("/aliases")
 
@@ -1420,8 +1561,8 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         dm = machinesmod.default(conn)
         latest = conn.execute(
             "SELECT r.id, m.name, m.category, r.revision FROM revisions r JOIN models m ON m.id=r.model_id "
-            "WHERE r.status='present' AND r.id = (SELECT MAX(r2.id) FROM revisions r2 "
-            "WHERE r2.model_id=r.model_id AND r2.status='present') ORDER BY m.category, lower(m.name)").fetchall()
+            "WHERE r.status='present' AND NOT r.quarantined AND r.id = (SELECT MAX(r2.id) FROM revisions r2 "
+            "WHERE r2.model_id=r.model_id AND r2.status='present' AND NOT r2.quarantined) ORDER BY m.category, lower(m.name)").fetchall()
         return render(request, "aliases.html", rows=rows, base=base, pols=pols, metrics=metrics, error=error,
                       latest=latest, machines=machinesmod.all_machines(conn),
                       host=ollama_host(base), insecure=" --insecure" if base.startswith("http://") else "",
@@ -1772,6 +1913,9 @@ def create_app(settings: Settings, *, start_worker: bool = True, api_factory: Ca
         rev = conn.execute("SELECT * FROM revisions WHERE id=? AND status!='deleted'", (rev_id,)).fetchone()
         if rev is None:
             raise HTTPException(404)
+        if rev["quarantined"]:
+            raise HTTPException(403, "this version is quarantined: pickle files can run code when loaded. "
+                                     "Release it on its model page first.")
         base = settings.rev_dir(rev).resolve()
         target = (base / relpath).resolve()
         if base not in target.parents or not target.is_file():

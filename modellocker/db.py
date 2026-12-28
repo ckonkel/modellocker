@@ -1,6 +1,7 @@
 """SQLite registry. Lives on the Docker VM's local disk (SQLite over NFS corrupts)."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -231,7 +232,8 @@ ADDED_COLUMNS = [("models", "eval_mode", "TEXT DEFAULT ''"),
                  ("machines", "ram_bw", "REAL DEFAULT 0"),       # GB/s measured or reported; 0 = from ram_kind
                  ("machines", "local", "INTEGER DEFAULT 0"),     # ModelLocker runs on this computer too
                  ("machines", "runner_url", "TEXT DEFAULT ''"),  # its OpenAI-compatible server (llama-swap, Ollama...)
-                 ("models", "auto_update", "INTEGER DEFAULT 0")]  # download new upstream revisions without asking
+                 ("models", "auto_update", "INTEGER DEFAULT 0"),  # download new upstream revisions without asking
+                 ("models", "pinned_sha256", "TEXT DEFAULT ''")]  # URL sources: the SHA-256 every download must match
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -278,6 +280,63 @@ def redact_text(text: str) -> str:
     return re.sub(r"(?i)((?:token|key|secret)[\"':= ]+)[A-Za-z0-9_-]{24,}", r"\1" + HIDDEN, text)
 
 
+def revision_manifest(conn: sqlite3.Connection, rev_id: int) -> dict:
+    """The modellocker-manifest.json a revision folder carries, rebuilt from the registry (what `rebuild` reads)."""
+    r = conn.execute("SELECT r.*, m.key, m.source, m.repo_id FROM revisions r JOIN models m ON m.id=r.model_id "
+                     "WHERE r.id=?", (rev_id,)).fetchone()
+    return {"model": r["key"], "source": r["source"], "repo_id": r["repo_id"], "revision": r["revision"],
+            "license": r["license"] or "", "quarantined": bool(r["quarantined"]), "downloaded_at": r["downloaded_at"],
+            "files": [{"relpath": f["relpath"], "size": f["size"], "sha256": f["sha256"], "upstream_check": f["upstream_check"]}
+                      for f in conn.execute("SELECT * FROM files WHERE revision_id=? ORDER BY relpath", (rev_id,))]}
+
+
+def queue_download(conn: sqlite3.Connection, model_id: int, revision: str = "", params: dict | None = None) -> int:
+    """Queue a model's download once. A download already waiting or running is reused; a failed one for the same
+    revision is queued again, so it keeps its staging folder and continues from the files it finished."""
+    with tx(conn):
+        busy = conn.execute("SELECT id FROM jobs WHERE model_id=? AND kind='download' AND status IN "
+                            "('queued','running','paused') ORDER BY id LIMIT 1", (model_id,)).fetchone()
+        if busy:
+            return busy["id"]
+        failed = conn.execute("SELECT id FROM jobs WHERE model_id=? AND kind='download' AND status='failed' "
+                              "AND requested_revision=? ORDER BY id DESC LIMIT 1", (model_id, revision)).fetchone()
+        if failed:
+            conn.execute("UPDATE jobs SET status='queued', message='', control='', params=?, updated_at=? WHERE id=?",
+                         (json.dumps(params) if params else "", now(), failed["id"]))
+            return failed["id"]
+        return conn.execute("INSERT INTO jobs(kind, model_id, requested_revision, params, created_at, updated_at) "
+                            "VALUES ('download',?,?,?,?,?)",
+                            (model_id, revision, json.dumps(params) if params else "", now(), now())).lastrowid
+
+
+@contextlib.contextmanager
+def tx(conn: sqlite3.Connection):
+    """One write transaction on an autocommit connection. Nested use joins the outer transaction."""
+    if conn.in_transaction:
+        yield conn
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")
+
+
+def model_status_from_revisions(conn: sqlite3.Connection, model_id: int, current: str) -> str:
+    """The model-wide status that follows from its revisions: quarantined only while every present revision is."""
+    safe = conn.execute("SELECT 1 FROM revisions WHERE model_id=? AND status='present' AND NOT quarantined",
+                        (model_id,)).fetchone()
+    held = conn.execute("SELECT 1 FROM revisions WHERE model_id=? AND status='present' AND quarantined",
+                        (model_id,)).fetchone()
+    if safe:
+        return "active" if current in ("discovered", "approved", "downloading", "quarantined") else current
+    if held:
+        return "quarantined"
+    return "approved" if current == "quarantined" else current
+
+
 def event(conn: sqlite3.Connection, kind: str, detail: str, model_id: int | None = None) -> None:
     conn.execute("INSERT INTO events(at, model_id, kind, detail) VALUES (?,?,?,?)", (now(), model_id, kind, detail))
 
@@ -291,21 +350,26 @@ def kv_set(conn: sqlite3.Connection, k: str, v: str) -> None:
     conn.execute("INSERT INTO kv(k, v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
 
 
+def export_model(conn: sqlite3.Connection, m: sqlite3.Row) -> dict:
+    """One model as it appears in the export (and /api/models): its row, revisions with files, and scores."""
+    md = dict(m)
+    md["revisions"] = []
+    for r in conn.execute("SELECT * FROM revisions WHERE model_id=? ORDER BY downloaded_at", (m["id"],)):
+        rd = dict(r)
+        rd["files"] = [dict(f) for f in conn.execute(
+            "SELECT relpath, size, sha256, upstream_check FROM files WHERE revision_id=? ORDER BY relpath", (r["id"],))]
+        md["revisions"].append(rd)
+    md["benchmarks"] = [dict(b) for b in conn.execute(
+        "SELECT name, value, source, url, self_reported, basis FROM benchmarks WHERE model_key=? ORDER BY id",
+        (m["key"],))]
+    return md
+
+
 def export(conn: sqlite3.Connection) -> dict:
     """Everything in the registry as plain JSON (the portable manifest)."""
     out = {"exported_at": now(), "models": []}
     for m in conn.execute("SELECT * FROM models ORDER BY category, name"):
-        md = dict(m)
-        md["revisions"] = []
-        for r in conn.execute("SELECT * FROM revisions WHERE model_id=? ORDER BY downloaded_at", (m["id"],)):
-            rd = dict(r)
-            rd["files"] = [dict(f) for f in conn.execute(
-                "SELECT relpath, size, sha256, upstream_check FROM files WHERE revision_id=? ORDER BY relpath", (r["id"],))]
-            md["revisions"].append(rd)
-        md["benchmarks"] = [dict(b) for b in conn.execute(
-            "SELECT name, value, source, url, self_reported, basis FROM benchmarks WHERE model_key=? ORDER BY id",
-            (m["key"],))]
-        out["models"].append(md)
+        out["models"].append(export_model(conn, m))
     out["collections"] = [{"slug": c["slug"], "name": c["name"], "notes": c["notes"], "models": [r[0] for r in conn.execute(
         "SELECT m.key FROM collection_models cm JOIN models m ON m.id=cm.model_id WHERE cm.collection_id=? ORDER BY m.key",
         (c["id"],))]} for c in conn.execute("SELECT * FROM collections ORDER BY name")]
