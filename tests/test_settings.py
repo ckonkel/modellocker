@@ -77,6 +77,10 @@ def test_explain_terms_toggle(lib):  # noqa: F811
     assert "16-bit" in glossary.quant_tip("BF16")
     c, s = lib["c"], lib["s"]
     assert 'class="term"' in c.get("/add?source=org/Thing").text
+    css, js = c.get("/static/style.css").text, c.get("/static/app.js").text
+    assert "overflow: hidden;" not in css.split("table { width: 100%;", 1)[1].split("}", 1)[0]
+    assert ".term-tip { position: fixed;" in css and "right: 0;" in css
+    assert "term-tip" in js and "has-tip" in js
     c.post("/settings", headers=SAME, data=_form(s, MODELLOCKER_HINTS="0"))
     assert s.hints is False and 'class="term"' not in c.get("/add?source=org/Thing").text
 

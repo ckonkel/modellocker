@@ -6,6 +6,8 @@ All notable changes. Versions follow [semantic versioning](https://semver.org); 
 
 ## Unreleased
 
+- Tooltips for explained terms (such as **peek** in the **Available quants** table) are no longer clipped by table
+  edges or viewport bounds, and right-column tooltips open inward instead of overlapping adjacent panels.
 - **Multiple quants per Hugging Face repo**: the **Available quants** page uses a consistent checkbox table with a
   **Status** column (**Downloaded**, **Downloading**, **Queued**, **Paused**, **Not downloaded**), stays on the
   quants page when you queue a download instead of redirecting away, and always opens directly when you click a

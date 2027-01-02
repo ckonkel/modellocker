@@ -968,3 +968,67 @@ document.querySelectorAll("[data-chip-scroll]").forEach((box) => {
   if (on && on.offsetLeft + on.offsetWidth > track.clientWidth) track.scrollLeft = on.offsetLeft - 40;
   sync();
 });
+
+// Explained-term tooltips: keep them in the viewport and clear of clipping containers (tables, sidebars).
+// Without JavaScript the pure-CSS ::after tooltip still works.
+(() => {
+  if (!document.querySelector(".term[data-tip]")) return;
+  document.documentElement.classList.add("has-tip");
+  const tip = document.createElement("div");
+  tip.id = "term-tip";
+  tip.className = "term-tip";
+  tip.setAttribute("role", "tooltip");
+  tip.hidden = true;
+  document.body.append(tip);
+  let active = null;
+  const hide = () => {
+    if (active) active.removeAttribute("aria-describedby");
+    active = null;
+    tip.hidden = true;
+  };
+  const place = (el) => {
+    const r = el.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+    const pad = 12, gap = 6;
+    const t = tip.getBoundingClientRect();
+    const alignRight = Boolean(el.closest("td:last-child:not(:first-child), th:last-child:not(:first-child)"));
+    let x = alignRight ? r.right - t.width : r.left;
+    x = Math.max(pad, Math.min(x, vw - t.width - pad));
+    let y = r.bottom + gap;
+    if (y + t.height > vh - pad && r.top - gap - t.height >= pad) y = r.top - gap - t.height;
+    y = Math.max(pad, Math.min(y, vh - t.height - pad));
+    tip.style.left = Math.round(x) + "px";
+    tip.style.top = Math.round(y) + "px";
+  };
+  const show = (el) => {
+    const text = el.dataset.tip;
+    if (!text) return;
+    if (active && active !== el) active.removeAttribute("aria-describedby");
+    active = el;
+    el.setAttribute("aria-describedby", tip.id);
+    tip.textContent = text;
+    tip.style.left = "0px";
+    tip.style.top = "0px";
+    tip.hidden = false;
+    place(el);
+  };
+  document.addEventListener("mouseover", (e) => {
+    const el = e.target.closest && e.target.closest(".term[data-tip]");
+    if (el && el !== active) show(el);
+  });
+  document.addEventListener("mouseout", (e) => {
+    if (!active) return;
+    const el = e.target.closest && e.target.closest(".term[data-tip]");
+    if (el === active && !(e.relatedTarget && active.contains(e.relatedTarget))) hide();
+  });
+  document.addEventListener("focusin", (e) => {
+    const el = e.target.closest && e.target.closest(".term[data-tip]");
+    if (el) show(el);
+  });
+  document.addEventListener("focusout", (e) => {
+    if (active && e.target === active) hide();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && active) hide(); });
+  addEventListener("scroll", hide, { passive: true, capture: true });
+  addEventListener("resize", hide, { passive: true });
+})();
